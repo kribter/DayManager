@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Core.Ai;
@@ -37,6 +38,7 @@ public sealed class AgentService
     private readonly AgentPromptBuilder _promptBuilder;
     private readonly WebSearchService _search;
     private readonly WeatherService _weather;
+    private readonly UsageRepository _usage;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -62,6 +64,7 @@ public sealed class AgentService
         AgentPromptBuilder promptBuilder,
         WebSearchService search,
         WeatherService weather,
+        UsageRepository usage,
         ILogger<AgentService> logger)
     {
         _proxy = proxy;
@@ -73,6 +76,7 @@ public sealed class AgentService
         _promptBuilder = promptBuilder;
         _search = search;
         _weather = weather;
+        _usage = usage;
         _logger = logger;
     }
 
@@ -277,14 +281,15 @@ public sealed class AgentService
             var queries = parsed.Actions.Where(IsQuery).ToList();
             var searches = parsed.Actions.Where(IsSearch).ToList();
             var weathers = parsed.Actions.Where(IsWeather).ToList();
-            if ((queries.Count == 0 && searches.Count == 0 && weathers.Count == 0) || round == MaxQueryRounds)
+            var usages = parsed.Actions.Where(IsUsage).ToList();
+            if ((queries.Count == 0 && searches.Count == 0 && weathers.Count == 0 && usages.Count == 0) || round == MaxQueryRounds)
             {
                 break;
             }
 
             // 【为什么这一轮的其它动作一律不执行】
             // 它同时说「我要查」和「把那条删了」时，那个写动作是基于**还没查到**的信息做的。
-            // 先读后写：这一轮只当查询/搜索/天气请求，查完让它重新给一次完整的 actions。
+            // 先读后写：这一轮只当查询/搜索/天气/使用时长请求，查完让它重新给一次完整的 actions。
             var gathered = new List<string>();
             if (queries.Count > 0)
             {
@@ -293,11 +298,15 @@ public sealed class AgentService
             if (searches.Count > 0)
             {
                 // 搜索 key 跟聊天 key 一样随请求带来：谁在用，就烧谁的额度。
-                gathered.Add(await RunSearchesAsync(searches, ai?.SearchApiKey, ct));
+                gathered.Add(await RunSearchesAsync(searches, ai?.ApiKey, ai?.SearchApiKey, ct));
             }
             if (weathers.Count > 0)
             {
                 gathered.Add(await RunWeathersAsync(weathers, ct));
+            }
+            if (usages.Count > 0)
+            {
+                gathered.Add(await RunUsagesAsync(usages, ct));
             }
 
             var gatherText = string.Join("\n\n", gathered);
@@ -329,7 +338,7 @@ public sealed class AgentService
         // ---------- ④ 执行 ----------
         // query 是只读动作，ItemTools 不认识它，必须在这里剔掉，
         // 否则会多出一条「不认识这个操作」的失败结果显示给他看。
-        var actions = reply!.Actions.Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a)).ToList();
+        var actions = reply!.Actions.Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a)).ToList();
         var (outcomes, batchId) = actions.Count == 0
             ? (new List<ActionOutcome>(), (Guid?)null)
             : await _tools.ExecuteAsync(actions, Summarize(actions), ct);
@@ -440,6 +449,9 @@ public sealed class AgentService
     private static bool IsWeather(AiAction action) =>
         string.Equals(action.Op?.Trim(), "weather", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsUsage(AiAction action) =>
+        string.Equals(action.Op?.Trim(), "usage", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// 执行一批只读查询，把结果拼成一段给模型看的字。只读：不写库、不进撤销批次。
     ///
@@ -520,7 +532,7 @@ public sealed class AgentService
     /// 这里不做额外处理——搜索是加分项，不能因为它坏了整轮对话。
     /// </summary>
     private async Task<string> RunSearchesAsync(
-        IReadOnlyList<AiAction> searches, string? searchKey, CancellationToken ct)
+        IReadOnlyList<AiAction> searches, string? chatKey, string? searchKey, CancellationToken ct)
     {
         var lines = new List<string>();
 
@@ -532,7 +544,7 @@ public sealed class AgentService
                 continue;
             }
 
-            lines.Add($"【搜了：{s.Query}】\n{await _search.SearchAsync(s.Query, searchKey, ct)}");
+            lines.Add($"【搜了：{s.Query}】\n{await _search.SearchAsync(s.Query, chatKey, searchKey, ct)}");
         }
 
         return string.Join("\n\n", lines);
@@ -559,6 +571,56 @@ public sealed class AgentService
         }
 
         return string.Join("\n\n", lines);
+    }
+
+    /// <summary>
+    /// 执行一批「查使用时长」，把结果拼成给模型看的字。只读：不写库、不进撤销批次。
+    /// 数据每 5 秒采一次前台应用、一直都有，但平时不塞进上下文——
+    /// 他问「今天刷了多久 / 哪个应用待最久 / 娱乐多久」时才查出来答，平时不盯着。
+    /// </summary>
+    private async Task<string> RunUsagesAsync(IReadOnlyList<AiAction> usages, CancellationToken ct)
+    {
+        var lines = new List<string>();
+
+        foreach (var u in usages)
+        {
+            var day = ParseDay(u.Date) ?? DateOnly.FromDateTime(DateTime.Now);
+
+            var summary = await _usage.GetDaySummaryAsync(day, ct);
+            var apps = await _usage.GetAppTotalsAsync(day, ct);
+
+            var parts = new List<string>
+            {
+                $"【{day:yyyy-MM-dd}（{day:dddd}）的使用】",
+                $"坐在屏幕前 {summary.TotalSeconds / 60} 分钟，其中娱乐 {summary.EntertainmentSeconds / 60} 分钟；",
+                $"另有没开电脑、在任务上计了时的 {summary.WorkSeconds / 60} 分钟，合计有记录 {summary.AccountedSeconds / 60} 分钟（重叠只算一次）。"
+            };
+
+            if (apps.Count > 0)
+            {
+                var top = apps.OrderByDescending(a => a.Seconds)
+                    .Take(8)
+                    .Select(a => $"{a.DisplayName} {a.Seconds / 60} 分钟" + (a.IsEntertainment ? "（娱乐）" : ""));
+                parts.Add("各应用（按用时排）：" + string.Join("、", top));
+            }
+
+            parts.Add("（这几个数只覆盖屏幕前 + 计了时的；吃饭、睡觉、出门、纸上做题不在这里面，别拿娱乐时长说他「今天都在玩」。）");
+
+            lines.Add(string.Join("\n", parts));
+        }
+
+        return string.Join("\n\n", lines);
+    }
+
+    private static DateOnly? ParseDay(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
 
     /// <summary>

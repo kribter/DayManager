@@ -2263,8 +2263,8 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
     Check("回顾取数走仓储、口径只有一份", repo30.Contains("GetDayReviewAsync"));
     Check("聊天链路有「查完再答」的循环", agent30.Contains("MaxQueryRounds")
         && agent30.Contains("RunQueriesAsync"));
-    Check("query、search、weather 在交给执行器前都被剔掉（不会进撤销批次）",
-        agent30.Contains("Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a))"));
+    Check("query、search、weather、usage 在交给执行器前都被剔掉（不会进撤销批次）",
+        agent30.Contains("Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a))"));
     Check("执行器对漏进来的 query 有明确防御", tools30.Contains("case \"query\""));
     Check("动作模型带上了查询结束日", models30.Contains("DateTo"));
 
@@ -2272,7 +2272,7 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
         !agent30.Contains("更早以前的、以及这几天之后的安排，你看不到"));
     Check("提示词明确改为「可以查、不要再说看不到」",
         agent30.Contains("不要再说「我看不到」") && agent30.Contains("query"));
-    Check("提示词列了八种操作", agent30.Contains("可用的操作有这八种"));
+    Check("提示词列了九种操作", agent30.Contains("可用的操作有这九种"));
     // 源码里那行是带转义的 C# 字符串字面量，直接找 "op": "query" 会漏；
     // 用示例里独有的文案 + 日期来确认它还在。
     Check("提示词给了 query 的写法示例",
@@ -3194,11 +3194,12 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         && !agent37.Contains("上面两段「一直悬着」"));
 
     // ② 范围守约：六种动作没变、query 仍只读、主动开口没被顺手改、新方法只读。
-    Check("范围守约：操作扩到八种（多 search + weather），三者都只读",
-        agent37.Contains("可用的操作有这八种")
+    Check("范围守约：操作扩到九种（多 search + weather + usage），都只读",
+        agent37.Contains("可用的操作有这九种")
         && agent37.Contains("- query      查清单，**只读**")
         && agent37.Contains("- search     联网查真实信息，**只读**")
-        && agent37.Contains("- weather    查天气，**只读**"));
+        && agent37.Contains("- weather    查天气，**只读**")
+        && agent37.Contains("- usage      查使用时长，**只读**"));
     Check("范围守约：主动开口链路没被顺手带上项目视野",
         !proactive37.Contains("GetAllWithItemsAsync")
         && !proactive37.Contains("projectGroups"));
@@ -3289,7 +3290,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         && agent38.Contains("{i.Id} | {i.Title}")
         && tools38.Contains("FindAsync(Guid id"));
     Check("范围守约：没加动作、没碰主动开口链路、没改数据模型",
-        agent38.Contains("可用的操作有这八种")
+        agent38.Contains("可用的操作有这九种")
         && !proactive38.Contains("【视野校正】")
         && !proactive38.Contains("projectGroups")
         && !agent38.Contains("AddContainerAsync"));
@@ -3906,9 +3907,13 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("空结果有兜底话，不炸", DayManager.Core.Ai.SearchResults.Format("{}").Contains("没返回任何结果"));
     Check("坏 JSON 有兜底话，不炸", DayManager.Core.Ai.SearchResults.Format("not json").Contains("解析不了"));
 
-    Check("搜索服务默认走博查、也能切回 tavily",
-        Read48(Path.Combine("DayManager.Api", "Services", "WebSearchService.cs")).Contains("bocha")
+    Check("搜索服务默认走 DeepSeek、也留了博查/tavily",
+        Read48(Path.Combine("DayManager.Api", "Services", "WebSearchService.cs")).Contains("deepseek")
+        && Read48(Path.Combine("DayManager.Api", "Services", "WebSearchService.cs")).Contains("bocha")
         && Read48(Path.Combine("DayManager.Api", "Services", "WebSearchService.cs")).Contains("BuildPayload"));
+
+    Check("DeepSeek 搜索返回能解析（summary 优先）",
+        DayManager.Core.Ai.SearchResults.FormatDeepseek("{\"results\":[{\"title\":\"考研报名\",\"url\":\"https://x\",\"summary\":\"10 月报名\"}]}").Contains("10 月报名"));
 
     var bocha48 = "{\"code\":200,\"data\":{\"webPages\":{\"value\":[{\"name\":\"北京今天天气\",\"url\":\"https://weather.example.com\",\"summary\":\"晴，18 度\"}]}}}";
     var bochaText48 = DayManager.Core.Ai.SearchResults.FormatBocha(bocha48);
@@ -3925,6 +3930,10 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("RunWeathersAsync"));
     Check("天气走 Open-Meteo 结构化数据，不是网页搜索",
         Read48(Path.Combine("DayManager.Api", "Services", "WeatherService.cs")).Contains("open-meteo.com"));
+    Check("执行器认得 usage 这个只读动作",
+        Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("RunUsagesAsync"));
+    Check("使用时长不是常驻上下文，被问到时才查",
+        Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("平时不塞进上下文"));
 
     Check("坏 JSON 不再原样甩给用户，走 ReplySalvage 兜底",
         Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("ReplySalvage.Salvage"));
@@ -3957,8 +3966,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var api49 = Read49(Path.Combine("DayManager.App", "Services", "ApiClient.cs"));
     var model49 = Read49(Path.Combine("DayManager.Api", "Models", "ChatRequest.cs"));
 
-    Check("搜索先用请求带来的 key，没有再回退服务端配置",
-        search49.Contains("string.IsNullOrWhiteSpace(keyOverride) ? opt.ApiKey : keyOverride.Trim()"));
+    Check("搜索按 provider 选 key：deepseek 复用聊天 key，bocha/tavily 用搜索 key",
+        search49.Contains("isDeepseek") && search49.Contains("opt.ApiKey : searchKey"));
 
     Check("Bearer 里用的是选中的那把 key，不是写死配置里的",
         search49.Contains("new AuthenticationHeaderValue(\"Bearer\", key)"));
@@ -3966,8 +3975,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("请求模型带得动 searchApiKey，客户端也确实发了它",
         model49.Contains("SearchApiKey") && api49.Contains("searchApiKey = "));
 
-    Check("AgentService 把本次请求的 key 传给了搜索",
-        agent49.Contains("RunSearchesAsync(searches, ai?.SearchApiKey, ct)"));
+    Check("AgentService 把聊天 key 和搜索 key 都传给搜索",
+        agent49.Contains("RunSearchesAsync(searches, ai?.ApiKey, ai?.SearchApiKey, ct)"));
 
     Check("搜索 key 和聊天 key 同一套本机存储（Preferences，不随安装目录走）",
         client49.Contains("ai.searchKey") && client49.Contains("SearchApiKey"));

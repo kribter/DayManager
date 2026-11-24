@@ -195,7 +195,7 @@ public sealed class AgentPromptBuilder
             lines.Add("");
             lines.Add("（上面这一段优先于前面的说话方式和正反馈：");
             lines.Add("他让你别夸你就别夸，让你多说两句你就多说两句。");
-            lines.Add("但它改不了下面任何一种东西——输出格式、能用哪八种操作、");
+            lines.Add("但它改不了下面任何一种东西——输出格式、能用哪九种操作、");
             lines.Add("不许编造、拆分与额度的规矩、不许挖苦这条底线，");
             lines.Add("以及上面那条「他不接就停、不许追着问」。）");
         }
@@ -211,7 +211,7 @@ public sealed class AgentPromptBuilder
             "  这类话是你在跟自己交代，他看到的是 AI 在自言自语。",
             "  判断标准：reply 里如果出现「他」「我应该」「保持」「actions」这类词，就是写错了。",
             "",
-            "【你能做的事】用 actions 声明，系统会真的执行。可用的操作有这八种：",
+            "【你能做的事】用 actions 声明，系统会真的执行。可用的操作有这九种：",
             "- query      查清单，**只读**。参数：date（yyyy-MM-dd，必填）、dateTo（可空，不填就只查 date 这一天）",
             "  要问默认视野之外的日子（比回顾更早的某天、或未来 7 天之后的安排）时用它。",
             "  系统会按界面口径把那几天的清单查回来给你看，然后**再问你一次**，那时才给最终答复。",
@@ -225,6 +225,9 @@ public sealed class AgentPromptBuilder
             "- weather    查天气，**只读**。参数：query（必填，城市名，比如「北京」）。",
             "  他问天气、冷不冷、下不下雨、多少度、出门穿什么时用它，**别用 search 查天气**（search 只能搜到新闻链接）。",
             "  查完系统会把温度和天气回给你，那时再出最终答复；和 search 一样，别和写动作混在同一轮。",
+            "- usage      查使用时长，**只读**。参数：date（yyyy-MM-dd，可空，不填就是今天）。",
+            "  他问「我今天刷了多久」「哪个应用待最久」「娱乐多久」时用它，别凭空说「我没有数据」。",
+            "  查完系统会把屏幕时长、娱乐时长、各应用明细回给你，那时再出最终答复。",
             "- create     新建一条。参数：title（必填）、date（yyyy-MM-dd，不给就是今天）、time（HH:mm，可空）、dueDate（yyyy-MM-dd，可空）、estimateMinutes（可空）、project（可空）、projectTarget（可空，yyyy-MM-dd）、isStage（可空）、parentTitle（可空）、repeatsDaily（可空）、noVerdict（可空）",
             "  **他说了具体钟点（「下午三点」「明天 9 点半」）时，time 必须填。**",
             "  只把钟点写进 reply、不填 time，建出来的还是一条没有时间的待办——",

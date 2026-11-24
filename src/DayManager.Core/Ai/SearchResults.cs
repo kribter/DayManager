@@ -134,4 +134,58 @@ public static class SearchResults
             return "（搜索结果解析不了。）";
         }
     }
+
+    /// <summary>
+    /// 把 DeepSeek 官方 Search 接口的响应体拼成模型看得懂的文字。
+    /// 返回结构：results[].{title,url,snippet,summary}，summary 是 600~800 字的长摘要，
+    /// 正适合给模型读；没有 summary 就退回 snippet；两者都空（比如首页链接）就跳过。
+    /// </summary>
+    public static string FormatDeepseek(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+
+            if (!doc.RootElement.TryGetProperty("results", out var results)
+                || results.ValueKind != JsonValueKind.Array)
+            {
+                return "（这次搜索没返回任何结果。）";
+            }
+
+            var lines = new List<string>();
+
+            foreach (var r in results.EnumerateArray())
+            {
+                var title = r.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String
+                    ? t.GetString()
+                    : null;
+                var url = r.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String
+                    ? u.GetString()
+                    : null;
+                var summary = r.TryGetProperty("summary", out var s) && s.ValueKind == JsonValueKind.String
+                    ? s.GetString()
+                    : null;
+                var snippet = r.TryGetProperty("snippet", out var sn) && sn.ValueKind == JsonValueKind.String
+                    ? sn.GetString()
+                    : null;
+
+                var content = !string.IsNullOrWhiteSpace(summary) ? summary : snippet;
+
+                // 没有正文的（首页链接这类）对提取事实没用，跳过。
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    continue;
+                }
+
+                lines.Add($"- {title ?? "（无标题）"} | {url}");
+                lines.Add($"  {content}");
+            }
+
+            return lines.Count == 0 ? "（这次搜索没返回任何结果。）" : string.Join('\n', lines);
+        }
+        catch (JsonException)
+        {
+            return "（搜索结果解析不了。）";
+        }
+    }
 }

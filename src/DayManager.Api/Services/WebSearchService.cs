@@ -14,15 +14,14 @@ namespace DayManager.Api.Services;
 /// 下一步就是塞进 prompt 让模型读，所以直接拼成它看得懂的字最省事——
 /// 标题 + 网址 + 摘要，网址让它能「据 XX」说、用户也能点开核实。
 ///
-/// 【为什么支持两家搜索源】
-/// 默认博查（Bocha）：中文第一，是 DeepSeek 官方搜索源，拆考研/考证这类中文大事最合适。
-/// 也留了 Tavily 的旧实现，改配置里的 Provider 就能切回去。
-/// 两家都是「POST + Bearer + JSON 请求体」，但请求字段和返回结构不同，所以各写各的。
+/// 【为什么支持三家搜索源】
+/// 默认 DeepSeek 官方 Search 接口（/v1/tools/search）：复用聊天的同一个 key，
+/// 不用再单独配博查/Tavily。也留了 bocha / tavily 的旧实现，改配置就能切。
+/// 三家都是「POST + Bearer + JSON 请求体」，但字段和返回结构不同，各写各的。
 ///
 /// 【为什么失败不抛异常】
 /// 搜索是加分项，不是地基。没配 key、超时、上游报错，一律返回一句
-/// 「为什么没查到」给模型看，让它照自己知道的拆并在 reply 里说明——
-/// 绝不能因为一个搜索坏了整轮对话。
+/// 「为什么没查到」给模型看，让它照自己知道的拆并在 reply 里说明。
 /// </summary>
 public sealed class WebSearchService
 {
@@ -42,20 +41,18 @@ public sealed class WebSearchService
 
     /// <summary>
     /// 搜一次，返回给模型看的一段文字。
+    /// chatKey 是聊天的 DeepSeek key，searchKey 是用户单独配的搜索 key（博查/Tavily 用）。
+    /// provider 是 deepseek 时复用 chatKey；是 bocha/tavily 时用 searchKey 或服务端配置。
     /// </summary>
-    /// <param name="keyOverride">
-    /// 使用者随请求带来的密钥。传了就用它，没传就回退服务端配置。
-    ///
-    /// 【为什么优先用请求带来的】
-    /// 这个软件要能发给别人用，而搜索 key 是每个人自己的额度。
-    /// 服务端配置只作为"开发机上有就顺手用"的兜底——
-    /// 分发出去的包里两份配置都空着，谁用谁填。
-    /// </param>
-    public async Task<string> SearchAsync(string query, string? keyOverride, CancellationToken ct)
+    public async Task<string> SearchAsync(string query, string? chatKey, string? searchKey, CancellationToken ct)
     {
         var opt = _options.CurrentValue;
 
-        var key = string.IsNullOrWhiteSpace(keyOverride) ? opt.ApiKey : keyOverride.Trim();
+        // DeepSeek 的 Search 接口复用聊天同一把 key；博查/Tavily 才是单独的 key。
+        var isDeepseek = string.Equals(opt.Provider, "deepseek", StringComparison.OrdinalIgnoreCase);
+        var key = isDeepseek
+            ? chatKey
+            : (string.IsNullOrWhiteSpace(searchKey) ? opt.ApiKey : searchKey);
 
         if (string.IsNullOrWhiteSpace(key))
         {
@@ -93,14 +90,12 @@ public sealed class WebSearchService
 
         using (response)
         {
-            // 明确按 UTF-8 解码：中文搜索结果全靠它。不依赖上游 Content-Type 里
-            // 有没有写 charset（有的供应商会漏，漏了 ReadAsStringAsync 可能按别的编码解）。
+            // 明确按 UTF-8 解码：中文搜索结果全靠它，不依赖上游有没有写 charset。
             var bodyBytes = await response.Content.ReadAsByteArrayAsync(ct);
             var body = System.Text.Encoding.UTF8.GetString(bodyBytes);
 
             if (!response.IsSuccessStatusCode)
             {
-                // 只记状态码，不记响应体——响应体里可能有搜索词，而搜索词可能含个人信息。
                 _logger.LogWarning("搜索上游返回 {StatusCode}", (int)response.StatusCode);
                 return "（联网搜索没成功，没查到。照你自己知道的拆，并在 reply 里说明。）";
             }
@@ -111,7 +106,18 @@ public sealed class WebSearchService
 
     private static Dictionary<string, object?> BuildPayload(string provider, string query)
     {
-        // 博查的请求体：query + summary（要每条的 AI 摘要）+ count。
+        // DeepSeek：query + count + need_content（summary 够模型读，正文不取，省 token）。
+        if (string.Equals(provider, "deepseek", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Dictionary<string, object?>
+            {
+                ["query"] = query,
+                ["count"] = 5,
+                ["need_content"] = false
+            };
+        }
+
+        // 博查：query + summary + count。
         if (string.Equals(provider, "bocha", StringComparison.OrdinalIgnoreCase))
         {
             return new Dictionary<string, object?>
@@ -122,7 +128,7 @@ public sealed class WebSearchService
             };
         }
 
-        // Tavily 的请求体：query + search_depth + include_answer + max_results。
+        // Tavily：query + search_depth + include_answer + max_results。
         return new Dictionary<string, object?>
         {
             ["query"] = query,
@@ -134,8 +140,14 @@ public sealed class WebSearchService
 
     private static string Format(string provider, string body)
     {
-        return string.Equals(provider, "bocha", StringComparison.OrdinalIgnoreCase)
-            ? SearchResults.FormatBocha(body)
-            : SearchResults.Format(body);
+        if (string.Equals(provider, "deepseek", StringComparison.OrdinalIgnoreCase))
+        {
+            return SearchResults.FormatDeepseek(body);
+        }
+        if (string.Equals(provider, "bocha", StringComparison.OrdinalIgnoreCase))
+        {
+            return SearchResults.FormatBocha(body);
+        }
+        return SearchResults.Format(body);
     }
 }
