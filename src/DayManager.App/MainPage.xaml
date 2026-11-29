@@ -493,6 +493,17 @@
                         Format="yyyy-MM-dd"
                         FontSize="13"
                         HorizontalOptions="Start" />
+            <HorizontalStackLayout IsVisible="{Binding ShowRepeatPicker}"
+                                    Spacing="4">
+                <Button Text="每天" Style="{StaticResource ChipButton}"
+                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Daily" />
+                <Button Text="工作日" Style="{StaticResource ChipButton}"
+                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Workday" />
+                <Button Text="周末" Style="{StaticResource ChipButton}"
+                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Weekend" />
+                <Button Text="每月15号" Style="{StaticResource ChipButton}"
+                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Monthly" />
+            </HorizontalStackLayout>
         </Grid>
 
     </Grid>

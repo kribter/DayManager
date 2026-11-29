@@ -29,6 +29,15 @@ public enum AddShape
     Daily = 3       // 每天：每次各算（RRule 展开仍留白，只建这一条）
 }
 
+/// <summary>「每天」这一类下的重复规则（填事实，系统生成 RRule）。</summary>
+public enum RepeatRuleKind
+{
+    Daily = 0,      // 每天
+    Workday = 1,    // 工作日（周一~周五）
+    Weekend = 2,    // 周末（周六日）
+    Monthly = 3     // 每月某天
+}
+
 /// <summary>
 /// 今日清单页面的大脑。
 ///
@@ -298,7 +307,13 @@ public partial class MainViewModel : ObservableObject
     {
         AddShape.Timed => $"加到 {SelectedDay:M月d日} 几点？",
         AddShape.Deadline => $"什么事，{DeadlineDate:M月d日} 前？",
-        AddShape.Daily => "每天要做的事？",
+        AddShape.Daily => NewRepeatRule switch
+        {
+            RepeatRuleKind.Workday => "工作日要做的事？",
+            RepeatRuleKind.Weekend => "周末要做的事？",
+            RepeatRuleKind.Monthly => "每月15号要做的事？",
+            _ => "每天要做的事？"
+        },
         _ => IsViewingToday ? "想做点什么？" : $"加到 {SelectedDay:M月d日}……"
     };
 
@@ -320,12 +335,31 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowTimePicker))]
     [NotifyPropertyChangedFor(nameof(ShowDatePicker))]
     [NotifyPropertyChangedFor(nameof(AddPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(ShowRepeatPicker))]
     public partial AddShape NewItemShape { get; set; } = AddShape.Day;
+
+    /// <summary>「每天」这一类下的重复规则：每天 / 工作日 / 周末 / 每月。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMonthlyDay))]
+    [NotifyPropertyChangedFor(nameof(ShapeButtonText))]
+    [NotifyPropertyChangedFor(nameof(AddPlaceholder))]
+    public partial RepeatRuleKind NewRepeatRule { get; set; } = RepeatRuleKind.Daily;
+
+    /// <summary>「每月」时挑几号，默认 15。</summary>
+    [ObservableProperty]
+    public partial int MonthlyDay { get; set; } = 15;
+
+    /// <summary>选了「每天」且选择区收起时，显示重复规则的选择。</summary>
+    public bool ShowRepeatPicker => !IsShapePickerOpen && NewItemShape == AddShape.Daily;
+
+    /// <summary>重复规则选了「每月」时，再显示挑几号。</summary>
+    public bool ShowMonthlyDay => ShowRepeatPicker && NewRepeatRule == RepeatRuleKind.Monthly;
 
     /// <summary>形态选择区是否展开。收起时第 5 行塌成 0 高，不占清单空间。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTimePicker))]
     [NotifyPropertyChangedFor(nameof(ShowDatePicker))]
+    [NotifyPropertyChangedFor(nameof(ShowRepeatPicker))]
     public partial bool IsShapePickerOpen { get; set; }
 
     [ObservableProperty]
@@ -348,7 +382,13 @@ public partial class MainViewModel : ObservableObject
     {
         AddShape.Timed => "定点 v",
         AddShape.Deadline => "截止日 v",
-        AddShape.Daily => "每天 v",
+        AddShape.Daily => NewRepeatRule switch
+        {
+            RepeatRuleKind.Workday => "工作日 v",
+            RepeatRuleKind.Weekend => "周末 v",
+            RepeatRuleKind.Monthly => "每月 v",
+            _ => "每天 v"
+        },
         _ => "今天 v"
     };
 
@@ -555,6 +595,19 @@ public partial class MainViewModel : ObservableObject
         IsShapePickerOpen = false;
     }
 
+    /// <summary>选重复规则（每天 / 工作日 / 周末 / 每月）。</summary>
+    [RelayCommand]
+    private void PickRepeatRule(string rule)
+    {
+        NewRepeatRule = rule switch
+        {
+            nameof(RepeatRuleKind.Workday) => RepeatRuleKind.Workday,
+            nameof(RepeatRuleKind.Weekend) => RepeatRuleKind.Weekend,
+            nameof(RepeatRuleKind.Monthly) => RepeatRuleKind.Monthly,
+            _ => RepeatRuleKind.Daily
+        };
+    }
+
     [RelayCommand]
     private async Task AddItemAsync()
     {
@@ -585,10 +638,10 @@ public partial class MainViewModel : ObservableObject
                         title, DateOnly.FromDateTime(DeadlineDate));
                     break;
                 case AddShape.Daily:
-                    // 每次各算一次。RRule 真实展开还留白，这里只建这一天的一条，
-                    // 别为了"看起来像每天"硬摊出一串定日待办——那正是 18 条误判的来历。
+                    // 每次各算一次，按选的重复规则写 RRule（每天/工作日/周末/每月）。
                     await _itemRepository.AddToDayAsync(title, SelectedDay,
-                        completionMode: CompletionMode.PerOccurrence);
+                        completionMode: CompletionMode.PerOccurrence,
+                        rrule: BuildRrule(NewRepeatRule, MonthlyDay));
                     break;
                 default:
                     await _itemRepository.AddToDayAsync(title, SelectedDay);
@@ -609,6 +662,16 @@ public partial class MainViewModel : ObservableObject
             await ReportErrorAsync(ex);
         }
     }
+
+    /// <summary>按选的重复规则生成 RRule 字符串（只做常见子集）。</summary>
+    private static string BuildRrule(RepeatRuleKind kind, int monthDay) => kind switch
+    {
+        RepeatRuleKind.Daily => "FREQ=DAILY",
+        RepeatRuleKind.Workday => "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+        RepeatRuleKind.Weekend => "FREQ=WEEKLY;BYDAY=SA,SU",
+        RepeatRuleKind.Monthly => $"FREQ=MONTHLY;BYMONTHDAY={monthDay}",
+        _ => "FREQ=DAILY"
+    };
 
     /// <summary>
     /// 打勾 / 取消打勾。
