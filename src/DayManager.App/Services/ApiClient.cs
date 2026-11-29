@@ -574,6 +574,39 @@ public sealed class ApiClient
         }
     }
 
+    /// <summary>把文件上传给后端解析成纯文本（读文件：pdf / docx / 纯文本）。解析失败返回 null。</summary>
+    public async Task<string?> ExtractTextAsync(Stream fileStream, string fileName, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, BuildUrl("/api/documents/extract-text"));
+            if (!string.IsNullOrWhiteSpace(_settings.Token))
+            {
+                request.Headers.Add(TokenHeader, _settings.Token);
+            }
+
+            var form = new MultipartFormDataContent();
+            var fileContent = new StreamContent(fileStream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+            form.Add(fileContent, "file", fileName);
+            request.Content = form;
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("text", out var t) ? t.GetString() : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return null;
+        }
+    }
+
     private static AiReply ParseReply(string body)
     {
         try

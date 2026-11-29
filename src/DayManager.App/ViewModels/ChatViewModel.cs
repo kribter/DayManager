@@ -546,6 +546,53 @@ public partial class ChatViewModel : ObservableObject
         await RunAsync(text);
     }
 
+    /// <summary>读文件：选一个 pdf/docx/纯文本，解析后当成资料发给 AI 拆任务。</summary>
+    [RelayCommand]
+    private async Task ReadFileAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "选一个文件（pdf / docx / 纯文本）"
+            });
+            if (result is null)
+            {
+                return;
+            }
+
+            await using var stream = await result.OpenReadAsync();
+            var text = await _api.ExtractTextAsync(stream, result.FileName);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                Messages.Add(ChatBubble.System("这个文件没读出文字，可能不是 pdf / docx / 纯文本。"));
+                return;
+            }
+
+            ClearSuggestions();
+            var prompt = "我读了一个文件，你帮我看看，把里面要做的拆成任务：\n\n" + text;
+            var bubble = ChatBubble.User(prompt);
+            Messages.Add(bubble);
+
+            var saved = await SaveAsync(ChatMessage.RoleUser, prompt, null, null);
+            if (saved is not null)
+            {
+                bubble.AttachRecord(saved);
+            }
+
+            await RunAsync(prompt);
+        }
+        catch (Exception ex)
+        {
+            Messages.Add(ChatBubble.System("读文件失败：" + ex.Message));
+        }
+    }
+
     private async Task RunAsync(string userText)
     {
         IsBusy = true;

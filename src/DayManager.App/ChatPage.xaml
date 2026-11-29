@@ -352,7 +352,7 @@
         </FlexLayout>
 
         <!-- ================= 第 4 行：输入区 ================= -->
-        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <!--
               【为什么把快捷键写进 Placeholder】
               Enter 发送、Shift+Enter 换行是看不见的功能——
@@ -378,6 +378,11 @@
               灰色不可点是一个明确的答复：现在不行，稍等。
             -->
             <Button Grid.Column="1"
+                    Text="读文件"
+                    Command="{Binding ReadFileCommand}"
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
+                    VerticalOptions="Start" />
+            <Button Grid.Column="2"
                     Text="发送"
                     Command="{Binding SendCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
