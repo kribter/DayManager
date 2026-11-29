@@ -519,6 +519,21 @@ app.MapPost("/api/memories/distill", async (
     return Results.Ok(new { added = total });
 });
 
+// 读文件：接收 pdf / docx / 纯文本，解析成纯文本返回，交给客户端喂给 AI 拆任务。
+app.MapPost("/api/documents/extract-text", async (IFormFile file, CancellationToken ct) =>
+{
+    if (file is null || file.Length == 0)
+    {
+        return Results.BadRequest(new { error = "没有收到文件" });
+    }
+
+    var extension = Path.GetExtension(file.FileName);
+    await using var stream = file.OpenReadStream();
+    var text = DocumentTextService.Extract(stream, extension);
+
+    return Results.Ok(new { text });
+}).DisableAntiforgery();
+
 app.Run();
 
 // ------------------------------------------------------------------

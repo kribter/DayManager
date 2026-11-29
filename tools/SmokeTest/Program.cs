@@ -4434,6 +4434,21 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     try { File.Delete(dbFile57); } catch { }
 }
 
+// ===== 第 58 节：读文件（pdf / docx / 纯文本 → 文本）=====
+// 读文件是"把资料喂给 AI"的一环。这里只守解析入口和关键逻辑存在（解析本身在 Api 层，冒烟不引用它）。
+{
+    var src58 = FindSrcRoot();
+    string Read58(string rel) => src58 is null ? "" : File.ReadAllText(Path.Combine(src58, rel));
+
+    var doc58 = Read58(Path.Combine("DayManager.Api", "Services", "DocumentTextService.cs"));
+    Check("DocumentTextService 有 Extract 方法", doc58.Contains("public static string Extract"));
+    Check("docx 解析抓 w:t 标签", doc58.Contains("<w:t"));
+    Check("pdf 解析抓 Tj/TJ 操作符", doc58.Contains("\"Tj\""));
+
+    var prog58 = Read58(Path.Combine("DayManager.Api", "Program.cs"));
+    Check("有 /api/documents/extract-text 端点", prog58.Contains("/api/documents/extract-text"));
+}
+
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 
