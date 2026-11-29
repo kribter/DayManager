@@ -15,12 +15,12 @@ public class MemoryRepository
         _factory = factory;
     }
 
-    /// <summary>落一条记忆。返回存好的实体（带自动填的时间）。</summary>
-    public async Task<AiMemory> AddAsync(string content, string reason, CancellationToken ct = default)
+    /// <summary>落一条记忆。返回存好的实体（带自动填的时间）。relatedItemId 非空 = 挂在任务下的收获（成就）。</summary>
+    public async Task<AiMemory> AddAsync(string content, string reason, Guid? relatedItemId = null, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var memory = new AiMemory { Content = content, Reason = reason };
+        var memory = new AiMemory { Content = content, Reason = reason, RelatedItemId = relatedItemId };
         db.AiMemories.Add(memory);
         await db.SaveChangesAsync(ct);
 

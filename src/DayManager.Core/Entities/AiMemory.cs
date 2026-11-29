@@ -11,4 +11,7 @@ public class AiMemory : SyncEntityBase
 
     /// <summary>为什么记这条。"他亲口说的，排计划用得上"。可看界面里展示，也让用户判断记得对不对。</summary>
     public string Reason { get; set; } = string.Empty;
+
+    /// <summary>关联到哪个任务（成就 = 挂在任务下的收获记忆）。空 = 普通记忆。</summary>
+    public Guid? RelatedItemId { get; set; }
 }

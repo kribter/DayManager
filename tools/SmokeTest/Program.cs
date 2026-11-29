@@ -4408,6 +4408,31 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("提示词有「你对他的理解」段", pb56.Contains("你对他的理解"));
 }
 
+// ===== 第 57 节：成就记录（挂在任务下的收获记忆）=====
+// 报喜（"数学竞赛拿了省三"）记成一条带关联任务的记忆；普通记忆不带关联。
+{
+    var dbFile57 = Path.Combine(Path.GetTempPath(), $"dm-smoke-achievement-{Guid.NewGuid():N}.db");
+    var factory57 = new TestFactory(dbFile57);
+    await using (var db57 = factory57.CreateDbContext())
+    {
+        await db57.Database.EnsureCreatedAsync();
+    }
+
+    var memories57 = new MemoryRepository(factory57);
+    var taskId57 = Guid.NewGuid();
+
+    var achievement57 = await memories57.AddAsync("数学竞赛拿了省三", "他亲口报喜", taskId57);
+    Check("成就带关联任务", achievement57.RelatedItemId == taskId57);
+
+    var ordinary57 = await memories57.AddAsync("他的目标是考研", "排计划用得上");
+    Check("普通记忆不带关联任务", ordinary57.RelatedItemId == null);
+
+    var all57 = await memories57.GetAllAsync();
+    Check("取回的成就还带着关联任务", all57.First(x => x.Id == achievement57.Id).RelatedItemId == taskId57);
+
+    try { File.Delete(dbFile57); } catch { }
+}
+
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 
