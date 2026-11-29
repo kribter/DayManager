@@ -258,6 +258,27 @@ public sealed class AgentService
 
             // 解析：JSON 里截一段、或干脆是纯文本，两条兜底都留着。
             var parsed = ParseReply(content);
+            if (parsed is null && round == 0)
+            {
+                // 坏 JSON：先让它重写一次，多数能救回原话，不用让用户重问。
+                // 把坏的原话接回去、补一句「重新按格式输出」，再调一次。
+                messages.Add(new ChatMessage { Role = "assistant", Content = content });
+                messages.Add(new ChatMessage
+                {
+                    Role = "system",
+                    Content = "你刚才的输出不是合法 JSON。重新输出一次，严格按要求的格式：think / reply / actions / suggestions 四个字段，不要夹任何解释文字。"
+                });
+                request.Messages = messages;
+                request.JsonMode = true;
+
+                var retryOnce = await CallOnceAsync(request, ct);
+                if (retryOnce.Error is null && !string.IsNullOrWhiteSpace(retryOnce.Content))
+                {
+                    content = retryOnce.Content!;
+                    parsed = ParseReply(content);
+                }
+            }
+
             if (parsed is null)
             {
                 // 它没按格式来。先试着从坏 JSON 里捞出「reply」那句话，捞不到就

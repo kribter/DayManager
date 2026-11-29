@@ -124,6 +124,13 @@ public sealed class ProactiveService
             recent.Add((d, s.Total, s.Done));
         }
 
+        // 周回顾：只在周日晚上算本周 vs 上周，别的日子不额外查库。
+        string weeklyText = string.Empty;
+        if (kind == ProactiveKind.Evening && today.DayOfWeek == DayOfWeek.Sunday)
+        {
+            weeklyText = await BuildWeeklyTextAsync(today, ct);
+        }
+
         // 最近聊过什么：不带上它，AI 会把昨天说过的计划再说一遍。
         // "重复劝"正是让人不想打开这个软件的事。
         var history = await _chat.GetRecentAsync(12, ct);
@@ -149,7 +156,7 @@ public sealed class ProactiveService
                     kind, today, now, items, stats, usage, recent, target,
                     await _profile.BuildAsync(today, ct),
                     await _memories.GetRecentAsync(30, ct),
-                    nudge, focus, ct)
+                    weeklyText, nudge, focus, ct)
             }
         };
 
@@ -510,6 +517,40 @@ public sealed class ProactiveService
     }
 
     /// <summary>
+    /// 周日晚上用的「本周回顾」：本周 vs 上周的完成数与时长，让模型说出他这一周的变化。
+    /// 别的日子不调用——平时不额外查库，只在周日多算这一次。
+    /// </summary>
+    private async Task<string> BuildWeeklyTextAsync(DateOnly today, CancellationToken ct)
+    {
+        var weekStart = today.AddDays(-6); // 今天是周日，本周从上周一开始
+        var lastStart = weekStart.AddDays(-7);
+
+        var thisWeek = await _usage.GetRangeAsync(weekStart, today.AddDays(1), ct);
+        var lastWeek = await _usage.GetRangeAsync(lastStart, weekStart, ct);
+
+        var thisDone = 0; var thisTotal = 0; var lastDone = 0; var lastTotal = 0;
+        for (var i = 0; i < 7; i++)
+        {
+            var d = weekStart.AddDays(i);
+            var s = await _items.GetDayStatsAsync(d, ct);
+            thisDone += s.Done;
+            thisTotal += s.Total;
+
+            var ld = lastStart.AddDays(i);
+            var ls = await _items.GetDayStatsAsync(ld, ct);
+            lastDone += ls.Done;
+            lastTotal += ls.Total;
+        }
+
+        return string.Join('\n',
+            "【本周回顾（今天是周日，该回头看一眼这一周）】",
+            $"- 本周完成 {thisDone}/{thisTotal} 条，上周 {lastDone}/{lastTotal} 条。",
+            $"- 本周坐在屏幕前 {thisWeek.TotalSeconds / 60} 分钟、娱乐 {thisWeek.EntertainmentSeconds / 60} 分钟；上周屏幕前 {lastWeek.TotalSeconds / 60} 分钟、娱乐 {lastWeek.EntertainmentSeconds / 60} 分钟。",
+            "- 拿这几个数跟上周比，说一句他这一周真实的变化——是变好了、变稳了，还是哪个数在悄悄变差。",
+            "- 只说他真的在变的地方，别硬凑；数字不用全报，挑最有意思的一两个变化说，语气照常，别写成考核。");
+    }
+
+    /// <summary>
     /// 按场合拼系统提示。
     ///
     /// 【为什么几种场合共用前半段、只换最后的要求】
@@ -528,6 +569,7 @@ public sealed class ProactiveService
         Item? target,
         UserProfile profile,
         IReadOnlyList<AiMemory> memories,
+        string weeklyText,
         NudgeRequest? nudge,
         FocusFinishRequest? focus,
         CancellationToken ct)
@@ -579,10 +621,16 @@ public sealed class ProactiveService
             recentText,
             "",
             ProfileLines.ToPrompt(profile),
-            BuildMemoryText(memories),
-            "【说话方式】"
+            BuildMemoryText(memories)
         };
 
+        if (!string.IsNullOrWhiteSpace(weeklyText))
+        {
+            lines.Add("");
+            lines.Add(weeklyText);
+        }
+
+        lines.Add("【说话方式】");
         lines.AddRange(AiTone.StyleLines(tone));
 
         // 和对话页共用同一份规则（见 AiTone.FeedbackLines）：

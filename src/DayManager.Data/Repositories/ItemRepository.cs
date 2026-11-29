@@ -520,8 +520,17 @@ public class ItemRepository
             return 0;
         }
 
+        // 【墓碑也算「长过】——11-28 用户报「每天的任务怎么都删不掉」
+        // 以前这里滤掉了 DeletedAt，于是删掉今天这条后，昨天那条被判成
+        // "还没长出过后代" → 下次启动又补一条一模一样回来。
+        // 真实库两条路径都复现了：11-27 23:03 删、23:45 复活；11-28 09:40 删（改成只做一次后再删）、23:31 复活。
+        // 删除的语义是"这件事到此为止"，不是"今天先歇一天之后再续上"；
+        // 所以判据只看有没有指向它的记录，不看那条记录是死是活。
+        // 【必须 IgnoreQueryFilters】光删掉 where 里的 DeletedAt 不够——
+        // Items 有全局过滤器，墓碑还是会被悄悄滤掉，第一次改就栽在这里（第 51 节 ⑤ 抓出来的）。
         var successorIds = (await db.Items
-                .Where(x => x.DeletedAt == null && x.RecurrenceParentId != null)
+                .IgnoreQueryFilters()
+                .Where(x => x.RecurrenceParentId != null)
                 .Select(x => x.RecurrenceParentId!.Value)
                 .ToListAsync(ct))
             .ToHashSet();
@@ -1108,8 +1117,109 @@ public class ItemRepository
             return;
         }
 
-        item.DeletedAt = DateTimeOffset.Now;
+        var now = DateTimeOffset.Now;
+
+        // 【「每天」删的是整件事，不是这一天】——11-28 用户报「每日任务删不掉，重启又出现」
+        // 只软删今天这一条的话，链上昨天那条仍是 PerOccurrence，
+        // 下次启动 EnsureDailyInstancesAsync 会当它是模板再补一条（判据那边已修，这里是第二道闸）。
+        // 同时把链上更早没做完的那些一起收掉，否则它们会以"历史欠账"的身份继续挂在过去的页面里。
+        // 已完成 / 已放弃的保留：它们是发生过的事实，删掉会让时间页的统计凭空变少。
+        var isChained = item.CompletionMode == CompletionMode.PerOccurrence
+                        || item.RecurrenceParentId is not null;
+
+        // 【只有删「最新那一环」才算结束这件事】
+        // 删链尾（通常就是今天这条）= 不要这个每日任务了，连带把链上没做完的旧账一起收掉，
+        // 免得用户翻历史页还看到一串「背单词 未完成」。
+        // 删中间某天（它还有后代）= 只清理那一天，今天/明天照常延续——
+        // 否则用户只想去掉上周三漏做的那一条，结果整个每天任务都没了。
+        // 已完成的即使是链尾也不连带：那是在清理一条事实记录，不该因此停掉整件事。
+        if (isChained && item.Status is not (ItemStatus.Done or ItemStatus.Abandoned))
+        {
+            // 墓碑也算后代：之前删过下一天，说明这条已经"交过棒"了，不是链尾。
+            var hasSuccessor = await db.Items.IgnoreQueryFilters()
+                .AnyAsync(x => x.RecurrenceParentId == item.Id, ct);
+
+            if (!hasSuccessor)
+            {
+                var chainIds = await LoadDailyChainIdsAsync(db, id, ct);
+                var open = await db.Items
+                    .Where(x => chainIds.Contains(x.Id)
+                                && x.DeletedAt == null
+                                && x.Status != ItemStatus.Done
+                                && x.Status != ItemStatus.Abandoned)
+                    .ToListAsync(ct);
+
+                foreach (var entry in open)
+                {
+                    entry.DeletedAt = now;
+                }
+            }
+        }
+
+        // 当前这条无论什么状态都要消失——用户点的就是它。
+        item.DeletedAt ??= now;
+
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// 沿 RecurrenceParentId 把同一条「每天」链上的记录全找出来（先向上找根，再向下收全体）。
+    ///
+    /// 【为什么要整条链】
+    /// 每天一条、串成链：只删今天这条，昨天那条仍是 PerOccurrence，会被当成模板再补一条。
+    /// 而删的若是中间某天，只往下收会漏掉更早的欠账，所以先找到根再往下走。
+    /// </summary>
+    private static async Task<List<Guid>> LoadDailyChainIdsAsync(
+        AppDbContext db, Guid seedId, CancellationToken ct)
+    {
+        // 这个量级（几百条）一次拉 (Id, ParentId) 在内存里走图最省事；
+        // 递归 CTE 要手写 SQL、还要自己防环，不值得为这点数据量上。
+        var pairs = await db.Items
+            .Select(x => new { x.Id, x.RecurrenceParentId })
+            .ToListAsync(ct);
+
+        var byId = pairs.ToDictionary(x => x.Id);
+        var children = pairs
+            .Where(x => x.RecurrenceParentId is not null)
+            .GroupBy(x => x.RecurrenceParentId!.Value)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Id).ToList());
+
+        // 向上找根：防环兜一手，理论上不该出现（每天只往后长一条）。
+        var root = seedId;
+        var guard = 0;
+        while (byId.TryGetValue(root, out var node)
+               && node.RecurrenceParentId is { } parent
+               && guard++ < 1000)
+        {
+            root = parent;
+        }
+
+        // 从根向下 BFS 收全体。
+        var ids = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        var queue = new Queue<Guid>();
+        queue.Enqueue(root);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!seen.Add(current))
+            {
+                continue;
+            }
+
+            ids.Add(current);
+
+            if (children.TryGetValue(current, out var kids))
+            {
+                foreach (var kid in kids)
+                {
+                    queue.Enqueue(kid);
+                }
+            }
+        }
+
+        return ids;
     }
 
     // ---------- 日期换算的小工具 ----------

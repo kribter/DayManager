@@ -343,7 +343,7 @@
                         <Label Text="它记的你"
                                Style="{StaticResource CardTitle}" />
 
-                        <Label Text="AI 记下的关于你的事，记错了就删掉。"
+                        <Label Text="AI 记下的关于你的事，记错了就改掉或删掉。"
                                Style="{StaticResource Caption}" />
 
                         <Label Text="还没有记忆。今晚总结后，AI 会自己记下关于你的事。"
@@ -361,7 +361,7 @@
                                              BindableLayout.ItemsSource="{Binding Memories}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="entities:AiMemory">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                         <VerticalStackLayout Spacing="2">
                                             <Label Text="{Binding Content}"
                                                    FontSize="14" />
@@ -370,6 +370,11 @@
                                                    TextColor="{StaticResource MutedText}" />
                                         </VerticalStackLayout>
                                         <Button Grid.Column="1"
+                                                Text="改"
+                                                Style="{StaticResource ChipButton}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=EditMemoryCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        <Button Grid.Column="2"
                                                 Text="删"
                                                 Style="{StaticResource ChipButton}"
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=DeleteMemoryCommand}"

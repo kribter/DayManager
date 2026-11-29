@@ -38,6 +38,21 @@ public partial class ItemViewModel : ObservableObject
     private readonly bool _isFloating;
 
     /// <summary>
+    /// 这一行是给「哪一天」的清单看的。
+    ///
+    /// 【为什么要有它】
+    /// 「逾期 N 天」原来的减数是系统时钟的今天，跟界面翻到哪天无关：
+    /// 翻回 11-20 看一条那天到期的任务，也会写「逾期 5 天」。
+    /// 逾期是对"此刻"的判断，回看历史时该以那一天为准。
+    ///
+    /// 【为什么默认是真实今天】
+    /// 常驻带（isFloating）和大任务详情页没有"翻到哪天"这回事，
+    /// 它们表达的是「从现在到截止日这一整段」，锚定真实今天才对。
+    /// 只有日程页的清单行会传 SelectedDay。
+    /// </summary>
+    private readonly DateOnly _listDay;
+
+    /// <summary>
     /// 副标题开头要不要带形态词（今天 / 定点 / 期限 / 每天）。
     ///
     /// 【为什么不是所有地方都要】
@@ -59,10 +74,12 @@ public partial class ItemViewModel : ObservableObject
         Refresh();
     }
 
-    public ItemViewModel(Item item, bool isFloating = false)
+    public ItemViewModel(Item item, bool isFloating = false, DateOnly? listDay = null)
     {
         _item = item;
         _isFloating = isFloating;
+        // 不传 = 真实今天。常驻带和详情页走这条，行为不变。
+        _listDay = listDay ?? DateOnly.FromDateTime(DateTime.Now);
         Refresh();
     }
 
@@ -542,7 +559,10 @@ public partial class ItemViewModel : ObservableObject
         }
         else if (dueLocal.HasValue)
         {
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            // 【基准是「正在看的那天」，不是系统时钟的今天】
+            // 翻回 11-20 那一页，那天到期的任务就是当天到期，不是欠账。
+            // 这一行属于哪天由外面给（日程页传 SelectedDay，常驻带/详情页默认真实今天）。
+            var today = _listDay;
             var dueDay = DateOnly.FromDateTime(dueLocal.Value.DateTime);
 
             if (_isFloating && dueDay > today && _item.DueAt is { } floatingDue)
@@ -559,21 +579,14 @@ public partial class ItemViewModel : ObservableObject
                     ? ItemPresence.DeadlineShortLine(floatingDue, today)
                     : ItemPresence.DeadlineLine(floatingDue, today));
             }
-            else if (dueDay < today)
+            else if (ItemAxes.OverdueDays(_item, today) is { } overdueDays)
             {
                 // 逾期天数必须显式说出来。这是"欠账清单"，
                 // 让它自动滚到今天还不够，必须让用户知道欠了多久。
-                // 【已完成的不算逾期】"逾期"描述的是还欠着，做完的事已经还了。
-                // 翻历史日期时尤其扎眼：11-17 做完的任务，不该因为截止日是 11-15
-                // 就在副标题里顶着"逾期 2 天"。其余状态（含进行中/跳过/放弃）保持原样。
-                // 【不判成败的不算逾期】容器由子项汇总、守住类永不进分母，
-                // 给它们挂「逾期 N 天」等于把不该产生压力的事说成欠账。
-                if (_item.Status != ItemStatus.Done
-                    && ItemAxes.VerdictOf(_item, today) == ItemAxes.Verdict.Judged
-                    && _item.CompletionMode != CompletionMode.ByChildren)
-                {
-                    parts.Add($"逾期 {today.DayNumber - dueDay.DayNumber} 天");
-                }
+                // 【谁不算逾期，判据全在 ItemAxes.OverdueDays 一处】
+                // 已完成（还了）、每天（漏做当天封账）、容器（子项汇总）、
+                // 守住类（永不进分母）——各写一遍迟早不一致，这里只负责把算好的数写成一句话。
+                parts.Add($"逾期 {overdueDays} 天");
             }
             else if (dueDay == today)
             {
@@ -592,10 +605,14 @@ public partial class ItemViewModel : ObservableObject
                     parts.Add("今天截止");
                 }
             }
-            else
+            else if (dueDay > today)
             {
                 parts.Add($"{dueLocal.Value:M月d日} 截止");
             }
+
+            // 剩下的（dueDay 已过去但不算逾期）：什么都不加。
+            // 每天形态的任务翻回它自己那天、已完成但没被上面提前 return 的情况，
+            // 都不该再补一句"截止"——那等于把结掉的账重新说成还没了。
         }
         else
         {

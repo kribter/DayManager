@@ -109,4 +109,60 @@ public static class ItemAxes
         VerdictOf(item, today) == Verdict.Judged
         && IsLeaf(item)
         && item.Status is not (ItemStatus.Done or ItemStatus.Abandoned);
+
+    /// <summary>
+    /// 界面副标题要不要挂「逾期 N 天」，挂几天。null = 不显示。
+    ///
+    /// 【基准是「正在看的那一天」，不是系统时钟的今天】
+    /// 「逾期」是对"此刻"的判断：翻回 11-20 那一页，那天到期的任务是当天到期，
+    /// 不是欠账；只有站在今天看还没了结的旧账才叫逾期。基准由调用方给
+    /// （日程页传 SelectedDay，常驻带和详情页传真实今天），
+    /// 纯函数自己不碰时钟——冒烟能逐条断言边界。
+    ///
+    /// 【「每天」永不逾期】
+    /// PerOccurrence 是「每次各算一次、漏做当天封账」的声明：
+    /// 昨天那次已经封账了，今天是一条新实例，不是把旧的搬过来欠着。
+    /// 给任何一次挂「逾期 N 天」都是把结掉的账重新翻出来。
+    /// 查询（GetDayListAsync ②）已经按同一口径排除了每天旧账，
+    /// 这里是判据自己再说一遍——两个出口各猜一遍是 11-22 之前的病，不复发。
+    ///
+    /// 其余不算逾期的：已做完（还了）、容器（进度由子项汇总）、
+    /// 守住类和还没到截止日的定段项（VerdictOf 不是 Judged）。
+    /// </summary>
+    public static int? OverdueDays(Item item, DateOnly viewingDay)
+    {
+        if (item.Status is ItemStatus.Done or ItemStatus.Abandoned)
+        {
+            return null;
+        }
+
+        if (item.CompletionMode == CompletionMode.PerOccurrence)
+        {
+            return null;
+        }
+
+        // 容器没有完成动作，进度由子项汇总；给它挂「逾期」等于把同一件事说两遍。
+        if (IsContainer(item))
+        {
+            return null;
+        }
+
+        if (VerdictOf(item, viewingDay) != Verdict.Judged)
+        {
+            return null;
+        }
+
+        if (item.DueAt is not { } due)
+        {
+            return null;
+        }
+
+        // 本地切天自己算，不调 ItemPresence.LocalDay——
+        // 和 VerdictOf 同一条规矩：让依赖保持单向，两个纯函数不互相引用。
+        var dueDay = DateOnly.FromDateTime(due.ToLocalTime().DateTime);
+
+        return dueDay < viewingDay
+            ? viewingDay.DayNumber - dueDay.DayNumber
+            : null;
+    }
 }

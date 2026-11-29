@@ -465,7 +465,10 @@ public partial class MainViewModel : ObservableObject
                 // 做完的分到底部那一段，主清单只留还没了结的。
                 // 按 Status 判而不是按 IsDone：两者现在一致，但 Status 是数据本身，
                 // 少一层"VM 属性有没有同步"的依赖。
-                var vm = new ItemViewModel(item);
+                //
+                // 带上 SelectedDay：「逾期 N 天」以正在看的那天为基准，
+                // 翻回 11-20 看那天到期的任务，不该写「逾期 5 天」。
+                var vm = new ItemViewModel(item, listDay: SelectedDay);
 
                 if (item.Status == ItemStatus.Done)
                 {

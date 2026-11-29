@@ -3934,9 +3934,19 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("RunUsagesAsync"));
     Check("使用时长不是常驻上下文，被问到时才查",
         Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("平时不塞进上下文"));
+    Check("周日晚上有「本周 vs 上周」回顾",
+        Read48(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs")).Contains("BuildWeeklyTextAsync"));
 
     Check("坏 JSON 不再原样甩给用户，走 ReplySalvage 兜底",
         Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("ReplySalvage.Salvage"));
+    Check("坏 JSON 先让它重写一次再兜底",
+        Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("重新输出一次"));
+
+    // 承诺落账：说「我记下了」要真建提醒，随口提的事要静默记下来。
+    var prompt48b = Read48(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("承诺落账有专门的提示词段", prompt48b.Contains("他说过的话，要落账"));
+    Check("说「我记下了」就必须当场建一条带时间的任务", prompt48b.Contains("必须当场 create"));
+    Check("随口提的事要静默建 dueDate 记下来", prompt48b.Contains("静默建一条 dueDate"));
     Check("坏 JSON 能捞出 reply（带键）",
         DayManager.Core.Ai.ReplySalvage.Salvage("{\"think\":\"x\",\"reply\":\"眼下 AI 芯片没人能追\",\"actions\":[]}") == "眼下 AI 芯片没人能追");
     Check("坏 JSON 能捞出 reply（键全丢、裸写）",
@@ -3983,6 +3993,206 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 
     Check("没填搜索 key 时返回的是一句说明，不是异常",
         search49.Contains("联网搜索没配 key，这次没查到"));
+}
+
+// ===== 第 50 节：逾期以「正在看的那天」为准，每天永不逾期（11-25 用户截图）=====
+// 用户翻回 11-24，四条没做完的「每天」全顶着「逾期 1 天」：
+//   ① 逾期是相对"此刻"的判断，回看历史该以那一天为准，不该拿系统今天去减；
+//   ② 每天＝每次各算一次、漏做当天封账，任何一天都不该被挂成欠账。
+// 两条判据都收在 ItemAxes.OverdueDays 一处，界面只负责把天数写成一句话。
+{
+    // 用产品自己的落库形态造 DueAt：当天最后一刻、本地时区。
+    // （DateHelper 是 Data 的 internal，冒烟看不到，这里按同一规则自己算。）
+    DateTimeOffset DueOn(DateOnly d)
+    {
+        var local = d.ToDateTime(TimeOnly.MinValue).AddDays(1).AddMilliseconds(-1);
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+    }
+
+    Item Mk50(string title, ItemShape shape, CompletionMode cm, VerdictMode vm,
+              DateTimeOffset? due, ItemStatus st = ItemStatus.Pending) => new()
+    {
+        Title = title,
+        Shape = shape,
+        CompletionMode = cm,
+        VerdictMode = vm,
+        DueAt = due,
+        Status = st,
+        TimeZoneId = TimeZoneInfo.Local.Id
+    };
+
+    var day20 = new DateOnly(2026, 11, 20);
+    var day25 = new DateOnly(2026, 11, 25);
+
+    var once20 = Mk50("一次性 11-20", ItemShape.DayTask, CompletionMode.Once,
+        VerdictMode.Judged, DueOn(day20));
+
+    Check("逾期基准是所看那天：11-20 到期的任务翻回 11-20 不算逾期",
+        ItemAxes.OverdueDays(once20, day20) is null);
+    Check("同一条站到今天看仍欠 5 天（催还不受影响）",
+        ItemAxes.OverdueDays(once20, day25) == 5);
+
+    var daily20 = Mk50("每天 11-20", ItemShape.DayTask, CompletionMode.PerOccurrence,
+        VerdictMode.Judged, DueOn(day20));
+
+    Check("每天任务翻回自己那天不标逾期",
+        ItemAxes.OverdueDays(daily20, day20) is null);
+    Check("每天任务被带到别的日子看也不标逾期（当天封账、不翻旧账）",
+        ItemAxes.OverdueDays(daily20, day25) is null);
+
+    Check("已完成的永不显示逾期",
+        ItemAxes.OverdueDays(
+            Mk50("做完了", ItemShape.DayTask, CompletionMode.Once, VerdictMode.Judged,
+                DueOn(day20), ItemStatus.Done), day25) is null);
+
+    Check("放弃的永不显示逾期",
+        ItemAxes.OverdueDays(
+            Mk50("不做了", ItemShape.DayTask, CompletionMode.Once, VerdictMode.Judged,
+                DueOn(day20), ItemStatus.Abandoned), day25) is null);
+
+    Check("守住类不显示逾期（永不进分母）",
+        ItemAxes.OverdueDays(
+            Mk50("0点上床睡觉", ItemShape.DayTask, CompletionMode.Once, VerdictMode.Never,
+                DueOn(day20)), day25) is null);
+
+    Check("容器不显示逾期（进度由子项汇总）",
+        ItemAxes.OverdueDays(
+            Mk50("容器", ItemShape.DayTask, CompletionMode.ByChildren, VerdictMode.Judged,
+                DueOn(day20)), day25) is null);
+
+    var deadline05 = Mk50("12-05 交报告", ItemShape.DeadlineOnly, CompletionMode.Once,
+        VerdictMode.Judged, DueOn(new DateOnly(2026, 12, 5)));
+
+    Check("定段项在所看那天还没到期：不算逾期",
+        ItemAxes.OverdueDays(deadline05, day20) is null);
+    Check("定段项过了截止日：天数按所看那天算",
+        ItemAxes.OverdueDays(deadline05, new DateOnly(2026, 12, 8)) == 3);
+
+    var src50 = FindSrcRoot();
+    string Read50(string rel) => src50 is null ? "" : File.ReadAllText(Path.Combine(src50, rel));
+    // 注释里会讲这些坑，断言前先剥掉，否则讲解本身把断言喂饱了（11-02 缺字形那次的教训）。
+    string Code50(string rel) => Regex.Replace(Read50(rel), @"//[^\n]*", "");
+
+    var itemVm50 = Code50(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
+    var mainVm50 = Code50(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
+    var axes50 = Code50(Path.Combine("DayManager.Core", "Planning", "ItemAxes.cs"));
+
+    Check("界面逾期天数只读 Core 判据，不再自己拿系统今天减日期",
+        itemVm50.Contains("ItemAxes.OverdueDays(_item, today)")
+        && !itemVm50.Contains("逾期 {today.DayNumber - dueDay.DayNumber}"));
+
+    Check("日程页把 SelectedDay 交给每一行，逾期基准跟着翻页走",
+        mainVm50.Contains("new ItemViewModel(item, listDay: SelectedDay)"));
+
+    Check("每天在判据里就排除，不靠查询兜底",
+        axes50.Contains("item.CompletionMode == CompletionMode.PerOccurrence"));
+
+    Check("界面基准来自这一行所属的那天，不是 DateTime.Now",
+        itemVm50.Contains("var today = _listDay;")
+        && !itemVm50.Contains("var today = DateOnly.FromDateTime(DateTime.Now);"));
+}
+
+// ===== 第 51 节：「每天」删掉了就不该再长回来（11-28 用户「怎么删都删不掉」）=====
+// 用户两条路都试了：直接删、改成只做一次再删，重启后都又冒出来。
+// 根因不是删除没生效，是 EnsureDailyInstancesAsync 判「这条已经长出过后代」时把墓碑滤掉了：
+// 删掉今天这条 → 昨天那条判定为没有后代 → 下次启动又补一条。
+// 真实库两条路径各复现一次（11-27 23:03 删 / 23:45 复活；11-28 09:40 删 / 23:31 复活）。
+{
+    var dbFile51 = Path.Combine(Path.GetTempPath(), $"dm-smoke-daily-del-{Guid.NewGuid():N}.db");
+    var factory51 = new TestFactory(dbFile51);
+    await using (var db51 = factory51.CreateDbContext())
+    {
+        await db51.Database.EnsureCreatedAsync();
+    }
+
+    var repo51 = new ItemRepository(factory51);
+    var today51 = DateOnly.FromDateTime(DateTime.Now);
+    var yesterday51 = today51.AddDays(-1);
+
+    // ① 直接删：昨天建「每天」→ 补出今天 → 删今天 → 再补，应该补不出来
+    var old51 = await repo51.AddToDayAsync("背单词", yesterday51,
+        completionMode: CompletionMode.PerOccurrence);
+    await repo51.EnsureDailyInstancesAsync(today51);
+
+    var fresh51 = (await repo51.GetDayListAsync(today51))
+        .FirstOrDefault(x => x.Title == "背单词" && x.Id != old51.Id);
+    Check("前置：今天确实补出了一条可删的实例", fresh51 is not null);
+
+    await repo51.SoftDeleteAsync(fresh51!.Id);
+
+    var recreated51 = await repo51.EnsureDailyInstancesAsync(today51);
+    Check("删掉今天这条后，重启不会再补一条回来", recreated51 == 0);
+
+    Check("今天的清单里也不再有它",
+        !(await repo51.GetDayListAsync(today51)).Any(x => x.Title == "背单词"));
+
+    // ② 链上更早没做完的跟着一起收掉，否则它们会以历史欠账的身份继续挂在过去那页
+    await using (var db51b = factory51.CreateDbContext())
+    {
+        // 【为什么要 IgnoreQueryFilters】软删后 FindAsync 会被全局过滤器挡住、返回 null，
+        // 看上去像"没删"，其实正是删了——第一次跑就栽在这上面（假红）。
+        var oldIn51 = await db51b.Items.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == old51.Id);
+        Check("同链上未完成的旧实例被一起软删", oldIn51 is not null && oldIn51.DeletedAt != null);
+    }
+
+    // ③ 已完成的旧实例是事实，不能被删——时间页「上周做了几天」靠它
+    var done51 = await repo51.AddToDayAsync("跑步", yesterday51.AddDays(-1),
+        completionMode: CompletionMode.PerOccurrence);
+    await repo51.ToggleDoneAsync(done51.Id);
+    await repo51.EnsureDailyInstancesAsync(today51);
+    var runToday51 = (await repo51.GetDayListAsync(today51))
+        .FirstOrDefault(x => x.Title == "跑步" && x.Id != done51.Id);
+    Check("前置：跑步补出了今天这条", runToday51 is not null);
+
+    await repo51.SoftDeleteAsync(runToday51!.Id);
+
+    await using (var db51c = factory51.CreateDbContext())
+    {
+        var doneIn51 = await db51c.Items.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == done51.Id);
+        Check("已完成的历史实例保留，不被连带删掉",
+            doneIn51 is not null && doneIn51.DeletedAt == null && doneIn51.Status == ItemStatus.Done);
+    }
+
+    // ④ 「改成只做一次」再删：形态改了但还挂在链上，同样不能复活
+    var once51 = await repo51.AddToDayAsync("喝水", yesterday51,
+        completionMode: CompletionMode.PerOccurrence);
+    await repo51.EnsureDailyInstancesAsync(today51);
+    var waterToday51 = (await repo51.GetDayListAsync(today51))
+        .FirstOrDefault(x => x.Title == "喝水" && x.Id != once51.Id);
+    Check("前置：喝水补出了今天这条", waterToday51 is not null);
+
+    await repo51.SetDailyAsync(waterToday51!.Id, daily: false);
+    await repo51.SoftDeleteAsync(waterToday51.Id);
+
+    var waterAgain51 = await repo51.EnsureDailyInstancesAsync(today51);
+    Check("改成只做一次再删，同样不会复活", waterAgain51 == 0);
+
+    // ⑤ 删历史中间那条：只清那一天，不能把整件事停掉
+    // 链尾删除才停；这里删的是「已经长出过后代」的那一环。
+    var read51 = await repo51.AddToDayAsync("读书", yesterday51.AddDays(-1),
+        completionMode: CompletionMode.PerOccurrence);
+    await repo51.EnsureDailyInstancesAsync(today51);
+    var readToday51 = (await repo51.GetDayListAsync(today51))
+        .FirstOrDefault(x => x.Title == "读书" && x.Id != read51.Id);
+    Check("前置：读书补出了今天这条", readToday51 is not null);
+
+    await repo51.SoftDeleteAsync(read51.Id);
+
+    await using (var db51d = factory51.CreateDbContext())
+    {
+        var readTodayIn51 = await db51d.Items.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == readToday51!.Id);
+        Check("删中间某天只删那一天，今天这条不受牵连",
+            readTodayIn51 is not null && readTodayIn51.DeletedAt == null);
+    }
+
+    // 明天照常从今天这条继续长——只删了一天，不是把这件事砍了
+    var readTomorrow51 = await repo51.EnsureDailyInstancesAsync(today51.AddDays(1));
+    Check("删中间那天后，明天照常延续", readTomorrow51 == 1);
+
+    try { File.Delete(dbFile51); } catch { }
 }
 
 Console.WriteLine();

@@ -323,6 +323,38 @@ public partial class TimeViewModel : ObservableObject
         HasNoMemories = !HasMemories;
     }
 
+    /// <summary>改一条记忆（用户纠正：这条记得不对，改成对的）。</summary>
+    [RelayCommand]
+    private async Task EditMemoryAsync(AiMemory memory)
+    {
+        if (memory is null)
+        {
+            return;
+        }
+
+        var page = CurrentPage;
+        if (page is null)
+        {
+            return;
+        }
+
+        // DisplayPromptAsync 点取消返回 null；空或没变化也不落库。
+        var newContent = await page.DisplayPromptAsync("改记忆", "这条改成什么样？", initialValue: memory.Content);
+        if (newContent is null)
+        {
+            return;
+        }
+
+        newContent = newContent.Trim();
+        if (newContent.Length == 0 || newContent == memory.Content)
+        {
+            return;
+        }
+
+        await _memories.UpdateAsync(memory.Id, newContent, memory.Reason);
+        await LoadMemoriesAsync();
+    }
+
     /// <summary>手动触发一次提炼（筛最近 7 天），然后刷新记忆列表。</summary>
     [RelayCommand]
     private async Task DistillNowAsync()
