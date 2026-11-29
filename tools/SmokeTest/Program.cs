@@ -445,9 +445,9 @@ Check("放弃的事，翻到哪天都不出现",
 var stats = await repo.GetDayStatsAsync(today);
 Check("「今天跳过了几件」单独统计出来（不然用户以为它们凭空消失了）",
     stats.SkippedToday >= 1, $"SkippedToday={stats.SkippedToday}");
-Check("完成率的分母不含跳过（跳过了就不该算数）",
-    stats.Total == listAfterYesterdaySkip.Count && stats.Total > 0,
-    $"Total={stats.Total}, 清单={listAfterYesterdaySkip.Count}");
+Check("完成率的分母不含跳过，但含今天放弃的（昨天到期今天放弃）",
+    stats.Total == listAfterYesterdaySkip.Count + 1 && stats.Total > 0,
+    $"Total={stats.Total}, 清单={listAfterYesterdaySkip.Count}, 放弃=1");
 
 Console.WriteLine();
 Console.WriteLine("=== 12. 撤销：AI 改错了要能撤回来 ===");
@@ -4296,6 +4296,46 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("周一清单里有「工作日跑步」", mondayItem53 is not null);
 
     try { File.Delete(dbFile53); } catch { }
+}
+
+// ===== 第 54 节：放弃计入完成率分母 =====
+// 放弃从清单消失，但要计入分母（算没做）。靠 AbandonedAt 知道放弃发生在哪天。
+{
+    var dbFile54 = Path.Combine(Path.GetTempPath(), $"dm-smoke-abandon-{Guid.NewGuid():N}.db");
+    var factory54 = new TestFactory(dbFile54);
+    await using (var db54 = factory54.CreateDbContext())
+    {
+        await db54.Database.EnsureCreatedAsync();
+    }
+
+    var repo54 = new ItemRepository(factory54);
+    var today54 = DateOnly.FromDateTime(DateTime.Now);
+
+    var a54 = await repo54.AddToDayAsync("做课件", today54);
+    var b54 = await repo54.AddToDayAsync("写报告", today54);
+    var c54 = await repo54.AddToDayAsync("开会", today54);
+
+    // 放弃其中一条
+    await repo54.SetStatusAsync(b54.Id, ItemStatus.Abandoned);
+
+    var stats54 = await repo54.GetDayStatsAsync(today54);
+    Check("放弃计入分母：Total = 3", stats54.Total == 3);
+
+    var list54 = await repo54.GetDayListAsync(today54);
+    Check("放弃的从清单消失", !list54.Any(x => x.Id == b54.Id));
+
+    // 完成一条，完成率 = 1 / 3（分母含放弃的）
+    await repo54.SetStatusAsync(a54.Id, ItemStatus.Done);
+    var statsDone54 = await repo54.GetDayStatsAsync(today54);
+    Check("完成率分母含放弃的：1/3", statsDone54.Done == 1 && statsDone54.Total == 3);
+
+    // 捞回（恢复）放弃的那条：AbandonedAt 清掉，回到清单作为待办
+    await repo54.SetStatusAsync(b54.Id, ItemStatus.Pending);
+    var bRestored54 = (await repo54.GetDayListAsync(today54)).FirstOrDefault(x => x.Id == b54.Id);
+    Check("捞回后回到清单", bRestored54 is not null);
+    Check("捞回后 AbandonedAt 清掉", bRestored54!.AbandonedAt == null);
+
+    try { File.Delete(dbFile54); } catch { }
 }
 
 Console.WriteLine();

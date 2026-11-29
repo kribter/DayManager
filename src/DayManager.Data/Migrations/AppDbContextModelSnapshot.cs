@@ -284,6 +284,9 @@ namespace DayManager.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("AbandonedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("ActualMinutes")
                         .HasColumnType("INTEGER");
 

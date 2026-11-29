@@ -126,6 +126,9 @@ public class Item : SyncEntityBase
     /// <summary>完成时间。统计完成分布、生成每日总结时要用。</summary>
     public DateTimeOffset? CompletedAt { get; set; }
 
+    /// <summary>放弃时间。完成率口径里"今天放弃的"要计入分母，靠它知道放弃发生在哪天。</summary>
+    public DateTimeOffset? AbandonedAt { get; set; }
+
     /// <summary>
     /// 跳过发生在什么时候。
     ///

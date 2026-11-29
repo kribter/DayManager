@@ -393,14 +393,26 @@ public class ItemRepository
 
         var done = items.Count(x => x.Status == ItemStatus.Done);
 
+        // 放弃的条目从清单消失了（GetDayListAsync 排除 Abandoned），但要计入分母——那是真的没做。
+        // 设计定稿：分母 = 今天该做的 + 今天放弃的；放弃算"没做成"，不该从分母里藏起来。
+        // 但只算"今天该做、却放弃"的：DueAt 在今天或过去（会滚进今天或今天到期）。
+        // 常驻项（DeadlineOnly，DueAt 在未来）放弃，不算"今天没做成"。
+        var abandonedToday = await db.Items.CountAsync(x =>
+            x.Status == ItemStatus.Abandoned
+            && x.AbandonedAt != null
+            && x.AbandonedAt >= dayStart
+            && x.AbandonedAt < dayEnd
+            && x.DueAt != null
+            && x.DueAt < dayEnd, ct);
+
         return new DayStats
         {
-            // 分母：清单里的都算。
+            // 分母：清单里的 + 今天放弃的。
             //   当天跳过的已经被 IsHiddenOn 过滤掉了，天然不进分母（口径见需求 2.2）；
             //   而"昨天跳过、今天回来"的那些**要**计入——它们今天是真的要做。
             //   这两句不写清楚，改查询规则的人很容易把后面这一类也一起排除掉，
             //   于是完成率会凭空变好，而实际上事情一件没做。
-            Total = items.Count,
+            Total = items.Count + abandonedToday,
             Done = done,
             SkippedToday = skippedToday,
             TotalMinutes = items.Sum(x => x.EstimateMinutes ?? 0)
@@ -821,6 +833,7 @@ public class ItemRepository
                 // SkippedAt 也保留：它记录的是"最近一次跳过的时刻"，
                 // 清掉就再也看不出这条被跳过过了（SkipCount 还在，但时间没了）。
                 item.CompletedAt = null;
+                item.AbandonedAt = null;
                 await CloseSegmentsAsync(db, id, now, ct);
                 break;
 
@@ -840,6 +853,7 @@ public class ItemRepository
                 // SkipCount 保留——那些次跳过是真实发生过的历史。
                 item.SkippedAt = null;
                 item.SkipReason = null;
+                item.AbandonedAt = now;
                 await CloseSegmentsAsync(db, id, now, ct);
                 break;
         }
