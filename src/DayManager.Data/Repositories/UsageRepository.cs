@@ -35,6 +35,22 @@ public class UsageRepository
         _work = work;
     }
 
+    /// <summary>当前正在用的应用（最近一次采样的应用名 + 窗口标题）。「此刻在干什么」喂给 AI 用。</summary>
+    public sealed record CurrentUsage(string? AppName, string? WindowTitle);
+
+    /// <summary>取最近一次采样，当作「此刻在干什么」里的前台软件。</summary>
+    public async Task<CurrentUsage?> GetCurrentAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var latest = await db.UsageSessions
+            .Where(x => x.DeletedAt == null)
+            .OrderByDescending(x => x.EndAt)
+            .FirstOrDefaultAsync(ct);
+
+        return latest is null ? null : new CurrentUsage(latest.AppName, latest.WindowTitle);
+    }
+
     /// <summary>
     /// 开始一段会话。采集器发现"前台换了个应用"时调用。
     /// </summary>

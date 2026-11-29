@@ -22,13 +22,15 @@ public sealed class AgentPromptBuilder
     private readonly ProfileService _profile;
     private readonly MemoryRepository _memories;
     private readonly PromiseRepository _promises;
+    private readonly UsageRepository _usage;
 
-    public AgentPromptBuilder(PolicyRepository policy, ProfileService profile, MemoryRepository memories, PromiseRepository promises)
+    public AgentPromptBuilder(PolicyRepository policy, ProfileService profile, MemoryRepository memories, PromiseRepository promises, UsageRepository usage)
     {
         _policy = policy;
         _profile = profile;
         _memories = memories;
         _promises = promises;
+        _usage = usage;
     }
 
     public async Task<string> Build(
@@ -113,6 +115,7 @@ public sealed class AgentPromptBuilder
         var profileText = ProfileLines.ToPrompt(await _profile.BuildAsync(day, ct));
         var memoryText = BuildMemoryText(await _memories.GetRecentAsync(30, ct));
         var promiseText = BuildPromiseText(await _promises.GetDueAsync(now, ct));
+        var currentText = BuildCurrentText(await _usage.GetCurrentAsync(ct), items);
 
         var lines = new List<string>
         {
@@ -127,6 +130,7 @@ public sealed class AgentPromptBuilder
             profileText,
             memoryText,
             promiseText,
+            currentText,
             $"【过去 {ReviewDays} 天的回顾】只记那天实际发生的事（有钟点的 + 做完的），欠着没做完的旧账不重复列，它们并进了【今天的清单】。",
             reviewText,
             "",
@@ -371,6 +375,29 @@ public sealed class AgentPromptBuilder
         return "【到期的承诺，要先兑现】这些是你之前亲口答应、现在到期该兑现的：\n"
             + string.Join('\n', duePromises.Select(p => $"- {p.Content}"))
             + "\n开口时先兑现它们：在 reply 里提醒他 / 做你答应的动作；没兑现要交代，别假装没说过。";
+    }
+
+    private static string BuildCurrentText(UsageRepository.CurrentUsage? current, IReadOnlyList<DayManager.Core.Entities.Item> items)
+    {
+        var inProgress = items.Where(x => x.Status == ItemStatus.InProgress).Select(x => x.Title).ToList();
+        var app = current?.AppName;
+        if (inProgress.Count == 0 && string.IsNullOrWhiteSpace(app))
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(app))
+        {
+            parts.Add($"正在用 {app}");
+        }
+        if (inProgress.Count > 0)
+        {
+            parts.Add($"进行中的任务：{string.Join("、", inProgress)}");
+        }
+
+        return "【他此刻在干什么】" + string.Join("；", parts)
+            + "。这决定你「这一秒该不该说」：在专注做事就闭嘴，在刷娱乐又有该做的才开口。";
     }
 
     private static string StatusName(ItemStatus status) => status.ToDisplayName();
