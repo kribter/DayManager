@@ -100,6 +100,10 @@ public class ItemActionService
                     changed = true;
                     break;
 
+                case MenuMakeDeadline:
+                    changed = await MakeDeadlineAsync(page, item);
+                    break;
+
                 case "删除":
                     changed = await DeleteAsync(page, item);
                     break;
@@ -125,6 +129,7 @@ public class ItemActionService
     private const string MenuStep = "改第一步";
     private const string MenuMakeDaily = "改成每天";
     private const string MenuMakeOnce = "改成只做一次";
+    private const string MenuMakeDeadline = "改成期限（只剩截止日）";
 
     /// <summary>
     /// 菜单项按当前状态动态生成：已经完成的条目不该再显示"标记完成"。
@@ -184,6 +189,12 @@ public class ItemActionService
             choices.Add(MenuMakeDaily);
         }
 
+        // 改成期限：已经是"只剩截止日"就不用再改了。
+        if (item.Item.Shape != ItemShape.DeadlineOnly)
+        {
+            choices.Add(MenuMakeDeadline);
+        }
+
         choices.Add("重命名");
         choices.Add("删除");
 
@@ -215,6 +226,28 @@ public class ItemActionService
         }
 
         await _items.SetDailyAsync(item.Id, daily: true);
+        return true;
+    }
+
+    /// <summary>改成期限：只剩截止日，不再属于某一天（待办 → 常驻带）。</summary>
+    private async Task<bool> MakeDeadlineAsync(Page page, ItemViewModel item)
+    {
+        var value = await page.DisplayPromptAsync(
+            "改成期限", "只剩截止日，哪天前做完？（yyyy-MM-dd）",
+            initialValue: DateTime.Today.AddDays(7).ToString("yyyy-MM-dd"));
+
+        if (value is null || !DateOnly.TryParse(value.Trim(), out var deadline))
+        {
+            return false;
+        }
+
+        var updated = await _items.SetDeadlineAsync(item.Id, deadline);
+        if (updated is null)
+        {
+            return false;
+        }
+
+        item.Update(updated);
         return true;
     }
 
