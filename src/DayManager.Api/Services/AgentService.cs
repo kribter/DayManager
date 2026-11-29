@@ -53,7 +53,7 @@ public sealed class AgentService
     /// 模型可能每一轮都再发一个 query（觉得还没看够），不封顶就是无限烧 token。
     /// 一次查询已经能覆盖 31 天，足够回答"更早的某天有什么"。
     /// </summary>
-    private const int MaxQueryRounds = 1;
+    private const int MaxQueryRounds = 2;
 
     public AgentService(
         AiProxy proxy,
@@ -349,9 +349,10 @@ public sealed class AgentService
                 Content = "【系统按你的要求查回来的结果】\n" + gatherText
                     + "\n\n上面是系统查回来的真实结果（日程库或联网搜索），不是他说的原话。"
                     + "紧接着那条 assistant 消息只是你刚才申请查询/搜索时写的东西，**不算你已经回答过他**。"
-                    + "现在给出**最终**答复：仍按原来的 JSON 格式，reply 放你要对他说的那句话，"
-                    + "actions 里放这次真正要做的改动（刚才那一轮的其它动作没有执行，要重新给）。"
-                    + "不要再发 query 或 search。"
+                    + (round == MaxQueryRounds - 1
+                        ? "现在给出**最终**答复：仍按原来的 JSON 格式，reply 放你要对他说的那句话，"
+                          + "actions 里放这次真正要做的改动（刚才那一轮的其它动作没有执行，要重新给）。不要再发 query 或 search。"
+                        : "如果你还需要查别的（比如时间账、另一天的清单），可以再发一次 query / search；否则现在给出答复，仍按原来的 JSON 格式。")
                     + "搜索结果里没有的信息别自己补，拿不准就标「存疑」；关键事实说「据 XX」。"
                     + "不要把查回来的结果、你的判断或任何格式说明写进 reply。"
             });

@@ -4398,6 +4398,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var as56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
     Check("AgentService 有 IsPromise 判断", as56.Contains("IsPromise"));
     Check("promise 单独走承诺账（_promises.AddAsync）", as56.Contains("_promises.AddAsync"));
+    Check("读的轮数上限放宽到 2 轮", as56.Contains("MaxQueryRounds = 2"));
     Check("提示词有「他此刻在干什么」段", pb56.Contains("他此刻在干什么"));
 
     var ur56 = Read56(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));

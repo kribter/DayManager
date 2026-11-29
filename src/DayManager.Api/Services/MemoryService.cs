@@ -91,7 +91,7 @@ public sealed class MemoryService
             }
             else
             {
-                await _memories.AddAsync(entry.Content.Trim(), entry.Reason?.Trim() ?? string.Empty, ct);
+                await _memories.AddAsync(entry.Content.Trim(), entry.Reason?.Trim() ?? string.Empty, ct: ct);
             }
 
             added++;
