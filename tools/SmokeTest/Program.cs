@@ -4338,6 +4338,53 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     try { File.Delete(dbFile54); } catch { }
 }
 
+// ===== 第 55 节：改形态（日期三态自然流动）=====
+// 待办→期限、期限→待办、待办→每天、每天→停止，通过改日期/截止日/重复自然流动，不设独立"改形态"按钮。
+{
+    var dbFile55 = Path.Combine(Path.GetTempPath(), $"dm-smoke-reshape-{Guid.NewGuid():N}.db");
+    var factory55 = new TestFactory(dbFile55);
+    await using (var db55 = factory55.CreateDbContext())
+    {
+        await db55.Database.EnsureCreatedAsync();
+    }
+
+    var repo55 = new ItemRepository(factory55);
+    var today55 = DateOnly.FromDateTime(DateTime.Now);
+
+    // ① 待办 → 期限
+    var todo55 = await repo55.AddToDayAsync("写报告", today55);
+    await repo55.SetDeadlineAsync(todo55.Id, today55.AddDays(7));
+    await using (var db55a = factory55.CreateDbContext())
+    {
+        var shaped55 = await db55a.Items.FirstAsync(x => x.Id == todo55.Id);
+        Check("待办改期限后 Shape=DeadlineOnly", shaped55.Shape == ItemShape.DeadlineOnly);
+        Check("待办改期限后 StartAt 清掉", shaped55.StartAt == null);
+    }
+    Check("待办改期限后从今天清单消失", !(await repo55.GetDayListAsync(today55)).Any(x => x.Id == todo55.Id));
+
+    // ② 期限 → 待办
+    await repo55.RescheduleAsync(todo55.Id, today55);
+    Check("期限改回待办后回到今天清单", (await repo55.GetDayListAsync(today55)).Any(x => x.Id == todo55.Id));
+
+    // ③ 待办 → 每天 → 停止
+    await repo55.SetDailyAsync(todo55.Id, true);
+    await using (var db55b = factory55.CreateDbContext())
+    {
+        var daily55 = await db55b.Items.FirstAsync(x => x.Id == todo55.Id);
+        Check("改成每天后 CompletionMode=PerOccurrence", daily55.CompletionMode == CompletionMode.PerOccurrence);
+        Check("改成每天后写了 RRule=FREQ=DAILY", daily55.RRule == "FREQ=DAILY");
+    }
+    await repo55.SetDailyAsync(todo55.Id, false);
+    await using (var db55c = factory55.CreateDbContext())
+    {
+        var stopped55 = await db55c.Items.FirstAsync(x => x.Id == todo55.Id);
+        Check("停止每天后 CompletionMode=Once", stopped55.CompletionMode == CompletionMode.Once);
+        Check("停止每天后 RRule 清掉", stopped55.RRule == null);
+    }
+
+    try { File.Delete(dbFile55); } catch { }
+}
+
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 

@@ -1068,6 +1068,28 @@ public class ItemRepository
         return item;
     }
 
+    /// <summary>
+    /// 把一条改成「只有截止日」（待办 → 期限）。
+    /// 改形态里的"日期三态自然流动"：待办/定点改成"只剩截止日"后，不再属于某一天。
+    /// </summary>
+    public async Task<Item?> SetDeadlineAsync(Guid id, DateOnly deadline, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.StartAt = null;
+        item.DueAt = DateHelper.EndOfDay(deadline);
+        item.Shape = ItemShape.DeadlineOnly;
+
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     public async Task<Item?> RenameAsync(Guid id, string title, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(title))
