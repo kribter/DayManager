@@ -55,6 +55,15 @@ public partial class SettingsPage : ContentPage
         }
     }
 
+    /// <summary>「AI 对你的理解」输入框失焦时存一次。</summary>
+    private void OnUnderstandingUnfocused(object? sender, FocusEventArgs e)
+    {
+        if (_viewModel.SaveUnderstandingCommand.CanExecute(null))
+        {
+            _viewModel.SaveUnderstandingCommand.Execute(null);
+        }
+    }
+
     /// <summary>
     /// 密钥那几个输入框失焦即存。
     ///

@@ -284,6 +284,45 @@ public partial class SettingsViewModel : ObservableObject
         await SavePolicyAsync(PolicyKeys.AiPersona, AiTone.NormalizePersona(AiPersona));
     }
 
+    // ==================== AI 对你的理解（画像里"聊出来的"那一半） ====================
+
+    /// <summary>AI 对你的理解，画像里"聊出来的"那一半，你直接改。</summary>
+    [ObservableProperty]
+    public partial string AiUnderstanding { get; set; } = string.Empty;
+
+    private CancellationTokenSource? _understandingSaveCts;
+
+    partial void OnAiUnderstandingChanged(string value) => QueueUnderstandingSave();
+
+    private void QueueUnderstandingSave()
+    {
+        _understandingSaveCts?.Cancel();
+        _understandingSaveCts?.Dispose();
+
+        var cts = new CancellationTokenSource();
+        _understandingSaveCts = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1200, cts.Token);
+                await SavePolicyAsync(PolicyKeys.AiUnderstanding, AiUnderstanding);
+            }
+            catch (OperationCanceledException)
+            {
+                // 又接着打了：这一次取消，新的那次会负责存。
+            }
+        });
+    }
+
+    [RelayCommand]
+    private async Task SaveUnderstandingAsync()
+    {
+        _understandingSaveCts?.Cancel();
+        await SavePolicyAsync(PolicyKeys.AiUnderstanding, AiUnderstanding);
+    }
+
     // ==================== 两边头像 ====================
 
     /// <summary>
@@ -560,16 +599,19 @@ public partial class SettingsViewModel : ObservableObject
             var closeToTray = await _policy.GetBoolAsync(PolicyKeys.CloseToTray, true);
             var tone = AiTone.Parse(await _policy.GetRawAsync(PolicyKeys.AiTone));
             var persona = await _policy.GetRawAsync(PolicyKeys.AiPersona);
+            var understanding = await _policy.GetRawAsync(PolicyKeys.AiUnderstanding);
 
             SelectThemeOnly(_theme.Mode);
             SelectToneOnly(tone);
             AiPersona = AiTone.NormalizePersona(persona);
+            AiUnderstanding = understanding ?? string.Empty;
             OnPropertyChanged(nameof(PersonaCountText));
             HasCustomAiAvatar = _avatars.Ai.HasCustom;
             HasCustomMyAvatar = _avatars.Me.HasCustom;
 
             // 刚读出来就被排了一次自动存，那是把已经存好的东西再写一遍。撤掉。
             _personaSaveCts?.Cancel();
+            _understandingSaveCts?.Cancel();
             IsCloseToTray = closeToTray;
 
             // 托盘那边马上要知道：它在任何界面操作之前就得按这个偏好拦住"关闭"。
