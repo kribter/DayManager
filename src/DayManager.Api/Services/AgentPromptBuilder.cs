@@ -21,12 +21,14 @@ public sealed class AgentPromptBuilder
     private readonly PolicyRepository _policy;
     private readonly ProfileService _profile;
     private readonly MemoryRepository _memories;
+    private readonly PromiseRepository _promises;
 
-    public AgentPromptBuilder(PolicyRepository policy, ProfileService profile, MemoryRepository memories)
+    public AgentPromptBuilder(PolicyRepository policy, ProfileService profile, MemoryRepository memories, PromiseRepository promises)
     {
         _policy = policy;
         _profile = profile;
         _memories = memories;
+        _promises = promises;
     }
 
     public async Task<string> Build(
@@ -110,6 +112,7 @@ public sealed class AgentPromptBuilder
         var skippedNote = stats.SkippedToday > 0 ? $"，今天跳过 {stats.SkippedToday} 条" : "";
         var profileText = ProfileLines.ToPrompt(await _profile.BuildAsync(day, ct));
         var memoryText = BuildMemoryText(await _memories.GetRecentAsync(30, ct));
+        var promiseText = BuildPromiseText(await _promises.GetDueAsync(now, ct));
 
         var lines = new List<string>
         {
@@ -123,6 +126,7 @@ public sealed class AgentPromptBuilder
             "",
             profileText,
             memoryText,
+            promiseText,
             $"【过去 {ReviewDays} 天的回顾】只记那天实际发生的事（有钟点的 + 做完的），欠着没做完的旧账不重复列，它们并进了【今天的清单】。",
             reviewText,
             "",
@@ -355,6 +359,18 @@ public sealed class AgentPromptBuilder
 
         return "【关于他的记忆】这些是你过去记下的、关于他的事实，说话时自然带着，别一字一句念出来。\n"
             + string.Join('\n', memories.Select(m => $"- {m.Content}（{m.Reason}）"));
+    }
+
+    private static string BuildPromiseText(IReadOnlyList<DayManager.Core.Entities.Promise> duePromises)
+    {
+        if (duePromises.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return "【到期的承诺，要先兑现】这些是你之前亲口答应、现在到期该兑现的：\n"
+            + string.Join('\n', duePromises.Select(p => $"- {p.Content}"))
+            + "\n开口时先兑现它们：在 reply 里提醒他 / 做你答应的动作；没兑现要交代，别假装没说过。";
     }
 
     private static string StatusName(ItemStatus status) => status.ToDisplayName();

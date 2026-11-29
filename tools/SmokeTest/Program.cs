@@ -4385,6 +4385,21 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     try { File.Delete(dbFile55); } catch { }
 }
 
+// ===== 第 56 节：承诺账接入 AI（promise 操作 + 翻账提示词）=====
+// 说"我记着"落进 promise 账（不进清单），开口前翻账（到期的承诺喂进提示词）。
+{
+    var src56 = FindSrcRoot();
+    string Read56(string rel) => src56 is null ? "" : File.ReadAllText(Path.Combine(src56, rel));
+
+    var pb56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("提示词有「到期的承诺要先兑现」段", pb56.Contains("到期的承诺，要先兑现"));
+    Check("提示词声明 promise 不是任务", pb56.Contains("promise 不是任务"));
+
+    var as56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    Check("AgentService 有 IsPromise 判断", as56.Contains("IsPromise"));
+    Check("promise 单独走承诺账（_promises.AddAsync）", as56.Contains("_promises.AddAsync"));
+}
+
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 
