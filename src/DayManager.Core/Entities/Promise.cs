@@ -1,0 +1,27 @@
+using DayManager.Core.Enums;
+
+namespace DayManager.Core.Entities;
+
+/// <summary>
+/// 一条 AI 的承诺（承诺账）。
+/// AI 说"我记着 / 我提醒你 / 到点我叫你"，就真的落一条，到期兑现、过期交代。
+/// 承诺 ≠ 任务：承诺有"到期兑现、过期交代"的生命周期，任务没有。
+/// 这是"语言的手"和"数据的手"之间的桥——它说出口的每一句"我记着"，都得有个去处。
+/// </summary>
+public class Promise : SyncEntityBase
+{
+    /// <summary>承诺做什么。"明天提醒你交房租"。</summary>
+    public string Content { get; set; } = string.Empty;
+
+    /// <summary>兑现时间，可空。没有明确时间 / 触发事件的承诺不落账（空账污染）。</summary>
+    public DateTimeOffset? DueAt { get; set; }
+
+    /// <summary>状态：挂起 / 已兑现 / 已过期 / 已取消。</summary>
+    public PromiseStatus Status { get; set; } = PromiseStatus.Pending;
+
+    /// <summary>来源（哪次对话说的），可追溯、好纠正。</summary>
+    public string Source { get; set; } = string.Empty;
+
+    /// <summary>关联到哪个任务，可空。</summary>
+    public Guid? RelatedItemId { get; set; }
+}

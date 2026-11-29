@@ -107,6 +107,9 @@ builder.Services.AddSingleton<DayManager.Data.Repositories.ChatRepository>();
 builder.Services.AddSingleton<DayManager.Data.Repositories.MemoryRepository>();
 builder.Services.AddSingleton<MemoryService>();
 
+// AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。
+builder.Services.AddSingleton<DayManager.Data.Repositories.PromiseRepository>();
+
 // AI 说话的语气和自定义人设存在这张表里（时间页改，后端读）。
 builder.Services.AddSingleton<DayManager.Data.Repositories.PolicyRepository>();
 

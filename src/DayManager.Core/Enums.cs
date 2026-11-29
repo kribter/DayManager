@@ -330,3 +330,25 @@ public static class ItemStatusDisplay
         _ => status.ToString()
     };
 }
+
+/// <summary>
+/// 承诺账里一条承诺的状态。
+///
+/// 【为什么"到期"不是状态】
+/// 到期是"挂起 + 兑现时间已过"派生出来的触发点，不是存进库的离散状态。
+/// 系统在兑现时间到时，把"挂起"的承诺送去兑现：兑现成功 → Done，没兑现 → Expired。
+/// </summary>
+public enum PromiseStatus
+{
+    /// <summary>挂起：等着到期兑现。</summary>
+    Pending = 0,
+
+    /// <summary>已兑现：到期真的做了。</summary>
+    Done = 1,
+
+    /// <summary>已过期：到期没做，要交代。</summary>
+    Expired = 2,
+
+    /// <summary>已取消：用户说"不用了"。</summary>
+    Cancelled = 3
+}

@@ -56,6 +56,9 @@ public class AppDbContext : DbContext
     /// <summary>AI 关于用户的记忆（语义条目）。画像存数字，这里存话。</summary>
     public DbSet<AiMemory> AiMemories => Set<AiMemory>();
 
+    /// <summary>AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。</summary>
+    public DbSet<Promise> Promises => Set<Promise>();
+
     /// <summary>
     /// 构造函数接收 options，由调用方决定连哪个库（客户端连本机 SQLite，服务端连服务器上的库）。
     /// 这种写法叫依赖注入：DbContext 自己不关心连哪，交给外部配置。
@@ -82,6 +85,7 @@ public class AppDbContext : DbContext
         ConfigureChatMessage(modelBuilder.Entity<ChatMessage>());
         ConfigureWorkSegment(modelBuilder.Entity<WorkSegment>());
         ConfigureAiMemory(modelBuilder.Entity<AiMemory>());
+        ConfigurePromise(modelBuilder.Entity<Promise>());
 
         ApplyTimeConverters(modelBuilder);
     }
@@ -409,6 +413,21 @@ public class AppDbContext : DbContext
         b.HasIndex(x => x.CreatedAt);
 
         // 用户删记忆是软删，查询默认过滤。
+        b.HasQueryFilter(x => x.DeletedAt == null);
+    }
+
+    private static void ConfigurePromise(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Promise> b)
+    {
+        b.ToTable("promises");
+        b.HasKey(x => x.Id);
+
+        b.Property(x => x.Content).IsRequired().HasMaxLength(500);
+        b.Property(x => x.Source).HasMaxLength(500);
+
+        // 翻账 / 兑现时按"到期的挂起承诺"查，索引在 (Status, DueAt)。
+        b.HasIndex(x => new { x.Status, x.DueAt });
+        b.HasIndex(x => x.CreatedAt);
+
         b.HasQueryFilter(x => x.DeletedAt == null);
     }
 

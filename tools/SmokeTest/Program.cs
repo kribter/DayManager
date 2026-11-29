@@ -4195,6 +4195,66 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     try { File.Delete(dbFile51); } catch { }
 }
 
+// ===== 第 52 节：承诺账（L2）—— AI 说「我记着」就落一条，到期兑现、过期交代 =====
+// 承诺 ≠ 任务：独立小表，有自己的生命周期（挂起 → 兑现 / 过期 / 取消）。
+// 这节守：落账、翻账（取挂起 / 到期）、状态流转、软删。
+{
+    var dbFile52 = Path.Combine(Path.GetTempPath(), $"dm-smoke-promise-{Guid.NewGuid():N}.db");
+    var factory52 = new TestFactory(dbFile52);
+    await using (var db52 = factory52.CreateDbContext())
+    {
+        await db52.Database.EnsureCreatedAsync();
+    }
+
+    var promises52 = new PromiseRepository(factory52);
+    var now52 = DateTimeOffset.UtcNow;
+
+    // ① 落账：带兑现时间的承诺，默认挂起
+    var p1 = await promises52.AddAsync("明天提醒你交房租", now52.AddDays(1), "11-29 对话");
+    Check("承诺落账后状态是挂起", p1.Status == PromiseStatus.Pending);
+    Check("承诺落账后带兑现时间", p1.DueAt is not null);
+
+    // ② 翻账：取挂起的，按兑现时间升序（最该兑现的排前）
+    var p2 = await promises52.AddAsync("下个月提醒体检", now52.AddDays(30), "11-29 对话");
+    var pending52 = await promises52.GetPendingAsync();
+    Check("挂起的承诺都能翻出来", pending52.Count == 2);
+    Check("挂起按兑现时间升序，最该兑现的排前",
+        pending52[0].Content == "明天提醒你交房租");
+
+    // ③ 到期兑现：只取到期（兑现时间已过）的挂起
+    var p3 = await promises52.AddAsync("昨天就该提醒的", now52.AddDays(-1), "11-29 对话");
+    var due52 = await promises52.GetDueAsync(now52);
+    Check("到期的挂起承诺能取出来", due52.Count == 1 && due52[0].Id == p3.Id);
+
+    // ④ 状态流转：兑现 / 过期 / 取消
+    await promises52.MarkDoneAsync(p1.Id);
+    var afterDone52 = (await promises52.GetRecentAsync(10)).First(x => x.Id == p1.Id);
+    Check("标记已兑现后状态是 Done", afterDone52.Status == PromiseStatus.Done);
+
+    await promises52.MarkExpiredAsync(p3.Id);
+    var afterExpired52 = (await promises52.GetRecentAsync(10)).First(x => x.Id == p3.Id);
+    Check("标记已过期后状态是 Expired", afterExpired52.Status == PromiseStatus.Expired);
+
+    await promises52.CancelAsync(p2.Id);
+    var afterCancel52 = (await promises52.GetRecentAsync(10)).First(x => x.Id == p2.Id);
+    Check("取消后状态是 Cancelled", afterCancel52.Status == PromiseStatus.Cancelled);
+
+    // ⑤ 处理过的（兑现/过期/取消）不再算挂起
+    var pendingAfter52 = await promises52.GetPendingAsync();
+    Check("处理过的承诺不再算挂起", pendingAfter52.Count == 0);
+
+    // ⑥ 软删
+    await promises52.DeleteAsync(p1.Id);
+    await using (var db52b = factory52.CreateDbContext())
+    {
+        var deleted52 = await db52b.Promises.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == p1.Id);
+        Check("承诺软删后墓碑还在", deleted52 is not null && deleted52.DeletedAt != null);
+    }
+
+    try { File.Delete(dbFile52); } catch { }
+}
+
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 
