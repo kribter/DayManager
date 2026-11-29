@@ -60,6 +60,7 @@ public sealed class ProactiveService
     private readonly ProfileService _profile;
     private readonly MemoryRepository _memories;
     private readonly MemoryService _memoryService;
+    private readonly PromiseRepository _promises;
     private readonly ILogger<ProactiveService> _logger;
 
     /// <summary>解析模型输出用的宽松选项：字段名大小写不一致时也能认。</summary>
@@ -78,6 +79,7 @@ public sealed class ProactiveService
         ProfileService profile,
         MemoryRepository memories,
         MemoryService memoryService,
+        PromiseRepository promises,
         ILogger<ProactiveService> logger)
     {
         _proxy = proxy;
@@ -89,6 +91,7 @@ public sealed class ProactiveService
         _profile = profile;
         _memories = memories;
         _memoryService = memoryService;
+        _promises = promises;
         _logger = logger;
     }
 
@@ -591,6 +594,8 @@ public sealed class ProactiveService
                 ? $"- {r.Day:MM-dd}：没排事"
                 : $"- {r.Day:MM-dd}：{r.Done}/{r.Total}（{(int)((double)r.Done / r.Total * 100)}%）"));
 
+        var duePromises = await _promises.GetDueAsync(now, ct);
+
         var lines = new List<string>
         {
             "你是 DayManager 里的日程伙伴。你在和一个**知道自己该做什么、但启动困难**的人说话。",
@@ -621,7 +626,8 @@ public sealed class ProactiveService
             recentText,
             "",
             ProfileLines.ToPrompt(profile),
-            BuildMemoryText(memories)
+            BuildMemoryText(memories),
+            BuildPromiseText(duePromises)
         };
 
         if (!string.IsNullOrWhiteSpace(weeklyText))
@@ -793,6 +799,18 @@ public sealed class ProactiveService
 
         return "【关于他的记忆】这些是你过去记下的、关于他的事实，说话时自然带着，别一字一句念出来。\n"
             + string.Join('\n', memories.Select(m => $"- {m.Content}（{m.Reason}）"));
+    }
+
+    private static string BuildPromiseText(IReadOnlyList<DayManager.Core.Entities.Promise> duePromises)
+    {
+        if (duePromises.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return "【到期的承诺，要先兑现】这些是你之前亲口答应、现在到期该兑现的：\n"
+            + string.Join('\n', duePromises.Select(p => $"- {p.Content}"))
+            + "\n这一句开口，先兑现它们——提醒他 / 做你答应的动作；没兑现要交代。";
     }
 
     private static string StatusName(ItemStatus status) => status.ToDisplayName();

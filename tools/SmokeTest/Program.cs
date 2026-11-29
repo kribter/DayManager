@@ -4447,6 +4447,10 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 
     var prog58 = Read58(Path.Combine("DayManager.Api", "Program.cs"));
     Check("有 /api/documents/extract-text 端点", prog58.Contains("/api/documents/extract-text"));
+
+    var proact58 = Read58(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    Check("主动开口也翻账（ProactiveService 查到期承诺）",
+        proact58.Contains("GetDueAsync") && proact58.Contains("BuildPromiseText"));
 }
 
 Console.WriteLine();
