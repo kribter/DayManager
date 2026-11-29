@@ -4402,6 +4402,10 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 
     var ur56 = Read56(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
     Check("UsageRepository 有 GetCurrentAsync", ur56.Contains("GetCurrentAsync"));
+
+    var pr56 = Read56(Path.Combine("DayManager.Data", "Repositories", "PolicyRepository.cs"));
+    Check("PolicyKeys 有 AiUnderstanding（画像里聊出来的那一半）", pr56.Contains("AiUnderstanding"));
+    Check("提示词有「你对他的理解」段", pb56.Contains("你对他的理解"));
 }
 
 Console.WriteLine();

@@ -63,6 +63,12 @@ public static class PolicyKeys
     /// </summary>
     public const string AiPersona = "ai.persona";
 
+    /// <summary>
+    /// AI 对你的理解（一段纯文本，可空）。画像里"聊出来的"那一半，你直接改。
+    /// 和画像里"算出来的"数字（作息 / 高效时段）分开：那些是数据算的，这段是你亲手纠正的。
+    /// </summary>
+    public const string AiUnderstanding = "ai.understanding";
+
     /// <summary>AI 主动开口的总开关。"true" / "false"，默认开。</summary>
     public const string ProactiveEnabled = "proactive.enabled";
 

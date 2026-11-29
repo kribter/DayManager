@@ -46,6 +46,7 @@ public sealed class AgentPromptBuilder
     {
         var tone = AiTone.Parse(await _policy.GetRawAsync(PolicyKeys.AiTone, ct));
         var persona = AiTone.NormalizePersona(await _policy.GetRawAsync(PolicyKeys.AiPersona, ct));
+        var understanding = (await _policy.GetRawAsync(PolicyKeys.AiUnderstanding, ct))?.Trim();
 
         var now = DateTime.Now;
         var isToday = day == DateOnly.FromDateTime(now);
@@ -113,6 +114,9 @@ public sealed class AgentPromptBuilder
 
         var skippedNote = stats.SkippedToday > 0 ? $"，今天跳过 {stats.SkippedToday} 条" : "";
         var profileText = ProfileLines.ToPrompt(await _profile.BuildAsync(day, ct));
+        var understandingText = string.IsNullOrEmpty(understanding)
+            ? ""
+            : $"【你对他的理解（他亲手纠正过的）】{understanding}";
         var memoryText = BuildMemoryText(await _memories.GetRecentAsync(30, ct));
         var promiseText = BuildPromiseText(await _promises.GetDueAsync(now, ct));
         var currentText = BuildCurrentText(await _usage.GetCurrentAsync(ct), items);
@@ -128,6 +132,7 @@ public sealed class AgentPromptBuilder
             "清单里「实际」只有计过时的才会有；没写就是没计时，别猜。",
             "",
             profileText,
+            understandingText,
             memoryText,
             promiseText,
             currentText,
