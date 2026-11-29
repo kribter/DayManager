@@ -39,6 +39,7 @@ public sealed class AgentService
     private readonly WebSearchService _search;
     private readonly WeatherService _weather;
     private readonly UsageRepository _usage;
+    private readonly PromiseRepository _promises;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -65,6 +66,7 @@ public sealed class AgentService
         WebSearchService search,
         WeatherService weather,
         UsageRepository usage,
+        PromiseRepository promises,
         ILogger<AgentService> logger)
     {
         _proxy = proxy;
@@ -77,6 +79,7 @@ public sealed class AgentService
         _search = search;
         _weather = weather;
         _usage = usage;
+        _promises = promises;
         _logger = logger;
     }
 
@@ -359,10 +362,27 @@ public sealed class AgentService
         // ---------- ④ 执行 ----------
         // query 是只读动作，ItemTools 不认识它，必须在这里剔掉，
         // 否则会多出一条「不认识这个操作」的失败结果显示给他看。
-        var actions = reply!.Actions.Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a)).ToList();
-        var (outcomes, batchId) = actions.Count == 0
-            ? (new List<ActionOutcome>(), (Guid?)null)
-            : await _tools.ExecuteAsync(actions, Summarize(actions), ct);
+        // 承诺操作单独处理：写进承诺账（promises 表），不进 items、不进撤销批次。
+        var promises = reply!.Actions.Where(IsPromise).ToList();
+        var actions = reply!.Actions
+            .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a) && !IsPromise(a))
+            .ToList();
+
+        var outcomes = new List<ActionOutcome>();
+        Guid? batchId = null;
+
+        foreach (var p in promises)
+        {
+            await _promises.AddAsync(p.Title?.Trim() ?? "", ParsePromiseDue(p.Date), "对话", null, ct);
+            outcomes.Add(new ActionOutcome { Op = "promise", Ok = true, Detail = "已记下承诺", Title = p.Title });
+        }
+
+        if (actions.Count > 0)
+        {
+            var (writeOutcomes, writeBatch) = await _tools.ExecuteAsync(actions, Summarize(actions), ct);
+            outcomes.AddRange(writeOutcomes);
+            batchId = writeBatch;
+        }
 
         var said = CleanReply(reply.Reply);
 
@@ -472,6 +492,19 @@ public sealed class AgentService
 
     private static bool IsUsage(AiAction action) =>
         string.Equals(action.Op?.Trim(), "usage", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPromise(AiAction action) =>
+        string.Equals(action.Op?.Trim(), "promise", StringComparison.OrdinalIgnoreCase);
+
+    private static DateTimeOffset? ParsePromiseDue(string? date)
+    {
+        if (DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+        {
+            return new DateTimeOffset(d.ToDateTime(TimeOnly.MaxValue), TimeZoneInfo.Local.GetUtcOffset(d.ToDateTime(TimeOnly.MinValue)));
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// 执行一批只读查询，把结果拼成一段给模型看的字。只读：不写库、不进撤销批次。

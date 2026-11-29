@@ -2263,8 +2263,8 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
     Check("回顾取数走仓储、口径只有一份", repo30.Contains("GetDayReviewAsync"));
     Check("聊天链路有「查完再答」的循环", agent30.Contains("MaxQueryRounds")
         && agent30.Contains("RunQueriesAsync"));
-    Check("query、search、weather、usage 在交给执行器前都被剔掉（不会进撤销批次）",
-        agent30.Contains("Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a))"));
+    Check("query、search、weather、usage、promise 在交给执行器前都被剔掉（promise 单独走承诺账）",
+        agent30.Contains("!IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a) && !IsPromise(a)"));
     Check("执行器对漏进来的 query 有明确防御", tools30.Contains("case \"query\""));
     Check("动作模型带上了查询结束日", models30.Contains("DateTo"));
 
@@ -2272,7 +2272,7 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
         !agent30.Contains("更早以前的、以及这几天之后的安排，你看不到"));
     Check("提示词明确改为「可以查、不要再说看不到」",
         agent30.Contains("不要再说「我看不到」") && agent30.Contains("query"));
-    Check("提示词列了九种操作", agent30.Contains("可用的操作有这九种"));
+    Check("提示词列了十种操作", agent30.Contains("可用的操作有这十种"));
     // 源码里那行是带转义的 C# 字符串字面量，直接找 "op": "query" 会漏；
     // 用示例里独有的文案 + 日期来确认它还在。
     Check("提示词给了 query 的写法示例",
@@ -3194,8 +3194,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         && !agent37.Contains("上面两段「一直悬着」"));
 
     // ② 范围守约：六种动作没变、query 仍只读、主动开口没被顺手改、新方法只读。
-    Check("范围守约：操作扩到九种（多 search + weather + usage），都只读",
-        agent37.Contains("可用的操作有这九种")
+    Check("范围守约：操作扩到十种（多 search + weather + usage + promise）",
+        agent37.Contains("可用的操作有这十种")
         && agent37.Contains("- query      查清单，**只读**")
         && agent37.Contains("- search     联网查真实信息，**只读**")
         && agent37.Contains("- weather    查天气，**只读**")
@@ -3289,8 +3289,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         !agent38.Contains("ShortId(")
         && agent38.Contains("{i.Id} | {i.Title}")
         && tools38.Contains("FindAsync(Guid id"));
-    Check("范围守约：没加动作、没碰主动开口链路、没改数据模型",
-        agent38.Contains("可用的操作有这九种")
+    Check("范围守约：没碰主动开口链路、没改数据模型（promise 是新加的动作）",
+        agent38.Contains("可用的操作有这十种")
         && !proactive38.Contains("【视野校正】")
         && !proactive38.Contains("projectGroups")
         && !agent38.Contains("AddContainerAsync"));
@@ -3945,8 +3945,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     // 承诺落账：说「我记下了」要真建提醒，随口提的事要静默记下来。
     var prompt48b = Read48(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
     Check("承诺落账有专门的提示词段", prompt48b.Contains("他说过的话，要落账"));
-    Check("说「我记下了」就必须当场建一条带时间的任务", prompt48b.Contains("必须当场 create"));
-    Check("随口提的事要静默建 dueDate 记下来", prompt48b.Contains("静默建一条 dueDate"));
+    Check("说「我记下了」就必须当场发一条 promise", prompt48b.Contains("必须当场发一条 promise"));
+    Check("随口提的事要发 promise 记下来", prompt48b.Contains("就发一条 promise 记下来"));
     Check("坏 JSON 能捞出 reply（带键）",
         DayManager.Core.Ai.ReplySalvage.Salvage("{\"think\":\"x\",\"reply\":\"眼下 AI 芯片没人能追\",\"actions\":[]}") == "眼下 AI 芯片没人能追");
     Check("坏 JSON 能捞出 reply（键全丢、裸写）",
