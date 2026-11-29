@@ -134,6 +134,9 @@ public static class MauiProgram
 		// AI 关于用户的记忆（语义条目）。时间页「它记的你」卡片读它。
 		builder.Services.AddSingleton<MemoryRepository>();
 
+		// 承诺账（AI 答应过的事）。时间页可看可删可纠正。
+		builder.Services.AddSingleton<PromiseRepository>();
+
 #if WINDOWS
 		// 采集器只有 Windows 一份实现（全靠 user32.dll）。
 		// 【这里为什么用编译符号而不是像数据库路径那样运行时判断】

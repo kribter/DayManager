@@ -107,6 +107,7 @@ public partial class TimeViewModel : ObservableObject
     private DateOnly _anchor = DateOnly.FromDateTime(DateTime.Today);
 
     private readonly MemoryRepository _memories;
+    private readonly PromiseRepository _promises;
     private readonly ApiClient _api;
 
     public TimeViewModel(
@@ -116,6 +117,7 @@ public partial class TimeViewModel : ObservableObject
         DailyContextRepository contexts,
         ProfileRepository profiles,
         MemoryRepository memories,
+        PromiseRepository promises,
         ApiClient api,
         InterventionService? intervention = null,
         ProactiveNudgeService? proactive = null)
@@ -126,6 +128,7 @@ public partial class TimeViewModel : ObservableObject
         _contexts = contexts;
         _profiles = profiles;
         _memories = memories;
+        _promises = promises;
         _api = api;
         _intervention = intervention;
         _proactive = proactive;
@@ -308,6 +311,21 @@ public partial class TimeViewModel : ObservableObject
         HasNoMemories = !HasMemories;
     }
 
+    /// <summary>加载承诺账（AI 答应过、还没兑现的事）。</summary>
+    private async Task LoadPromisesAsync()
+    {
+        var list = await _promises.GetRecentAsync(50);
+
+        Promises.Clear();
+        foreach (var p in list)
+        {
+            Promises.Add(p);
+        }
+
+        HasPromises = Promises.Count > 0;
+        HasNoPromises = !HasPromises;
+    }
+
     /// <summary>删一条记忆（用户纠正：这条记错了或不该记）。</summary>
     [RelayCommand]
     private async Task DeleteMemoryAsync(AiMemory memory)
@@ -321,6 +339,21 @@ public partial class TimeViewModel : ObservableObject
         Memories.Remove(memory);
         HasMemories = Memories.Count > 0;
         HasNoMemories = !HasMemories;
+    }
+
+    /// <summary>删一条承诺（这条不算数了）。</summary>
+    [RelayCommand]
+    private async Task DeletePromiseAsync(Promise promise)
+    {
+        if (promise is null)
+        {
+            return;
+        }
+
+        await _promises.DeleteAsync(promise.Id);
+        Promises.Remove(promise);
+        HasPromises = Promises.Count > 0;
+        HasNoPromises = !HasPromises;
     }
 
     /// <summary>改一条记忆（用户纠正：这条记得不对，改成对的）。</summary>
@@ -467,6 +500,9 @@ public partial class TimeViewModel : ObservableObject
     /// <summary>AI 关于用户的记忆（语义条目）。可看、可删。</summary>
     public ObservableCollection<AiMemory> Memories { get; } = new();
 
+    /// <summary>承诺账（AI 答应过的事）。可看、可删。</summary>
+    public ObservableCollection<Promise> Promises { get; } = new();
+
     /// <summary>「我是什么样」有没有内容（一行都没有时整块不占地方）。</summary>
     [ObservableProperty]
     public partial bool HasProfile { get; set; }
@@ -478,6 +514,14 @@ public partial class TimeViewModel : ObservableObject
     /// <summary>「它记的你」还是空的。</summary>
     [ObservableProperty]
     public partial bool HasNoMemories { get; set; } = true;
+
+    /// <summary>「承诺账」有没有内容。</summary>
+    [ObservableProperty]
+    public partial bool HasPromises { get; set; }
+
+    /// <summary>「承诺账」还是空的。</summary>
+    [ObservableProperty]
+    public partial bool HasNoPromises { get; set; } = true;
 
     [ObservableProperty]
     public partial UsageSpan Span { get; set; } = UsageSpan.Day;
@@ -974,6 +1018,7 @@ public partial class TimeViewModel : ObservableObject
             // 它是"我现在怎么样"，不是"那时候怎么样"。
             await LoadProfileAsync();
             await LoadMemoriesAsync();
+            await LoadPromisesAsync();
         }
         catch (Exception ex)
         {
