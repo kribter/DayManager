@@ -440,7 +440,7 @@ public class ItemRepository
     /// </summary>
     public async Task<Item> AddToDayAsync(string title, DateOnly day, TimeSpan? startTime = null,
         CancellationToken ct = default, CompletionMode? completionMode = null,
-        VerdictMode? verdictMode = null, Guid? parentTaskId = null)
+        VerdictMode? verdictMode = null, Guid? parentTaskId = null, string? rrule = null)
     {
         DateTimeOffset? startAt = startTime is null
             ? null
@@ -451,7 +451,8 @@ public class ItemRepository
         // 有钟点 = 定点，没钟点 = 定日。形态在这里写死，不再让下游靠 StartAt 猜。
         return await AddAsync(title, startAt, dueAt, null, ct,
             shape: startAt is null ? ItemShape.DayTask : ItemShape.Timed,
-            completionMode: completionMode, verdictMode: verdictMode, parentTaskId: parentTaskId);
+            completionMode: completionMode, verdictMode: verdictMode, parentTaskId: parentTaskId,
+            rrule: rrule);
     }
 
     /// <summary>
@@ -559,6 +560,13 @@ public class ItemRepository
                 continue;
             }
 
+            // 重复规则：今天不命中就不补（"工作日"遇到周末不补，等下个命中日再补）。
+            // 旧数据没写 RRule 的，默认当"每天"，保持老行为不变。
+            if (!RepeatRule.Matches(item.RRule ?? "FREQ=DAILY", today))
+            {
+                continue;
+            }
+
             db.Items.Add(new Item
             {
                 Title = item.Title,
@@ -569,6 +577,7 @@ public class ItemRepository
                 // 「每天」这个性质由 CompletionMode 表达，不靠 Shape。
                 Shape = ItemShape.DayTask,
                 CompletionMode = CompletionMode.PerOccurrence,
+                RRule = item.RRule,
                 VerdictMode = item.VerdictMode,
 
                 DueAt = DateHelper.EndOfDay(today),
@@ -613,7 +622,7 @@ public class ItemRepository
     /// 只改形态不清旧账，等于换个形式继续乱。
     /// 清的范围卡得很窄：**同名、更早、还没做完、不是容器**；已完成的一条不碰。
     /// </summary>
-    public async Task<int> SetDailyAsync(Guid id, bool daily, CancellationToken ct = default)
+    public async Task<int> SetDailyAsync(Guid id, bool daily, string? rrule = null, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -624,6 +633,8 @@ public class ItemRepository
         }
 
         item.CompletionMode = daily ? CompletionMode.PerOccurrence : CompletionMode.Once;
+        // 改成每天时写 RRule（不传默认 FREQ=DAILY）；改回单次就清掉。
+        item.RRule = daily ? (rrule ?? "FREQ=DAILY") : null;
 
         var cleared = 0;
 
@@ -717,7 +728,7 @@ public class ItemRepository
         Guid? projectId = null, CancellationToken ct = default,
         ItemShape? shape = null, CompletionMode? completionMode = null,
         VerdictMode? verdictMode = null, Guid? parentTaskId = null,
-        bool keepNoDueAt = false)
+        bool keepNoDueAt = false, string? rrule = null)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -740,6 +751,7 @@ public class ItemRepository
             CompletionMode = completionMode ?? CompletionMode.Once,
             VerdictMode = verdictMode ?? VerdictMode.Judged,
             ParentTaskId = parentTaskId,
+            RRule = rrule,
 
             // 挂到某个大任务下面。在大任务详情页里加子任务时传过来。
             //

@@ -4255,6 +4255,49 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     try { File.Delete(dbFile52); } catch { }
 }
 
+// ===== 第 53 节：重复规则（RRule 展开的常见子集）=====
+// 每天扩展到 工作日/周末/每周某几天/每月某天。只做常见子集，冷门的不展开。
+// 这节守：RepeatRule 命中判断 + EnsureDailyInstances 按规则补（工作日周末不补、周一补）。
+{
+    // ① RepeatRule.Matches 纯函数（DateOnly.DayOfWeek 不依赖时区，硬编码日期安全）
+    Check("DAILY 每天都命中", RepeatRule.Matches("FREQ=DAILY", new DateOnly(2026, 12, 5)));
+    Check("工作日：周一命中", RepeatRule.Matches("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", new DateOnly(2026, 12, 7)));
+    Check("工作日：周六不命中", !RepeatRule.Matches("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", new DateOnly(2026, 12, 5)));
+    Check("周末：周日命中", RepeatRule.Matches("FREQ=WEEKLY;BYDAY=SA,SU", new DateOnly(2026, 12, 6)));
+    Check("每月15号命中", RepeatRule.Matches("FREQ=MONTHLY;BYMONTHDAY=15", new DateOnly(2026, 12, 15)));
+    Check("每月15号其他天不命中", !RepeatRule.Matches("FREQ=MONTHLY;BYMONTHDAY=15", new DateOnly(2026, 12, 16)));
+    Check("空规则不命中", !RepeatRule.Matches(null, new DateOnly(2026, 12, 5)));
+    Check("冷门规则（每年）不展开", !RepeatRule.Matches("FREQ=YEARLY", new DateOnly(2026, 12, 5)));
+
+    // ② 建"工作日"任务，周末不补、周一补
+    var dbFile53 = Path.Combine(Path.GetTempPath(), $"dm-smoke-repeat-{Guid.NewGuid():N}.db");
+    var factory53 = new TestFactory(dbFile53);
+    await using (var db53 = factory53.CreateDbContext())
+    {
+        await db53.Database.EnsureCreatedAsync();
+    }
+
+    var repo53 = new ItemRepository(factory53);
+    var friday53 = new DateOnly(2026, 12, 4);   // 周五
+    var saturday53 = friday53.AddDays(1);       // 周六
+    var sunday53 = friday53.AddDays(2);         // 周日
+    var monday53 = friday53.AddDays(3);         // 周一
+
+    await repo53.AddToDayAsync("工作日跑步", friday53,
+        completionMode: CompletionMode.PerOccurrence,
+        rrule: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+
+    Check("周六（非工作日）不补实例", await repo53.EnsureDailyInstancesAsync(saturday53) == 0);
+    Check("周日（非工作日）也不补", await repo53.EnsureDailyInstancesAsync(sunday53) == 0);
+    Check("周一（工作日）补出一条实例", await repo53.EnsureDailyInstancesAsync(monday53) == 1);
+
+    var mondayItem53 = (await repo53.GetDayListAsync(monday53))
+        .FirstOrDefault(x => x.Title == "工作日跑步");
+    Check("周一清单里有「工作日跑步」", mondayItem53 is not null);
+
+    try { File.Delete(dbFile53); } catch { }
+}
+
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 

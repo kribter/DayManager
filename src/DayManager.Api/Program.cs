@@ -444,7 +444,7 @@ app.MapPost("/api/items/{id:guid}/daily", async (
     DayManager.Data.Repositories.ItemRepository items,
     CancellationToken ct) =>
 {
-    var cleared = await items.SetDailyAsync(id, daily ?? true, ct);
+    var cleared = await items.SetDailyAsync(id, daily ?? true, ct: ct);
     return Results.Ok(new { id, daily = daily ?? true, cleared });
 });
 
