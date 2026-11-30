@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -446,95 +446,21 @@
         </Grid>
         </Grid>
 
-        <!-- ================= 第 4 行：快速添加 =================
-             输入框和按钮并排，省掉一整行的高度。
+                <!-- 右下角：新建任务的悬浮加号（蓝底白字圆形） -->
+        <Button Grid.RowSpan="6"
+                Text="+"
+                BackgroundColor="{StaticResource Primary}"
+                TextColor="White"
+                FontSize="26"
+                FontAttributes="Bold"
+                WidthRequest="56"
+                HeightRequest="56"
+                CornerRadius="28"
+                HorizontalOptions="End"
+                VerticalOptions="End"
+                Margin="0,0,20,20"
+                Command="{Binding OpenCreateCommand}" />
 
-             【为什么把「定时」勾选框换成一个形态按钮】
-             原来那个勾选框只能建「定日 / 定点」两种；「只有截止日」「每天」
-             只能去对话里让 AI 建，用户自己点不出来。现在最左边这个按钮显示
-             当前形态，点开才浮出四个选项、选完收起——平时还是一行，
-             而且比原来少一个控件（勾选框 + 「定时」两个字合成一个按钮）。
-
-             【为什么默认仍是「今天」】
-             随手加一条待办是最高频的动作，必须保持打字回车就能完成。
-             形态是低频选择，藏在按钮后面，不打断默认路径。 -->
-        <Grid Grid.Row="4"
-              ColumnDefinitions="Auto,*,Auto"
-              ColumnSpacing="4">
-            <Button Grid.Column="0"
-                    Text="{Binding ShapeButtonText}"
-                    Style="{StaticResource ChipButton}"
-                    FontSize="12"
-                    WidthRequest="104"
-                    HeightRequest="40"
-                    VerticalOptions="Center"
-                    ToolTipProperties.Text="切换这条要建成哪种形态"
-                    Command="{Binding ToggleShapePickerCommand}" />
-            <Entry Grid.Column="1"
-                   Text="{Binding NewTitle}"
-                   Placeholder="{Binding AddPlaceholder}"
-                   ReturnType="Done"
-                   ReturnCommand="{Binding AddItemCommand}"
-                   FontSize="14" />
-            <Button Grid.Column="2"
-                    Text="加入"
-                    Command="{Binding AddItemCommand}"
-                    WidthRequest="60"
-                    HeightRequest="40"
-                    CornerRadius="8"
-                    Padding="0"
-                    FontSize="13" />
-        </Grid>
-
-        <!-- 第 5 行是三个互斥的展开区：形态选择 / 时间 / 截止日。
-             全部收起时这一行塌成 0，不占平时的空间（沿用了原来 TimePicker 的做法）。
-             IsVisible=false 的控件不参与布局，所以同一格叠放不会互相撑高。 -->
-        <Grid Grid.Row="5">
-            <Grid ColumnDefinitions="*,*,*,*"
-                  ColumnSpacing="4"
-                  IsVisible="{Binding IsShapePickerOpen}">
-                <Button Grid.Column="0" Text="今天做"
-                        Style="{StaticResource ChipButton}"
-                        Command="{Binding PickShapeCommand}" CommandParameter="Day" />
-                <Button Grid.Column="1" Text="定点"
-                        Style="{StaticResource ChipButton}"
-                        Command="{Binding PickShapeCommand}" CommandParameter="Timed" />
-                <Button Grid.Column="2" Text="只有截止日"
-                        Style="{StaticResource ChipButton}"
-                        Command="{Binding PickShapeCommand}" CommandParameter="Deadline" />
-                <Button Grid.Column="3" Text="每天"
-                        Style="{StaticResource ChipButton}"
-                        Command="{Binding PickShapeCommand}" CommandParameter="Daily" />
-            </Grid>
-            <HorizontalStackLayout Spacing="6"
-                                    IsVisible="{Binding ShowTimePicker}">
-                <TimePicker Time="{Binding NewTime}"
-                            Format="HH:mm"
-                            FontSize="13" />
-                <Label Text="–" FontSize="13" VerticalOptions="Center" />
-                <TimePicker Time="{Binding NewEndTime}"
-                            Format="HH:mm"
-                            FontSize="13" />
-            </HorizontalStackLayout>
-            <DatePicker Date="{Binding DeadlineDate}"
-                        MinimumDate="{Binding DeadlineMinDate}"
-                        IsVisible="{Binding ShowDatePicker}"
-                        IsEnabled="{Binding ShowDatePicker}"
-                        Format="yyyy-MM-dd"
-                        FontSize="13"
-                        HorizontalOptions="Start" />
-            <HorizontalStackLayout IsVisible="{Binding ShowRepeatPicker}"
-                                    Spacing="4">
-                <Button Text="每天" Style="{StaticResource ChipButton}"
-                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Daily" />
-                <Button Text="工作日" Style="{StaticResource ChipButton}"
-                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Workday" />
-                <Button Text="周末" Style="{StaticResource ChipButton}"
-                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Weekend" />
-                <Button Text="每月15号" Style="{StaticResource ChipButton}"
-                        Command="{Binding PickRepeatRuleCommand}" CommandParameter="Monthly" />
-            </HorizontalStackLayout>
-        </Grid>
 
     </Grid>
 

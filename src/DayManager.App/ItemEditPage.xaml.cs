@@ -5,8 +5,9 @@ using DayManager.Data.Repositories;
 namespace DayManager.App;
 
 /// <summary>
-/// 任务详情编辑弹窗：形态 / 标题 / 日期时间 / 备注 / 预计用时 / 重要星标。
-/// 时间用输入框样式（白底灰边）的 Label 点选：空显示灰色 "--"，选了显示时间。
+/// 任务详情/新建弹窗：形态 / 标题 / 日期时间 / 备注 / 预计用时 / 重要星标。
+/// item 传 null = 新建（标题「新建」、按钮「创建」）；传 item = 编辑（「详情」/「保存」）。
+/// 时间用输入框样式的 Label 点选（空置灰）；标题必填，空则不让创建。
 /// </summary>
 public partial class ItemEditPage : ContentPage
 {
@@ -15,15 +16,30 @@ public partial class ItemEditPage : ContentPage
     private static readonly string[] ShapeOptions = { "一次", "截止日", "每天" };
 
     private readonly ItemRepository _items;
-    private readonly Guid _itemId;
+    private readonly Guid? _itemId;
     private readonly Action _onSaved;
 
-    public ItemEditPage(Item item, ItemRepository items, Action onSaved)
+    public ItemEditPage(Item? item, ItemRepository items, Action onSaved)
     {
         InitializeComponent();
         _items = items;
-        _itemId = item.Id;
         _onSaved = onSaved;
+
+        ShapePicker.ItemsSource = ShapeOptions;
+
+        if (item is null)
+        {
+            _itemId = null;
+            TitleLabel.Text = "新建";
+            SaveButton.Text = "创建";
+            DayPicker.Date = DateTime.Today;
+            ShapePicker.SelectedIndex = 0; // 一次
+            return;
+        }
+
+        _itemId = item.Id;
+        TitleLabel.Text = "详情";
+        SaveButton.Text = "保存";
 
         TitleEntry.Text = item.Title;
         NotesEditor.Text = item.Notes ?? string.Empty;
@@ -32,8 +48,6 @@ public partial class ItemEditPage : ContentPage
 
         var anchor = item.StartAt?.ToLocalTime() ?? item.DueAt?.ToLocalTime() ?? DateTimeOffset.Now;
         DayPicker.Date = anchor.Date;
-
-        ShapePicker.ItemsSource = ShapeOptions;
         ShapePicker.SelectedIndex = ShapeIndex(item);
 
         if (item.StartAt is { } s)
@@ -101,35 +115,39 @@ public partial class ItemEditPage : ContentPage
 
     private async void OnSave(object? sender, EventArgs e)
     {
+        // 必填校验：标题不能空。
         if (string.IsNullOrWhiteSpace(TitleEntry.Text))
         {
+            await DisplayAlertAsync("标题不能为空", "先给这件事起个名字", "好");
             return;
         }
 
         var estimate = int.TryParse(EstimateEntry.Text.Trim(), out var m) && m > 0 ? m : (int?)null;
-
-        await _items.UpdateDetailsAsync(
-            _itemId,
-            TitleEntry.Text,
-            NotesEditor.Text,
-            estimate,
-            ImportantSwitch.IsToggled ? Priority.High : Priority.Normal);
+        var priority = ImportantSwitch.IsToggled ? Priority.High : Priority.Normal;
 
         var day = DateOnly.FromDateTime(DayPicker.Date ?? DateTime.Today);
         var startTime = ParseTime(StartHourLabel.Text, StartMinuteLabel.Text);
         var endTime = startTime is null ? null : ParseTime(EndHourLabel.Text, EndMinuteLabel.Text);
 
         var shapeIndex = ShapePicker.SelectedIndex;
-        var hasTime = startTime is not null;
         var daily = shapeIndex == 2;
-
         var shape = shapeIndex switch
         {
             1 => ItemShape.DeadlineOnly,
-            _ => hasTime ? ItemShape.Timed : ItemShape.DayTask,
+            _ => startTime is null ? ItemShape.DayTask : ItemShape.Timed,
         };
 
-        await _items.SaveScheduleAsync(_itemId, day, startTime, endTime, shape, daily);
+        if (_itemId is null)
+        {
+            var created = await _items.AddAsync(TitleEntry.Text);
+            await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority);
+            await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily);
+        }
+        else
+        {
+            await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, NotesEditor.Text, estimate, priority);
+            await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily);
+        }
 
         _onSaved();
         await Navigation.PopModalAsync();

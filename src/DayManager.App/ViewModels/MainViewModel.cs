@@ -900,6 +900,14 @@ public partial class MainViewModel : ObservableObject
             new ItemEditPage(item.Item, _itemRepository, () => _ = LoadAsync()));
     }
 
+    /// <summary>右下角加号：打开新建弹窗。</summary>
+    [RelayCommand]
+    private async Task OpenCreateAsync()
+    {
+        await Shell.Current.Navigation.PushModalAsync(
+            new ItemEditPage(null, _itemRepository, () => _ = LoadAsync()));
+    }
+
     /// <summary>
     /// 启动 / 暂停：一个按钮来回切。
     ///
