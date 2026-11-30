@@ -22,13 +22,29 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                         <DatePicker x:Name="DayPicker" Grid.Column="0" Format="yyyy-MM-dd" FontSize="13" WidthRequest="120" />
                         <HorizontalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End" VerticalOptions="Center">
-                            <Button x:Name="StartHourButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnStartHourClicked" />
+                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
+                                <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnStartHourTapped" /></Border.GestureRecognizers>
+                                <Label x:Name="StartHourLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                            </Border>
                             <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                            <Button x:Name="StartMinuteButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnStartMinuteClicked" />
+                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
+                                <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnStartMinuteTapped" /></Border.GestureRecognizers>
+                                <Label x:Name="StartMinuteLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                            </Border>
                             <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="4,0" />
-                            <Button x:Name="EndHourButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnEndHourClicked" />
+                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
+                                <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnEndHourTapped" /></Border.GestureRecognizers>
+                                <Label x:Name="EndHourLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                            </Border>
                             <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                            <Button x:Name="EndMinuteButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnEndMinuteClicked" />
+                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
+                                <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnEndMinuteTapped" /></Border.GestureRecognizers>
+                                <Label x:Name="EndMinuteLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                            </Border>
                         </HorizontalStackLayout>
                     </Grid>
 

@@ -6,8 +6,7 @@ namespace DayManager.App;
 
 /// <summary>
 /// 任务详情编辑弹窗：形态 / 标题 / 日期时间 / 备注 / 预计用时 / 重要星标。
-/// 时间用无箭头的按钮点选（含「空」）；形态决定日期时间的含义：
-/// 定日=当天做、定点=当天几点、截止日=那天之前完成、每天=天天重复。
+/// 时间用输入框样式（白底灰边）的 Label 点选：空显示灰色 "--"，选了显示时间。
 /// </summary>
 public partial class ItemEditPage : ContentPage
 {
@@ -40,15 +39,15 @@ public partial class ItemEditPage : ContentPage
         if (item.StartAt is { } s)
         {
             var t = s.ToLocalTime().TimeOfDay;
-            StartHourButton.Text = t.Hours.ToString("00");
-            StartMinuteButton.Text = t.Minutes.ToString("00");
+            SetTime(StartHourLabel, t.Hours);
+            SetTime(StartMinuteLabel, t.Minutes);
         }
 
         if (item.EndAt is { } e)
         {
             var t = e.ToLocalTime().TimeOfDay;
-            EndHourButton.Text = t.Hours.ToString("00");
-            EndMinuteButton.Text = t.Minutes.ToString("00");
+            SetTime(EndHourLabel, t.Hours);
+            SetTime(EndMinuteLabel, t.Minutes);
         }
     }
 
@@ -67,19 +66,19 @@ public partial class ItemEditPage : ContentPage
         };
     }
 
-    private async void OnStartHourClicked(object? sender, EventArgs e)
-        => await PickTimeAsync(StartHourButton, HourOptions);
+    private async void OnStartHourTapped(object? sender, TappedEventArgs e)
+        => await PickTimeAsync(StartHourLabel, HourOptions);
 
-    private async void OnStartMinuteClicked(object? sender, EventArgs e)
-        => await PickTimeAsync(StartMinuteButton, MinuteOptions);
+    private async void OnStartMinuteTapped(object? sender, TappedEventArgs e)
+        => await PickTimeAsync(StartMinuteLabel, MinuteOptions);
 
-    private async void OnEndHourClicked(object? sender, EventArgs e)
-        => await PickTimeAsync(EndHourButton, HourOptions);
+    private async void OnEndHourTapped(object? sender, TappedEventArgs e)
+        => await PickTimeAsync(EndHourLabel, HourOptions);
 
-    private async void OnEndMinuteClicked(object? sender, EventArgs e)
-        => await PickTimeAsync(EndMinuteButton, MinuteOptions);
+    private async void OnEndMinuteTapped(object? sender, TappedEventArgs e)
+        => await PickTimeAsync(EndMinuteLabel, MinuteOptions);
 
-    private async Task PickTimeAsync(Button button, string[] options)
+    private async Task PickTimeAsync(Label label, string[] options)
     {
         var choice = await DisplayActionSheetAsync("选择时间", "取消", null, options);
         if (choice is null || choice == "取消")
@@ -87,7 +86,16 @@ public partial class ItemEditPage : ContentPage
             return;
         }
 
-        button.Text = choice == "空" ? string.Empty : choice;
+        if (choice == "空")
+        {
+            label.Text = "--";
+            label.TextColor = Colors.Gray;
+        }
+        else
+        {
+            label.Text = choice;
+            label.TextColor = Colors.Black;
+        }
     }
 
     private async void OnSave(object? sender, EventArgs e)
@@ -107,13 +115,12 @@ public partial class ItemEditPage : ContentPage
             ImportantSwitch.IsToggled ? Priority.High : Priority.Normal);
 
         var day = DateOnly.FromDateTime(DayPicker.Date ?? DateTime.Today);
-        var startTime = ParseTime(StartHourButton.Text, StartMinuteButton.Text);
-        var endTime = startTime is null ? null : ParseTime(EndHourButton.Text, EndMinuteButton.Text);
+        var startTime = ParseTime(StartHourLabel.Text, StartMinuteLabel.Text);
+        var endTime = startTime is null ? null : ParseTime(EndHourLabel.Text, EndMinuteLabel.Text);
 
         var shapeIndex = ShapePicker.SelectedIndex;
         if (shapeIndex == 3)
         {
-            // 每天：重复 + 落在某天。
             await _items.SetDailyAsync(_itemId, true, "FREQ=DAILY");
             await _items.RescheduleAsync(_itemId, day, null, null, ItemShape.DayTask);
         }
@@ -142,6 +149,12 @@ public partial class ItemEditPage : ContentPage
     private async void OnCancel(object? sender, EventArgs e)
     {
         await Navigation.PopModalAsync();
+    }
+
+    private static void SetTime(Label label, int value)
+    {
+        label.Text = value.ToString("00");
+        label.TextColor = Colors.Black;
     }
 
     private static string[] BuildOptions(int min, int max, int step)
