@@ -16,18 +16,19 @@
 
                     <Entry x:Name="TitleEntry" Placeholder="标题" />
 
-                    <DatePicker x:Name="DayPicker" Format="M月d日 ddd" FontSize="13" />
-
-                    <!-- 时间：时:分 点选，可空（灰色占位），开始空则结束强制空 -->
-                    <HorizontalStackLayout Spacing="4">
-                        <Picker x:Name="StartHourPicker" Title="时" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
-                        <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                        <Picker x:Name="StartMinutePicker" Title="分" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
-                        <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="6,0" />
-                        <Picker x:Name="EndHourPicker" Title="时" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
-                        <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                        <Picker x:Name="EndMinutePicker" Title="分" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
-                    </HorizontalStackLayout>
+                    <!-- 日期 + 时间同一排；时间点选可空（无占位文字，空=空白） -->
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                        <DatePicker x:Name="DayPicker" Grid.Column="0" Format="M月d日" FontSize="13" WidthRequest="100" />
+                        <HorizontalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End" VerticalOptions="Center">
+                            <Picker x:Name="StartHourPicker" WidthRequest="52" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
+                            <Label Text=":" FontSize="13" VerticalOptions="Center" />
+                            <Picker x:Name="StartMinutePicker" WidthRequest="52" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
+                            <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="4,0" />
+                            <Picker x:Name="EndHourPicker" WidthRequest="52" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
+                            <Label Text=":" FontSize="13" VerticalOptions="Center" />
+                            <Picker x:Name="EndMinutePicker" WidthRequest="52" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
+                        </HorizontalStackLayout>
+                    </Grid>
 
                     <Editor x:Name="NotesEditor"
                             HeightRequest="64"
