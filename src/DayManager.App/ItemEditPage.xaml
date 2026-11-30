@@ -18,16 +18,15 @@
 
                     <DatePicker x:Name="DayPicker" Format="M月d日 ddd" FontSize="13" />
 
-                    <!-- 时间：时:分 两个小框，可空。空=不定点；开始空则结束强制空。 -->
-                    <Label Text="时间（可空）" FontSize="13" TextColor="{StaticResource MutedText}" />
+                    <!-- 时间：时:分 点选，可空（灰色占位），开始空则结束强制空 -->
                     <HorizontalStackLayout Spacing="4">
-                        <Entry x:Name="StartHourEntry" Placeholder="时" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Picker x:Name="StartHourPicker" Title="时" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
                         <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                        <Entry x:Name="StartMinuteEntry" Placeholder="分" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Picker x:Name="StartMinutePicker" Title="分" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
                         <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="6,0" />
-                        <Entry x:Name="EndHourEntry" Placeholder="时" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Picker x:Name="EndHourPicker" Title="时" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
                         <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                        <Entry x:Name="EndMinuteEntry" Placeholder="分" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Picker x:Name="EndMinutePicker" Title="分" WidthRequest="56" FontSize="13" SelectedIndexChanged="OnTimePickerChanged" />
                     </HorizontalStackLayout>
 
                     <Editor x:Name="NotesEditor"
