@@ -1008,11 +1008,13 @@ public class ItemRepository
 
         if (item.Status == ItemStatus.Done)
         {
-            // 取消完成：只摘掉"做完了"这个结论。
-            // StartedAt 和 ActualMinutes 都留着——你确实动过手、确实花了时间，
-            // 被撤销的是结论，那段历史依然是历史。
+            // 取消完成：摘掉"做完了"这个结论。
+            // ActualMinutes 留着——你确实花过这些时间，那段历史依然是历史。
+            // 但 StartedAt 要清掉：否则下次再勾完成时，会拿这个旧起点再算一遍
+            // （CompletedAt - StartedAt 重复累加），出现"取消再完成、用时越涨越多"。
             item.Status = ItemStatus.Pending;
             item.CompletedAt = null;
+            item.StartedAt = null;
         }
         else
         {
