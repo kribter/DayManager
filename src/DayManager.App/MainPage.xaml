@@ -352,13 +352,19 @@
                 <VerticalStackLayout Spacing="6"
                                      Padding="0,0,0,6"
                                      IsVisible="{Binding ShowFloatingBand}">
-                    <Label Text="一直悬着 · 还没到截止日"
-                           Style="{StaticResource CardTitle}" />
-                    <Label Text="这些不算今天该做完，想动手就点一下。"
-                           Style="{StaticResource Caption}"
-                           TextColor="{StaticResource MutedText}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="一直悬着 · 还没到截止日"
+                               Style="{StaticResource CardTitle}"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding FloatingToggleText}"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding ToggleFloatingExpandedCommand}" />
+                    </Grid>
 
                     <VerticalStackLayout Spacing="6"
+                                         IsVisible="{Binding IsFloatingExpanded}"
                                          BindableLayout.ItemsSource="{Binding FloatingItems}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:ItemViewModel">
@@ -421,11 +427,19 @@
                 <VerticalStackLayout Spacing="2"
                                      Margin="0,14,0,0"
                                      IsVisible="{Binding ShowDoneSection}">
-                    <Label Text="{Binding DoneSectionTitle}"
-                           Style="{StaticResource CardTitle}"
-                           Padding="6,0,0,4" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding DoneSectionTitle}"
+                               Style="{StaticResource CardTitle}"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding DoneToggleText}"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding ToggleDoneExpandedCommand}" />
+                    </Grid>
 
                     <VerticalStackLayout
+                        IsVisible="{Binding IsDoneExpanded}"
                         BindableLayout.ItemsSource="{Binding DoneItems}"
                         BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
                 </VerticalStackLayout>

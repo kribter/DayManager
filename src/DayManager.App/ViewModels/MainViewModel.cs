@@ -218,6 +218,25 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     public bool ShowFloatingBand => IsViewingToday && FloatingItems.Count > 0;
 
+    /// <summary>常驻带是否展开。默认收起（设计定稿 2.6：后四组默认折叠，只留「今天要做」展开）。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FloatingToggleText))]
+    public partial bool IsFloatingExpanded { get; set; }
+
+    /// <summary>「今天做完的事」是否展开。默认收起。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DoneToggleText))]
+    public partial bool IsDoneExpanded { get; set; }
+
+    public string FloatingToggleText => IsFloatingExpanded ? "v" : ">";
+    public string DoneToggleText => IsDoneExpanded ? "v" : ">";
+
+    [RelayCommand]
+    private void ToggleFloatingExpanded() => IsFloatingExpanded = !IsFloatingExpanded;
+
+    [RelayCommand]
+    private void ToggleDoneExpanded() => IsDoneExpanded = !IsDoneExpanded;
+
     // ================= 当前查看的那一天 =================
 
     /// <summary>
