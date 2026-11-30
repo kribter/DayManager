@@ -11,7 +11,7 @@
                 VerticalOptions="Center"
                 MaximumWidthRequest="400">
             <ScrollView>
-                <VerticalStackLayout Spacing="8">
+                <VerticalStackLayout Spacing="12">
                     <Label Text="详情" Style="{StaticResource CardTitle}" FontSize="15" />
 
                     <Entry x:Name="TitleEntry" Placeholder="标题" />
@@ -20,13 +20,13 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                         <DatePicker x:Name="DayPicker" Grid.Column="0" Format="yyyy-MM-dd" FontSize="13" WidthRequest="120" />
                         <HorizontalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End" VerticalOptions="Center">
-                            <Button x:Name="StartHourButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnStartHourClicked" />
+                            <Button x:Name="StartHourButton" Text="" WidthRequest="40" FontSize="13" Padding="0" BackgroundColor="White" TextColor="#333333" Clicked="OnStartHourClicked" />
                             <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                            <Button x:Name="StartMinuteButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnStartMinuteClicked" />
+                            <Button x:Name="StartMinuteButton" Text="" WidthRequest="40" FontSize="13" Padding="0" BackgroundColor="White" TextColor="#333333" Clicked="OnStartMinuteClicked" />
                             <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="4,0" />
-                            <Button x:Name="EndHourButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnEndHourClicked" />
+                            <Button x:Name="EndHourButton" Text="" WidthRequest="40" FontSize="13" Padding="0" BackgroundColor="White" TextColor="#333333" Clicked="OnEndHourClicked" />
                             <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                            <Button x:Name="EndMinuteButton" Text="" WidthRequest="40" FontSize="13" Padding="0" Clicked="OnEndMinuteClicked" />
+                            <Button x:Name="EndMinuteButton" Text="" WidthRequest="40" FontSize="13" Padding="0" BackgroundColor="White" TextColor="#333333" Clicked="OnEndMinuteClicked" />
                         </HorizontalStackLayout>
                     </Grid>
 
