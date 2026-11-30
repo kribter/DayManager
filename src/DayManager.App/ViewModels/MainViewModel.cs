@@ -466,6 +466,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial TimeSpan NewTime { get; set; } = new(9, 0, 0);
 
+    /// <summary>定点任务的结束时间（可选）。填了就按「开始–结束」显示，不填就按预计时长。</summary>
+    [ObservableProperty]
+    public partial TimeSpan NewEndTime { get; set; } = new(10, 0, 0);
+
     /// <summary>「只有截止日」形态下挑的截止日，默认一周后。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AddPlaceholder))]
@@ -757,7 +761,8 @@ public partial class MainViewModel : ObservableObject
             switch (NewItemShape)
             {
                 case AddShape.Timed:
-                    await _itemRepository.AddToDayAsync(title, SelectedDay, NewTime);
+                    // 结束时间默认为开始 + 1 小时；用户改了就以改的为准。
+                    await _itemRepository.AddToDayAsync(title, SelectedDay, NewTime, NewEndTime);
                     break;
                 case AddShape.Deadline:
                     // 截止日跟当前翻到哪天无关：常驻带锚定真实今天，不随 SelectedDay 走。

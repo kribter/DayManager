@@ -456,12 +456,16 @@ public class ItemRepository
     /// 两个都在反而说不清它到底算"到点要做"还是"当天要做完"。
     /// </summary>
     public async Task<Item> AddToDayAsync(string title, DateOnly day, TimeSpan? startTime = null,
-        CancellationToken ct = default, CompletionMode? completionMode = null,
+        TimeSpan? endTime = null, CancellationToken ct = default, CompletionMode? completionMode = null,
         VerdictMode? verdictMode = null, Guid? parentTaskId = null, string? rrule = null)
     {
         DateTimeOffset? startAt = startTime is null
             ? null
             : DateHelper.StartOfDay(day).Add(startTime.Value);
+
+        DateTimeOffset? endAt = endTime is null
+            ? null
+            : DateHelper.StartOfDay(day).Add(endTime.Value);
 
         DateTimeOffset? dueAt = startAt is null ? DateHelper.EndOfDay(day) : null;
 
@@ -469,7 +473,7 @@ public class ItemRepository
         return await AddAsync(title, startAt, dueAt, null, ct,
             shape: startAt is null ? ItemShape.DayTask : ItemShape.Timed,
             completionMode: completionMode, verdictMode: verdictMode, parentTaskId: parentTaskId,
-            rrule: rrule);
+            rrule: rrule, endAt: endAt);
     }
 
     /// <summary>
@@ -754,7 +758,7 @@ public class ItemRepository
         Guid? projectId = null, CancellationToken ct = default,
         ItemShape? shape = null, CompletionMode? completionMode = null,
         VerdictMode? verdictMode = null, Guid? parentTaskId = null,
-        bool keepNoDueAt = false, string? rrule = null)
+        bool keepNoDueAt = false, string? rrule = null, DateTimeOffset? endAt = null)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -767,6 +771,7 @@ public class ItemRepository
         {
             Title = title.Trim(),
             StartAt = startAt,
+            EndAt = endAt,
             // 没指定任何时间时，默认截止到今晚最后一刻，保证它一定出现在今天的清单里。
             // keepNoDueAt 只对容器开：容器不进清单，不该被这个兜底硬塞一个今天的截止日，
             // 否则「无锚的阶段性目标」在数据上看起来像一条今天到期的事。

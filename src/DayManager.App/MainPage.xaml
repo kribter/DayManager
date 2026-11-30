@@ -506,12 +506,16 @@
                         Style="{StaticResource ChipButton}"
                         Command="{Binding PickShapeCommand}" CommandParameter="Daily" />
             </Grid>
-            <TimePicker Time="{Binding NewTime}"
-                        IsVisible="{Binding ShowTimePicker}"
-                        IsEnabled="{Binding ShowTimePicker}"
-                        Format="HH:mm"
-                        FontSize="13"
-                        HorizontalOptions="Start" />
+            <HorizontalStackLayout Spacing="6"
+                                    IsVisible="{Binding ShowTimePicker}">
+                <TimePicker Time="{Binding NewTime}"
+                            Format="HH:mm"
+                            FontSize="13" />
+                <Label Text="–" FontSize="13" VerticalOptions="Center" />
+                <TimePicker Time="{Binding NewEndTime}"
+                            Format="HH:mm"
+                            FontSize="13" />
+            </HorizontalStackLayout>
             <DatePicker Date="{Binding DeadlineDate}"
                         MinimumDate="{Binding DeadlineMinDate}"
                         IsVisible="{Binding ShowDatePicker}"

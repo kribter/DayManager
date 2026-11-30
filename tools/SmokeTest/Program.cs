@@ -2571,13 +2571,13 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
     Check("常驻项副标题走 Core 纯函数，不显示逾期",
         itemVm32.Contains("ItemPresence.DeadlineShortLine") && itemVm32.Contains("isFloating"));
     Check("走表的常驻项也刷已进行分钟数", mainVm32.Contains("TodayItems.Concat(FloatingItems)"));
-    // 原先断言它挂在 CollectionView.Header 上；22:22 实测空列表时 Header/Footer
-    // 不参与滚动，整块改成了单一 ScrollView 的三段，这条跟着改成守"它仍是第一段"。
-    Check("XAML 里常驻带在清单区最上面一段，且按 ShowFloatingBand 收起",
-        page32.Contains("FloatingItems")
-        && page32.Contains("IsVisible=\"{Binding ShowFloatingBand}\""));
-    Check("XAML 里常驻带给了两个入口", page32.Contains("ToggleCompleteCommand")
-        && page32.Contains("StartFocusCommand"));
+    // 2026-11-30 UI 重构：常驻（期限）移到「以后」栏（右列），不再是清单最上面的折叠段。
+    Check("XAML 里常驻（期限）在「以后」栏，与今天分左右",
+        page32.Contains("右：以后")
+        && page32.Contains("FloatingItems"));
+    Check("「以后」栏的期限卡片显示标题 + 副标题（ddl + 剩余天数）",
+        page32.Contains("{Binding Title}")
+        && page32.Contains("{Binding Subtitle}"));
     // 资源键写错会编译 0 错 0 警、运行时整页炸，这件事第 26 节已经
     // 全量扫过一遍所有 XAML 了；这里只确认新带子确实引用了复用键，不重复造轮子。
     Check("XAML 里常驻带复用已有资源键，没有自造键",
@@ -2918,7 +2918,7 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
         && vm35.Contains("case AddShape.Daily:")
         && vm35.Contains("_itemRepository.AddDeadlineAsync(")
         && vm35.Contains("completionMode: CompletionMode.PerOccurrence")
-        && vm35.Contains("AddToDayAsync(title, SelectedDay, NewTime)"));
+        && vm35.Contains("AddToDayAsync(title, SelectedDay, NewTime, NewEndTime)"));
 
     Check("每天只建这一条，不硬摊一串（18 条误判的来历）",
         vm35.Contains("completionMode: CompletionMode.PerOccurrence")
@@ -3425,17 +3425,16 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("取消完成走重查，回到按日期排好的位置",
         mainVm40.Contains("【取消完成：整页重查】"));
 
-    Check("清单区是单一 ScrollView 的三段（CollectionView 的 Header/Footer 在空列表下不滚动）",
-        page40.Contains("<ScrollView Grid.Row=\"3\">")
+    Check("清单区改成左右分栏（今天｜以后），不再用单一 ScrollView 三段",
+        page40.Contains("ColumnDefinitions=\"*,*\"")
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding TodayItems}\"")
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding DoneItems}\"")
-        && !page40.Contains("CollectionView.Header")
-        && !page40.Contains("CollectionView.Footer"));
+        && page40.Contains("右：以后"));
 
-    Check("两段共用同一份行模板（各抄一份迟早有一处忘改）",
+    Check("多处共用同一份行模板（各抄一份迟早有一处忘改）",
         page40.Contains("x:Key=\"ItemRowTemplate\"")
         && System.Text.RegularExpressions.Regex.Matches(
-               page40, "StaticResource ItemRowTemplate").Count == 2);
+               page40, "StaticResource ItemRowTemplate").Count == 3);
 
     Check("底部标题跟着翻页变，翻到过去不写「今天」",
         mainVm40.Contains("DoneSectionTitle => IsViewingToday")

@@ -595,7 +595,11 @@ public partial class ItemViewModel : ObservableObject
 
         if (startLocal.HasValue)
         {
-            parts.Add($"{startLocal.Value:HH:mm} 开始");
+            // 有结束时间 → 「9:00–10:30」；没有 → 「9:00 开始」。
+            var endLocal = _item.EndAt?.ToLocalTime();
+            parts.Add(endLocal.HasValue
+                ? $"{startLocal.Value:HH:mm}–{endLocal.Value:HH:mm}"
+                : $"{startLocal.Value:HH:mm} 开始");
         }
         else if (dueLocal.HasValue)
         {
