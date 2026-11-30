@@ -16,21 +16,18 @@
 
                     <Entry x:Name="TitleEntry" Placeholder="标题" />
 
-                    <!-- 日期 + 定点开关：同一排 -->
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <DatePicker x:Name="DayPicker" Grid.Column="0" Format="M月d日 ddd" FontSize="13" />
-                        <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
-                            <Label Text="定点" FontSize="13" VerticalOptions="Center" />
-                            <Switch x:Name="TimedSwitch" Toggled="OnTimedToggled" />
-                        </HorizontalStackLayout>
-                    </Grid>
+                    <DatePicker x:Name="DayPicker" Format="M月d日 ddd" FontSize="13" />
 
-                    <!-- 时间（定点打开才显示）；两个窄下拉，结束可选「空」 -->
-                    <HorizontalStackLayout Spacing="6"
-                                            IsVisible="{Binding Source={x:Reference TimedSwitch}, Path=IsToggled}">
-                        <Picker x:Name="StartTimePicker" WidthRequest="88" FontSize="13" />
-                        <Label Text="–" FontSize="13" VerticalOptions="Center" />
-                        <Picker x:Name="EndTimePicker" WidthRequest="88" FontSize="13" />
+                    <!-- 时间：时:分 两个小框，可空。空=不定点；开始空则结束强制空。 -->
+                    <Label Text="时间（可空）" FontSize="13" TextColor="{StaticResource MutedText}" />
+                    <HorizontalStackLayout Spacing="4">
+                        <Entry x:Name="StartHourEntry" Placeholder="时" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Label Text=":" FontSize="13" VerticalOptions="Center" />
+                        <Entry x:Name="StartMinuteEntry" Placeholder="分" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="6,0" />
+                        <Entry x:Name="EndHourEntry" Placeholder="时" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
+                        <Label Text=":" FontSize="13" VerticalOptions="Center" />
+                        <Entry x:Name="EndMinuteEntry" Placeholder="分" WidthRequest="44" Keyboard="Numeric" MaxLength="2" FontSize="13" />
                     </HorizontalStackLayout>
 
                     <Editor x:Name="NotesEditor"
@@ -38,7 +35,6 @@
                             AutoSize="TextChanges"
                             Placeholder="备注" />
 
-                    <!-- 预计 + 重要：同一排 -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <Entry x:Name="EstimateEntry" Grid.Column="0" Keyboard="Numeric" Placeholder="预计分钟" />
                         <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
