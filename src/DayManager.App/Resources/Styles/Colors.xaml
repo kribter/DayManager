@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <ResourceDictionary 
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
@@ -71,7 +71,7 @@
     -->
     <Color x:Key="CardBgLight">#F6F8FA</Color>
     <Color x:Key="CardBgDark">#262626</Color>
-    <Color x:Key="CardBorderLight">#E4E8EE</Color>
+    <Color x:Key="CardBorderLight">#C2CBD6</Color>
     <Color x:Key="CardBorderDark">#303030</Color>
 
     <Color x:Key="Gray100">#E1E1E1</Color>

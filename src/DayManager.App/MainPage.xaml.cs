@@ -18,6 +18,7 @@ namespace DayManager.App;
 public partial class MainPage : ContentPage
 {
     private readonly MainViewModel _viewModel;
+    private double _maxTotalX;
 
     public MainPage(MainViewModel viewModel)
     {
@@ -62,17 +63,25 @@ public partial class MainPage : ContentPage
 
         switch (e.StatusType)
         {
+            case GestureStatus.Started:
+                _maxTotalX = 0;
+                break;
+
             case GestureStatus.Running:
                 // 跟手：卡片跟着走，乘个系数有阻尼感。
+                _maxTotalX = e.TotalX;
                 view.TranslationX = e.TotalX * 0.6;
                 break;
 
             case GestureStatus.Completed:
             case GestureStatus.Canceled:
-                var totalX = e.TotalX;
+                // 用 Running 阶段记录的最大位移判断，不依赖 Completed 时的 TotalX
+                // （WinUI 上松手那一刻 TotalX 可能已经归零，导致"拖了却不算"）。
+                var totalX = _maxTotalX;
+                _maxTotalX = 0;
                 view.TranslationX = 0;
 
-                const double threshold = 80;
+                const double threshold = 50;
                 if (totalX <= -threshold)
                 {
                     _viewModel.ToggleCompleteCommand.Execute(view.BindingContext);

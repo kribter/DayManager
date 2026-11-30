@@ -81,7 +81,8 @@ public class ThemeService
         {
             Light => Light,
             Dark => Dark,
-            _ => System,
+            // 没保存过主题时默认浅色（用户要求：先把浅色模式做好，深色后续再议）。
+            _ => Light,
         };
 
         Apply(Mode);
