@@ -65,6 +65,17 @@
                           ColumnSpacing="8"
                           Padding="0">
 
+                <!-- 拖动时的居中提示字（完成 / 跳过） -->
+                <Label Text="{Binding DragHint}"
+                       IsVisible="{Binding HasDragHint}"
+                       Grid.ColumnSpan="2"
+                       TextColor="White"
+                       FontSize="16"
+                       FontAttributes="Bold"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       ZIndex="10" />
+
                 <!-- 中间：标题 + 状态徽章 + 一行说明（时间/逾期/已进行时长） -->
                 <VerticalStackLayout Grid.Column="0"
                                      Spacing="2"

@@ -157,6 +157,12 @@ public partial class ItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsImportant { get; set; }
 
+    /// <summary>拖动时的提示字（"完成"/"跳过"），松手或弹回后清空。</summary>
+    [ObservableProperty]
+    public partial string DragHint { get; set; } = string.Empty;
+
+    public bool HasDragHint => !string.IsNullOrEmpty(DragHint);
+
     /// <summary>
     /// 这一条现在能不能开「先做 10 分钟」。
     ///
