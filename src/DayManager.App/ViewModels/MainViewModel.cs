@@ -72,6 +72,9 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private readonly FocusSessionService? _focus;
 
+    private const string KeyFloatingExpanded = "ui.floatingExpanded";
+    private const string KeyDoneExpanded = "ui.doneExpanded";
+
     public MainViewModel(
         ItemRepository itemRepository,
         ItemActionService actions,
@@ -80,6 +83,10 @@ public partial class MainViewModel : ObservableObject
         _itemRepository = itemRepository;
         _actions = actions;
         _focus = focus;
+
+        // 折叠状态记住用户上次的选择（默认展开）。
+        IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
+        IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, true);
 
         if (_focus is not null)
         {
@@ -218,24 +225,32 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     public bool ShowFloatingBand => IsViewingToday && FloatingItems.Count > 0;
 
-    /// <summary>常驻带是否展开。默认收起（设计定稿 2.6：后四组默认折叠，只留「今天要做」展开）。</summary>
+    /// <summary>常驻带是否展开。默认展开，记住用户的选择。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FloatingToggleText))]
-    public partial bool IsFloatingExpanded { get; set; }
+    public partial bool IsFloatingExpanded { get; set; } = true;
 
-    /// <summary>「今天做完的事」是否展开。默认收起。</summary>
+    /// <summary>「今天做完的事」是否展开。默认展开，记住用户的选择。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DoneToggleText))]
-    public partial bool IsDoneExpanded { get; set; }
+    public partial bool IsDoneExpanded { get; set; } = true;
 
-    public string FloatingToggleText => IsFloatingExpanded ? "v" : ">";
-    public string DoneToggleText => IsDoneExpanded ? "v" : ">";
-
-    [RelayCommand]
-    private void ToggleFloatingExpanded() => IsFloatingExpanded = !IsFloatingExpanded;
+    public string FloatingToggleText => IsFloatingExpanded ? "▾" : "▸";
+    public string DoneToggleText => IsDoneExpanded ? "▾" : "▸";
 
     [RelayCommand]
-    private void ToggleDoneExpanded() => IsDoneExpanded = !IsDoneExpanded;
+    private void ToggleFloatingExpanded()
+    {
+        IsFloatingExpanded = !IsFloatingExpanded;
+        Preferences.Default.Set(KeyFloatingExpanded, IsFloatingExpanded);
+    }
+
+    [RelayCommand]
+    private void ToggleDoneExpanded()
+    {
+        IsDoneExpanded = !IsDoneExpanded;
+        Preferences.Default.Set(KeyDoneExpanded, IsDoneExpanded);
+    }
 
     // ================= 搜索 =================
 
