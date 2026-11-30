@@ -146,6 +146,17 @@ public partial class ItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasMinimalStep { get; set; }
 
+    /// <summary>note 的一行摘要（有 note 才显示，清单第三行）。</summary>
+    [ObservableProperty]
+    public partial string NoteSummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasNoteSummary { get; set; }
+
+    /// <summary>优先级"重要"星标（Priority.High 才亮）。</summary>
+    [ObservableProperty]
+    public partial bool IsImportant { get; set; }
+
     /// <summary>
     /// 这一条现在能不能开「先做 10 分钟」。
     ///
@@ -446,6 +457,13 @@ public partial class ItemViewModel : ObservableObject
 
         StepText = HasMinimalStep ? $"第一步：{_item.MinimalStep}" : string.Empty;
 
+        // note 摘要：有 note 才显示，取第一行、截断到 40 字。
+        var note = _item.Notes?.Trim();
+        HasNoteSummary = !string.IsNullOrEmpty(note);
+        NoteSummary = HasNoteSummary ? SummarizeNote(note!) : string.Empty;
+
+        IsImportant = _item.Priority == Priority.High;
+
         // 容器（ByChildren）没有完成按钮，守住类（Never）不判成败——
         // 「先睡 10 分钟」那种话就是从「还能点一下」这条路冒出来的。
         // 判定走 Core 的 ItemAxes，跟离线兜底、AI 提示词同一份判据，不在这里另写一遍。
@@ -457,6 +475,13 @@ public partial class ItemViewModel : ObservableObject
         // 上面那几个 derived 属性（用时、按钮文案）底层没有存值字段，
         // 换了新实体之后必须自己喊一声，否则按钮上的字还停在上一轮。
         NotifyTiming();
+    }
+
+    /// <summary>note 的第一行、截断到 40 字，做清单里的一行摘要。</summary>
+    private static string SummarizeNote(string note)
+    {
+        var firstLine = note.Split('\n')[0].Trim();
+        return firstLine.Length <= 40 ? firstLine : firstLine[..40] + "…";
     }
 
     /// <summary>

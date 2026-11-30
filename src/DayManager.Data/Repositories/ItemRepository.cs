@@ -1138,6 +1138,22 @@ public class ItemRepository
         return item;
     }
 
+    /// <summary>标 / 取消「重要」星标。只一个可选的重要档，不做三档（设计定稿 2.6）。</summary>
+    public async Task<Item?> SetPriorityAsync(Guid id, Priority priority, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.Priority = priority;
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     /// <summary>
     /// 改「最小启动步骤」——两分钟能做完的第一步。
     ///

@@ -104,6 +104,16 @@ public class ItemActionService
                     changed = await MakeDeadlineAsync(page, item);
                     break;
 
+                case MenuStar:
+                    await _items.SetPriorityAsync(item.Id, Priority.High);
+                    changed = true;
+                    break;
+
+                case MenuUnstar:
+                    await _items.SetPriorityAsync(item.Id, Priority.Normal);
+                    changed = true;
+                    break;
+
                 case "删除":
                     changed = await DeleteAsync(page, item);
                     break;
@@ -130,6 +140,8 @@ public class ItemActionService
     private const string MenuMakeDaily = "改成每天";
     private const string MenuMakeOnce = "改成只做一次";
     private const string MenuMakeDeadline = "改成期限（只剩截止日）";
+    private const string MenuStar = "标为重要";
+    private const string MenuUnstar = "取消重要";
 
     /// <summary>
     /// 菜单项按当前状态动态生成：已经完成的条目不该再显示"标记完成"。
@@ -179,6 +191,9 @@ public class ItemActionService
         {
             choices.Add(MenuStep);
         }
+
+        // 优先级：只一个可选的「重要」星标，不做三档。
+        choices.Add(item.IsImportant ? MenuUnstar : MenuStar);
 
         // 【形态也能改，不只新建时能选】
         // 原来"每天"只在新建的形态按钮里有，建完就锁死：

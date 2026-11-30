@@ -84,6 +84,11 @@
                       正是人判断"这条我要不要管"时先看的地方。
                     -->
                     <HorizontalStackLayout Spacing="6">
+                        <Label Text="&#9733;"
+                               TextColor="#F5A623"
+                               FontSize="13"
+                               IsVisible="{Binding IsImportant}"
+                               VerticalOptions="Center" />
                         <Label Text="{Binding Title}"
                                TextColor="{Binding TitleColor}"
                                TextDecorations="{Binding TitleDecorations}"
@@ -105,14 +110,21 @@
                         </Border>
                     </HorizontalStackLayout>
 
-                    <!-- 最小启动步骤：只在还没了结时出现（见 ItemViewModel.StepText） -->
+                    <!-- 第 2 行：形态词 · 预计（或实际） -->
+                    <Label Text="{Binding Subtitle}"
+                           Style="{StaticResource Caption}" />
+
+                    <!-- 第 3 行：note 摘要（有 note 才显示） -->
+                    <Label Text="{Binding NoteSummary}"
+                           Style="{StaticResource Caption}"
+                           TextColor="{StaticResource MutedText}"
+                           IsVisible="{Binding HasNoteSummary}" />
+
+                    <!-- 第一步：没 note 时才显示，免得和摘要挤在一起 -->
                     <Label Text="{Binding StepText}"
                            Style="{StaticResource Caption}"
                            TextColor="{StaticResource MutedText}"
                            IsVisible="{Binding HasMinimalStep}" />
-
-                    <Label Text="{Binding Subtitle}"
-                           Style="{StaticResource Caption}" />
                 </VerticalStackLayout>
 
                 <!--
