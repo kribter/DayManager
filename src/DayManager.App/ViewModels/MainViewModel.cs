@@ -237,6 +237,65 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ToggleDoneExpanded() => IsDoneExpanded = !IsDoneExpanded;
 
+    // ================= 搜索 =================
+
+    /// <summary>是否在搜索模式。</summary>
+    [ObservableProperty]
+    public partial bool IsSearchOpen { get; set; }
+
+    /// <summary>搜索词。</summary>
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = string.Empty;
+
+    /// <summary>搜索结果（跨日期）。</summary>
+    public ObservableCollection<ItemViewModel> SearchResults { get; } = new();
+
+    /// <summary>有没有搜出结果。</summary>
+    [ObservableProperty]
+    public partial bool HasSearchResults { get; set; }
+
+    /// <summary>搜索过了但没结果。</summary>
+    [ObservableProperty]
+    public partial bool HasNoSearchResults { get; set; }
+
+    [RelayCommand]
+    private void OpenSearch()
+    {
+        IsSearchOpen = true;
+        SearchText = string.Empty;
+        SearchResults.Clear();
+        HasSearchResults = false;
+    }
+
+    [RelayCommand]
+    private void CloseSearch()
+    {
+        IsSearchOpen = false;
+        SearchText = string.Empty;
+        SearchResults.Clear();
+        HasSearchResults = false;
+    }
+
+    [RelayCommand]
+    private async Task RunSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+        {
+            SearchResults.Clear();
+            HasSearchResults = false;
+            return;
+        }
+
+        var items = await _itemRepository.SearchAsync(SearchText);
+        SearchResults.Clear();
+        foreach (var item in items)
+        {
+            SearchResults.Add(new ItemViewModel(item));
+        }
+        HasSearchResults = SearchResults.Count > 0;
+        HasNoSearchResults = !HasSearchResults;
+    }
+
     // ================= 当前查看的那一天 =================
 
     /// <summary>

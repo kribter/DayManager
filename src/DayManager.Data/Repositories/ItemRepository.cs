@@ -1154,6 +1154,24 @@ public class ItemRepository
         return item;
     }
 
+    /// <summary>搜标题 + note，跨日期（所有未删的），按创建时间倒序。搜索功能用。</summary>
+    public async Task<List<Item>> SearchAsync(string query, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var q = query.Trim();
+        if (q.Length == 0)
+        {
+            return new List<Item>();
+        }
+
+        return await db.Items
+            .Where(x => x.Title.Contains(q) || (x.Notes != null && x.Notes.Contains(q)))
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(50)
+            .ToListAsync(ct);
+    }
+
     /// <summary>
     /// 改「最小启动步骤」——两分钟能做完的第一步。
     ///

@@ -251,6 +251,14 @@
                     FontAttributes="Bold"
                     Command="{Binding NextDayCommand}" />
 
+            <!-- 搜索入口：藏顶部，点开进入搜索模式 -->
+            <Button Grid.Column="4"
+                    Text="搜索"
+                    Style="{StaticResource ChipButton}"
+                    Command="{Binding OpenSearchCommand}"
+                    IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}"
+                    HorizontalOptions="End" />
+
             <!-- 只有翻走了才出现，今天它在页面上没有意义 -->
             <Button Grid.Column="5"
                     Text="回到今天"
@@ -341,7 +349,32 @@
              【三段为什么各自独立】
              常驻带和做完的事都不该进 TodayItems：前者会天天被算成"今天又没做完"，
              后者会把完成率分母算成只剩未完成的（详见 MainViewModel 的三个集合）。 -->
-        <ScrollView Grid.Row="3">
+        <Grid Grid.Row="3">
+            <!-- 搜索模式：搜索框 + 跨日期结果 -->
+            <ScrollView IsVisible="{Binding IsSearchOpen}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Entry Grid.Column="0"
+                               Text="{Binding SearchText}"
+                               Placeholder="搜标题或备注……"
+                               ReturnType="Search"
+                               ReturnCommand="{Binding RunSearchCommand}" />
+                        <Button Grid.Column="1"
+                                Text="关闭"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding CloseSearchCommand}" />
+                    </Grid>
+                    <Label Text="没搜到。"
+                           Style="{StaticResource Caption}"
+                           IsVisible="{Binding HasNoSearchResults}" />
+                    <VerticalStackLayout
+                        BindableLayout.ItemsSource="{Binding SearchResults}"
+                        BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
+                </VerticalStackLayout>
+            </ScrollView>
+
+            <!-- 正常清单 -->
+            <ScrollView IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}">
             <VerticalStackLayout Spacing="4">
 
                 <!-- ① 一直悬着 · 还没到截止日
@@ -445,7 +478,8 @@
                 </VerticalStackLayout>
 
             </VerticalStackLayout>
-        </ScrollView>
+            </ScrollView>
+        </Grid>
 
         <!-- ================= 第 4 行：快速添加 =================
              输入框和按钮并排，省掉一整行的高度。
