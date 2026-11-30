@@ -72,6 +72,10 @@
             <Grid ColumnDefinitions="*,Auto"
                   ColumnSpacing="8"
                   Padding="6,10">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
+                                          CommandParameter="{Binding .}" />
+                </Grid.GestureRecognizers>
 
                 <!-- 中间：标题 + 状态徽章 + 一行说明（时间/逾期/已进行时长） -->
                 <VerticalStackLayout Grid.Column="0"
