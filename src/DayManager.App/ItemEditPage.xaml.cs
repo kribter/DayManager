@@ -122,9 +122,21 @@ public partial class ItemEditPage : ContentPage
             return;
         }
 
-        var estimate = int.TryParse(EstimateEntry.Text.Trim(), out var m) && m > 0 ? m : (int?)null;
-        var priority = ImportantSwitch.IsToggled ? Priority.High : Priority.Normal;
+        // 预计分钟：留空=不估；填了必须是正整数，否则报错而不是静默吞掉。
+        int? estimate = null;
+        var estimateText = EstimateEntry.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(estimateText))
+        {
+            if (!int.TryParse(estimateText, out var m) || m <= 0)
+            {
+                await DisplayAlertAsync("预计时间不对", "预计分钟填个正整数，或者留空", "好");
+                return;
+            }
 
+            estimate = m;
+        }
+
+        var priority = ImportantSwitch.IsToggled ? Priority.High : Priority.Normal;
         var day = DateOnly.FromDateTime(DayPicker.Date ?? DateTime.Today);
         var startTime = ParseTime(StartHourLabel.Text, StartMinuteLabel.Text);
         var endTime = startTime is null ? null : ParseTime(EndHourLabel.Text, EndMinuteLabel.Text);
@@ -137,20 +149,27 @@ public partial class ItemEditPage : ContentPage
             _ => startTime is null ? ItemShape.DayTask : ItemShape.Timed,
         };
 
-        if (_itemId is null)
+        try
         {
-            var created = await _items.AddAsync(TitleEntry.Text);
-            await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority);
-            await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily);
-        }
-        else
-        {
-            await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, NotesEditor.Text, estimate, priority);
-            await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily);
-        }
+            if (_itemId is null)
+            {
+                var created = await _items.AddAsync(TitleEntry.Text);
+                await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority);
+                await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily);
+            }
+            else
+            {
+                await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, NotesEditor.Text, estimate, priority);
+                await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily);
+            }
 
-        _onSaved();
-        await Navigation.PopModalAsync();
+            _onSaved();
+            await Navigation.PopModalAsync();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync("保存失败", ex.Message, "好");
+        }
     }
 
     private async void OnCancel(object? sender, EventArgs e)
