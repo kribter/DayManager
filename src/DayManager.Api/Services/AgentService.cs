@@ -365,8 +365,9 @@ public sealed class AgentService
         // 否则会多出一条「不认识这个操作」的失败结果显示给他看。
         // 承诺操作单独处理：写进承诺账（promises 表），不进 items、不进撤销批次。
         var promises = reply!.Actions.Where(IsPromise).ToList();
+        var cancels = reply!.Actions.Where(IsCancelPromise).ToList();
         var actions = reply!.Actions
-            .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a) && !IsPromise(a))
+            .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a) && !IsPromise(a) && !IsCancelPromise(a))
             .ToList();
 
         var outcomes = new List<ActionOutcome>();
@@ -376,6 +377,14 @@ public sealed class AgentService
         {
             await _promises.AddAsync(p.Title?.Trim() ?? "", ParsePromiseDue(p.Date), "对话", null, ct);
             outcomes.Add(new ActionOutcome { Op = "promise", Ok = true, Detail = "已记下承诺", Title = p.Title });
+        }
+
+        foreach (var c in cancels)
+        {
+            var ok = c.Id is { } pid && await _promises.CancelAsync(pid, ct);
+            outcomes.Add(ok
+                ? new ActionOutcome { Op = "cancel_promise", Ok = true, Detail = "已作废这条承诺", Id = c.Id }
+                : new ActionOutcome { Op = "cancel_promise", Ok = false, Detail = "没找到这条承诺，没法作废" });
         }
 
         if (actions.Count > 0)
@@ -496,6 +505,9 @@ public sealed class AgentService
 
     private static bool IsPromise(AiAction action) =>
         string.Equals(action.Op?.Trim(), "promise", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCancelPromise(AiAction action) =>
+        string.Equals(action.Op?.Trim(), "cancel_promise", StringComparison.OrdinalIgnoreCase);
 
     private static DateTimeOffset? ParsePromiseDue(string? date)
     {

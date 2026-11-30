@@ -118,7 +118,7 @@ public sealed class AgentPromptBuilder
             ? ""
             : $"【你对他的理解（他亲手纠正过的）】{understanding}";
         var memoryText = BuildMemoryText(await _memories.GetRecentAsync(30, ct));
-        var promiseText = BuildPromiseText(await _promises.GetDueAsync(now, ct));
+        var promiseText = BuildPromiseText(await _promises.GetPendingAsync(ct));
         var currentText = BuildCurrentText(await _usage.GetCurrentAsync(ct), items);
 
         var lines = new List<string>
@@ -265,6 +265,7 @@ public sealed class AgentPromptBuilder
             "- rename     改标题。参数：id（必填）、title（必填）",
             "- delete     删除。参数：id（必填）",
             "- promise    记一条承诺（不进清单的账）。参数：title（必填，承诺内容）、date（可空，兑现时间 yyyy-MM-dd）。",
+            "- cancel_promise 作废一条承诺。参数：id（必填，承诺账里那条的 id）。",
             "",
             "【先判断：这是一件事，还是一条日程】",
             "- **先看有没有「只有截止日」**：他说了期限却没说哪天做（「12-15 交」「月底前」），",
@@ -370,16 +371,21 @@ public sealed class AgentPromptBuilder
             + string.Join('\n', memories.Select(m => $"- {m.Content}（{m.Reason}）"));
     }
 
-    private static string BuildPromiseText(IReadOnlyList<DayManager.Core.Entities.Promise> duePromises)
+    private static string BuildPromiseText(IReadOnlyList<DayManager.Core.Entities.Promise> pending)
     {
-        if (duePromises.Count == 0)
+        if (pending.Count == 0)
         {
             return string.Empty;
         }
 
-        return "【到期的承诺，要先兑现】这些是你之前亲口答应、现在到期该兑现的：\n"
-            + string.Join('\n', duePromises.Select(p => $"- {p.Content}"))
-            + "\n开口时先兑现它们：在 reply 里提醒他 / 做你答应的动作；没兑现要交代，别假装没说过。";
+        var lines = pending.Select(p =>
+            $"- id={p.Id} | {p.Content}" + (p.DueAt is { } d ? $"（约 {d:MM-dd} 兑现）" : ""));
+
+        return "【承诺账】这些是你之前亲口答应、记在账上的承诺，一直有效：\n"
+            + string.Join('\n', lines)
+            + "\n- 到期的：开口先兑现（提醒他 / 做你答应的动作），没兑现要交代。"
+            + "\n- 还没到的：心里有数就行，别把同一件事再记一条。"
+            + "\n- 他说「不用了 / 那条算了」：发 cancel_promise（id=那条的 id）作废。";
     }
 
     private static string BuildCurrentText(UsageRepository.CurrentUsage? current, IReadOnlyList<DayManager.Core.Entities.Item> items)

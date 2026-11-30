@@ -4394,7 +4394,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     string Read56(string rel) => src56 is null ? "" : File.ReadAllText(Path.Combine(src56, rel));
 
     var pb56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    Check("提示词有「到期的承诺要先兑现」段", pb56.Contains("到期的承诺，要先兑现"));
+    Check("提示词有「承诺账」段（喂全部承诺 + 可作废）", pb56.Contains("【承诺账】") && pb56.Contains("cancel_promise"));
     Check("提示词声明 promise 不是任务", pb56.Contains("promise 不是任务"));
 
     var as56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
