@@ -377,70 +377,13 @@
                 </VerticalStackLayout>
             </ScrollView>
 
-            <!-- 正常清单 -->
-            <ScrollView IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}">
-            <VerticalStackLayout Spacing="4">
+            <!-- 正常：左右分栏（今天｜以后） -->
+            <Grid IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}"
+                  ColumnDefinitions="*,*" ColumnSpacing="12">
 
-                <!-- ① 一直悬着 · 还没到截止日
-                     不算今天该做完、不进分母；只有「完成了」和「10 分钟」两个入口，
-                     勾完成后它不是消失，而是被挪到下面「今天做完的事」，
-                     在那里还能再点一下取消完成——可逆，不需要多问一句。
-                     对一个启动困难的人来说，多一次确认就是多一次放弃的机会。 -->
-                <VerticalStackLayout Spacing="6"
-                                     Padding="0,0,0,6"
-                                     IsVisible="{Binding ShowFloatingBand}">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <Label Grid.Column="0"
-                               Text="一直悬着 · 还没到截止日"
-                               Style="{StaticResource CardTitle}"
-                               VerticalOptions="Center" />
-                        <Button Grid.Column="1"
-                                Text="{Binding FloatingToggleText}"
-                                FontFamily="Segoe MDL2 Assets"
-                                Style="{StaticResource ChipButton}"
-                                Command="{Binding ToggleFloatingExpandedCommand}" />
-                    </Grid>
-
-                    <VerticalStackLayout Spacing="6"
-                                         IsVisible="{Binding IsFloatingExpanded}"
-                                         BindableLayout.ItemsSource="{Binding FloatingItems}">
-                        <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ItemViewModel">
-                                <Border Style="{StaticResource CardStyle}" Padding="10,8">
-                                    <Grid ColumnDefinitions="*,Auto,Auto"
-                                          ColumnSpacing="8">
-                                        <VerticalStackLayout Grid.Column="0"
-                                                             Spacing="2"
-                                                             VerticalOptions="Center">
-                                            <Label Text="{Binding Title}" FontSize="14" />
-                                            <!-- 副标题是「期限 · 还有 N 天 · X月X日」，由 Core 算，不是"逾期" -->
-                                            <Label Text="{Binding Subtitle}"
-                                                   Style="{StaticResource Caption}" />
-                                            <Label Text="{Binding StepText}"
-                                                   Style="{StaticResource Caption}"
-                                                   TextColor="{StaticResource MutedText}"
-                                                   IsVisible="{Binding HasMinimalStep}" />
-                                        </VerticalStackLayout>
-
-                                        <Button Grid.Column="1"
-                                                Text="完成了"
-                                                Style="{StaticResource ChipButton}"
-                                                VerticalOptions="Center"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
-                                                CommandParameter="{Binding .}" />
-                                        <Button Grid.Column="2"
-                                                Text="10 分钟"
-                                                Style="{StaticResource ChipButton}"
-                                                VerticalOptions="Center"
-                                                IsVisible="{Binding CanFocus}"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}"
-                                                CommandParameter="{Binding .}" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </BindableLayout.ItemTemplate>
-                    </VerticalStackLayout>
-                </VerticalStackLayout>
+                <!-- 左：今天 -->
+                <ScrollView Grid.Column="0">
+                    <VerticalStackLayout Spacing="4">
 
                 <!-- ② 今天还没做的 -->
                 <VerticalStackLayout
@@ -485,6 +428,29 @@
 
             </VerticalStackLayout>
             </ScrollView>
+                <!-- 右：以后 -->
+                <ScrollView Grid.Column="1">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="以后" Style="{StaticResource CardTitle}" />
+                        <VerticalStackLayout Spacing="6"
+                                             BindableLayout.ItemsSource="{Binding FloatingItems}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ItemViewModel">
+                                    <Border Style="{StaticResource CardStyle}" Padding="10,8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                                                <Label Text="{Binding Title}" FontSize="14" />
+                                                <Label Text="{Binding Subtitle}" Style="{StaticResource Caption}" />
+                                            </VerticalStackLayout>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+        </Grid>
         </Grid>
 
         <!-- ================= 第 4 行：快速添加 =================
