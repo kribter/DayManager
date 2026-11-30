@@ -72,16 +72,21 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private readonly FocusSessionService? _focus;
 
+    /// <summary>大任务（项目）仓库：给「以后」栏算"还没排日期的叶子"。</summary>
+    private readonly ProjectRepository _projects;
+
     private const string KeyFloatingExpanded = "ui.floatingExpanded";
     private const string KeyDoneExpanded = "ui.doneExpanded";
 
     public MainViewModel(
         ItemRepository itemRepository,
         ItemActionService actions,
+        ProjectRepository projects,
         FocusSessionService? focus = null)
     {
         _itemRepository = itemRepository;
         _actions = actions;
+        _projects = projects;
         _focus = focus;
 
         // 折叠状态记住用户上次的选择（默认展开）。
@@ -189,6 +194,9 @@ public partial class MainViewModel : ObservableObject
     /// 它们也不滚动在主清单里，是靠 BindableLayout 列在清单上方的一小带。
     /// </summary>
     public ObservableCollection<ItemViewModel> FloatingItems { get; } = new();
+
+    /// <summary>「以后」栏的大任务分组：大任务名 + 还没排日期的叶子（默认折叠，露前三条）。</summary>
+    public ObservableCollection<ProjectGroupViewModel> ProjectGroups { get; } = new();
 
     /// <summary>
     /// 「今天做完的事」—— 和上面那一带对称，挂在清单底部（CollectionView.Footer）。
@@ -623,6 +631,28 @@ public partial class MainViewModel : ObservableObject
             foreach (var item in floating)
             {
                 FloatingItems.Add(new ItemViewModel(item, isFloating: true));
+            }
+
+            // 「以后」栏的大任务分组：活动大任务 + 还没排日期的叶子。
+            var projectLeaves = await _projects.GetAllWithItemsAsync();
+            ProjectGroups.Clear();
+            foreach (var (project, projItems) in projectLeaves)
+            {
+                if (project.Status != ProjectStatus.Active)
+                {
+                    continue;
+                }
+
+                var leaves = projItems
+                    .Where(i => i.DueAt == null && i.StartAt == null
+                                && i.Status is not (ItemStatus.Done or ItemStatus.Abandoned))
+                    .Select(i => new ItemViewModel(i))
+                    .ToList();
+
+                if (leaves.Count > 0)
+                {
+                    ProjectGroups.Add(new ProjectGroupViewModel(project.Name, leaves));
+                }
             }
 
             UpdateSummary();

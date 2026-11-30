@@ -94,7 +94,7 @@ public partial class MainPage : ContentPage
                 card.TranslationX = 0;
                 card.ClearValue(Border.BackgroundColorProperty);
 
-                const double threshold = 100;
+                var threshold = card.Width > 0 ? card.Width / 2 : 100;
                 if (totalX <= -threshold)
                 {
                     _viewModel.ToggleCompleteCommand.Execute(card.BindingContext);

@@ -391,6 +391,55 @@
                                 </DataTemplate>
                             </BindableLayout.ItemTemplate>
                         </VerticalStackLayout>
+
+                        <!-- 大任务分组：大任务名 + 无日期叶子（默认折叠露前三条） -->
+                        <VerticalStackLayout Spacing="6"
+                                             BindableLayout.ItemsSource="{Binding ProjectGroups}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ProjectGroupViewModel">
+                                    <VerticalStackLayout Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Grid.Column="0" Text="{Binding Name}" Style="{StaticResource CardTitle}" VerticalOptions="Center" />
+                                            <Button Grid.Column="1" Text="{Binding ToggleText}" FontFamily="Segoe MDL2 Assets" Style="{StaticResource ChipButton}" Command="{Binding ToggleCommand}" />
+                                        </Grid>
+
+                                        <VerticalStackLayout Spacing="6"
+                                                             BindableLayout.ItemsSource="{Binding Preview}"
+                                                             IsVisible="{Binding IsExpanded, Converter={StaticResource Not}}">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ItemViewModel">
+                                                    <Border Style="{StaticResource CardStyle}" Padding="10,8">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                                                                <Label Text="{Binding Title}" FontSize="14" />
+                                                                <Label Text="{Binding Subtitle}" Style="{StaticResource Caption}" />
+                                                            </VerticalStackLayout>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
+
+                                        <VerticalStackLayout Spacing="6"
+                                                             BindableLayout.ItemsSource="{Binding Leaves}"
+                                                             IsVisible="{Binding IsExpanded}">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ItemViewModel">
+                                                    <Border Style="{StaticResource CardStyle}" Padding="10,8">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                                                                <Label Text="{Binding Title}" FontSize="14" />
+                                                                <Label Text="{Binding Subtitle}" Style="{StaticResource Caption}" />
+                                                            </VerticalStackLayout>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
                     </VerticalStackLayout>
                 </ScrollView>
 
