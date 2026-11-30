@@ -124,7 +124,7 @@ public partial class ItemEditPage : ContentPage
 
         // 预计分钟：留空=不估；填了必须是正整数，否则报错而不是静默吞掉。
         int? estimate = null;
-        var estimateText = EstimateEntry.Text.Trim();
+        var estimateText = EstimateEntry.Text?.Trim() ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(estimateText))
         {
             if (!int.TryParse(estimateText, out var m) || m <= 0)
