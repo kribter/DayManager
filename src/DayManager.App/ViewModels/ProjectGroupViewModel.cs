@@ -35,7 +35,7 @@ public partial class ProjectGroupViewModel : ObservableObject
             Leaves.Add(leaf);
         }
 
-        foreach (var leaf in Leaves.Take(3))
+        foreach (var leaf in Leaves.Take(1))
         {
             Preview.Add(leaf);
         }

@@ -206,6 +206,11 @@
         <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
         <Setter Property="StrokeThickness" Value="1.5" />
         <Setter Property="Padding" Value="16,14" />
+        <Setter Property="StrokeShape">
+            <Setter.Value>
+                <RoundRectangle CornerRadius="10" />
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!--

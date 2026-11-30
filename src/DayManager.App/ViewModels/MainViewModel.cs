@@ -643,9 +643,13 @@ public partial class MainViewModel : ObservableObject
                     continue;
                 }
 
+                var now = DateTimeOffset.Now;
                 var leaves = projItems
-                    .Where(i => i.DueAt == null && i.StartAt == null
-                                && i.Status is not (ItemStatus.Done or ItemStatus.Abandoned))
+                    .Where(i => i.Status is not (ItemStatus.Done or ItemStatus.Abandoned)
+                                && !(i.StartAt != null && i.StartAt < now)
+                                && !(i.DueAt != null && i.DueAt < now))
+                    // 有排期的按时间升序（离现在最近的在最前），没排期的沉到最后。
+                    .OrderBy(i => i.StartAt ?? i.DueAt ?? DateTimeOffset.MaxValue)
                     .Select(i => new ItemViewModel(i))
                     .ToList();
 
