@@ -51,6 +51,7 @@ if /i "%~1"=="nobuild" goto :launch
 
 echo 正在关闭正在运行的旧实例...
 taskkill /F /IM DayManager.App.exe >nul 2>&1
+taskkill /F /IM DayManager.Api.exe >nul 2>&1
 
 rem 后端也要一并关掉，否则它的 dll 被占用，编译会撞上「文件被另一个进程使用」而失败。
 rem 这个错误第一次遇到时很费解 —— 报的是复制失败，看不出是忘了关后端。
