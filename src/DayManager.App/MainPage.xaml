@@ -53,24 +53,28 @@
               这个软件的清单是要"扫一眼就知道还剩什么"的，行距是功能不是装饰。
             -->
             <Grid>
-                <!-- 底层：拖动时露出的提示（左完成绿 / 右跳过橙） -->
-                <Grid>
+                <!-- 底层：拖动时露出的提示。
+                     左滑（卡片左移）露出右半 = 完成（绿）；右滑露出左半 = 跳过（橙）。 -->
+                <Grid Margin="1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Grid Grid.Column="0" BackgroundColor="{StaticResource DoneGreen}">
-                        <Label Text="完成" TextColor="White" FontSize="13"
+                    <Grid Grid.Column="0" BackgroundColor="{StaticResource WarnOrange}">
+                        <Label Text="跳过" TextColor="White" FontSize="13"
                                VerticalOptions="Center" HorizontalOptions="Start" Margin="12,0,0,0" />
                     </Grid>
-                    <Grid Grid.Column="1" BackgroundColor="{StaticResource WarnOrange}">
-                        <Label Text="跳过" TextColor="White" FontSize="13"
+                    <Grid Grid.Column="1" BackgroundColor="{StaticResource DoneGreen}">
+                        <Label Text="完成" TextColor="White" FontSize="13"
                                VerticalOptions="Center" HorizontalOptions="End" Margin="0,0,12,0" />
                     </Grid>
                 </Grid>
 
-                <!-- 上层：卡片（可拖动，露色 + 边框） -->
+                <!-- 上层：卡片（可拖动，露色 + 圆角边框） -->
                 <Border Style="{StaticResource CardStyle}" Padding="10,8">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="10" />
+                    </Border.StrokeShape>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
                                               CommandParameter="{Binding .}" />
@@ -346,7 +350,7 @@
                     <VerticalStackLayout Spacing="4">
 
                 <!-- ② 今天还没做的 -->
-                <VerticalStackLayout
+                <VerticalStackLayout Spacing="8"
                     BindableLayout.ItemsSource="{Binding TodayItems}"
                     BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
 
@@ -380,7 +384,7 @@
                                 Command="{Binding ToggleDoneExpandedCommand}" />
                     </Grid>
 
-                    <VerticalStackLayout
+                    <VerticalStackLayout Spacing="8"
                         IsVisible="{Binding IsDoneExpanded}"
                         BindableLayout.ItemsSource="{Binding DoneItems}"
                         BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
