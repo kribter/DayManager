@@ -138,16 +138,20 @@ public class ItemActionService
     {
         var choices = new List<string>();
 
-        if (item.Item.Status != ItemStatus.InProgress && item.Item.Status != ItemStatus.Done)
+        // 容器（按子项算完成）没有自己的完成状态：进度由叶子汇总，
+        // 勾它等于把「做到一半」伪装成「做完了」。所以不提供「标记进行中 / 完成 / 改回待办」。
+        var isContainer = item.IsContainer;
+
+        if (!isContainer && item.Item.Status != ItemStatus.InProgress && item.Item.Status != ItemStatus.Done)
         {
             choices.Add("标记为进行中");
         }
 
-        if (item.Item.Status != ItemStatus.Done)
+        if (!isContainer && item.Item.Status != ItemStatus.Done)
         {
             choices.Add("标记完成");
         }
-        else
+        else if (!isContainer)
         {
             choices.Add("改回待办");
         }

@@ -64,13 +64,14 @@ public static class MauiProgram
 
 		// 数据库位置：Windows 写死 data\（单一来源比环境变量灵活更稳，删掉过 DAYMANAGER_DATA_DIR）；
 		// 老目录在就用它、不在就落 %LOCALAPPDATA%（发给别人不崩）。Android 走 FileSystem.AppDataDirectory。
-		var legacyDir = Path.Combine(SeedFileReader.RepoRoot, "data");
+		// 数据库统一放 %LOCALAPPDATA%\DayManager（和打包版同一个位置），
+		// 开发版和打包版共用一份数据，不再分叉。
 		var portableDir = Path.Combine(
 			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 			"DayManager");
 
 		var dataDir = OperatingSystem.IsWindows()
-			? (Directory.Exists(legacyDir) ? legacyDir : portableDir)
+			? portableDir
 			: FileSystem.AppDataDirectory;
 
 		// 目录不存在就先建出来，避免 SQLite 报「找不到路径」这种低级错误

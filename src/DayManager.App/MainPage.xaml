@@ -66,6 +66,7 @@
                         Text="&#10003;"
                         Style="{StaticResource RoundIconButton}"
                         TextColor="{Binding CheckColor}"
+                        IsEnabled="{Binding IsLeaf}"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
                         CommandParameter="{Binding .}" />
 

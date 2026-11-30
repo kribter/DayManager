@@ -517,6 +517,11 @@ public class ItemRepository
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
+        // 【跨进程串行化】App 和 Api 是两个进程、都会调这个方法，并发下「查 successorIds → 补」之间没有锁，
+        // 两边都看不到对方的补，会分叉出两条「今天」的实例（用户会看到"勾完一条还有一条"）。
+        // BEGIN IMMEDIATE 立即取 SQLite 写锁，后到的那次等在这里，进来再查时就能看到先到那次刚补的实例。
+        await db.Database.ExecuteSqlRawAsync("BEGIN IMMEDIATE;", ct);
+
         var dailies = await db.Items
             .Where(x => x.DeletedAt == null
                      && x.CompletionMode == CompletionMode.PerOccurrence
@@ -530,6 +535,7 @@ public class ItemRepository
 
         if (dailies.Count == 0)
         {
+            await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
             return 0;
         }
 
@@ -617,6 +623,7 @@ public class ItemRepository
             await db.SaveChangesAsync(ct);
         }
 
+        await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
         return created;
     }
 

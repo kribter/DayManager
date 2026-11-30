@@ -2887,7 +2887,8 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
 
     Check("提示语跟着形态变，防「我以为在建普通待办」",
         vm35.Contains("AddShape.Deadline => $\"什么事")
-        && vm35.Contains("AddShape.Daily => \"每天要做的事？\""));
+        && vm35.Contains("每天要做的事？")
+        && vm35.Contains("工作日要做的事？"));
 
     Check("XAML：形态按钮 + 四个 CommandParameter + 收起时塌成 0 高",
         page35.Contains("Text=\"{Binding ShapeButtonText}\"")
@@ -2920,7 +2921,8 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
         && vm35.Contains("AddToDayAsync(title, SelectedDay, NewTime)"));
 
     Check("每天只建这一条，不硬摊一串（18 条误判的来历）",
-        vm35.Contains("RRule 真实展开还留白")
+        vm35.Contains("completionMode: CompletionMode.PerOccurrence")
+        && vm35.Contains("BuildRrule")
         && !vm35.Contains("AddDeadlineAsync(title, SelectedDay"));
 
     Check("加入后重置回默认形态，连续录入不会串成截止日",
