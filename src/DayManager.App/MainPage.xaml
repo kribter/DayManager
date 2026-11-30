@@ -52,14 +52,33 @@
               扫视时相邻两条的说明文字容易看成同一条的。
               这个软件的清单是要"扫一眼就知道还剩什么"的，行距是功能不是装饰。
             -->
-            <Grid ColumnDefinitions="*,Auto"
-                  ColumnSpacing="8"
-                  Padding="6,10">
-                <Grid.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
-                                          CommandParameter="{Binding .}" />
-                    <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
-                </Grid.GestureRecognizers>
+            <Grid>
+                <!-- 底层：拖动时露出的提示（左完成绿 / 右跳过橙） -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" BackgroundColor="{StaticResource DoneGreen}">
+                        <Label Text="完成" TextColor="White" FontSize="13"
+                               VerticalOptions="Center" HorizontalOptions="Start" Margin="12,0,0,0" />
+                    </Grid>
+                    <Grid Grid.Column="1" BackgroundColor="{StaticResource WarnOrange}">
+                        <Label Text="跳过" TextColor="White" FontSize="13"
+                               VerticalOptions="Center" HorizontalOptions="End" Margin="0,0,12,0" />
+                    </Grid>
+                </Grid>
+
+                <!-- 上层：卡片（可拖动，露色 + 边框） -->
+                <Border Style="{StaticResource CardStyle}" Padding="10,8">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
+                                              CommandParameter="{Binding .}" />
+                        <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="8"
+                          Padding="0">
 
                 <!-- 中间：标题 + 状态徽章 + 一行说明（时间/逾期/已进行时长） -->
                 <VerticalStackLayout Grid.Column="0"
@@ -132,6 +151,8 @@
                         ToolTipProperties.Text="详情 / 编辑"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ShowActionsCommand}"
                         CommandParameter="{Binding .}" />
+                    </Grid>
+                </Border>
             </Grid>
         </DataTemplate>
     </ContentPage.Resources>
