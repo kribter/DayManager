@@ -1181,7 +1181,8 @@ public class ItemRepository
 
     /// <summary>改日期 + 开始/结束时间（有开始时间=定点，无=定日）。</summary>
     public async Task<Item?> RescheduleAsync(
-        Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime, CancellationToken ct = default)
+        Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
+        ItemShape? shape = null, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -1201,6 +1202,8 @@ public class ItemRepository
         item.StartAt = startAt;
         item.EndAt = endAt;
         item.DueAt = startAt is null ? DateHelper.EndOfDay(day) : null;
+        // 显式传 shape 就用传的（截止日=DeadlineOnly）；不传就按有无钟点推断。
+        item.Shape = shape ?? (startAt is null ? ItemShape.DayTask : ItemShape.Timed);
         await db.SaveChangesAsync(ct);
         return item;
     }
