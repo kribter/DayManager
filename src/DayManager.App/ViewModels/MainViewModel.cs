@@ -647,19 +647,15 @@ public partial class MainViewModel : ObservableObject
                     continue;
                 }
 
-                var now = DateTimeOffset.Now;
-                var leaves = projItems
-                    .Where(i => i.Status is not (ItemStatus.Done or ItemStatus.Abandoned)
-                                && !(i.StartAt != null && i.StartAt < now)
-                                && !(i.DueAt != null && i.DueAt < now))
-                    // 有排期的按时间升序（离现在最近的在最前），没排期的沉到最后。
-                    .OrderBy(i => i.StartAt ?? i.DueAt ?? DateTimeOffset.MaxValue)
-                    .Select(i => new ItemViewModel(i))
+                // 容器保留（进度由叶子算），叶子只留未了结的；整棵树交给分组去组装。
+                var activeItems = projItems
+                    .Where(i => ItemAxes.IsContainer(i)
+                                || i.Status is not (ItemStatus.Done or ItemStatus.Abandoned))
                     .ToList();
 
-                if (leaves.Count > 0)
+                if (activeItems.Count > 0)
                 {
-                    ProjectGroups.Add(new ProjectGroupViewModel(project.Name, leaves));
+                    ProjectGroups.Add(new ProjectGroupViewModel(project.Name, activeItems));
                 }
             }
 

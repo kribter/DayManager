@@ -1,46 +1,77 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DayManager.Core.Entities;
+using DayManager.Core.Planning;
 
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// 「以后」栏里一个大任务的分组：大任务名 + 它下面还没排日期的叶子。
-///
-/// 【为什么折叠时只露前三条】
-/// 「以后」栏是"扫一眼还有什么悬着"，不是翻大任务详情；
-/// 三条足够让人认出"哦是这个目标"，全摊开会把「以后」栏塞成大任务页。
+/// 「以后」栏里一个大任务分组：大任务名 + 它的子任务树。
+/// 容器（ByChildren）显示成容器行（标题 + 进度 + 展开箭头），默认折叠，点击展开子任务；
+/// 叶子显示成普通卡片。层级靠 ProjectTree.Flatten 的 Depth 缩进。
 /// </summary>
 public partial class ProjectGroupViewModel : ObservableObject
 {
     public string Name { get; }
 
-    /// <summary>全部还没排日期的叶子（展开时显示）。</summary>
-    public ObservableCollection<ItemViewModel> Leaves { get; } = new();
+    /// <summary>当前可见的行（容器 + 叶子，按展开状态过滤后）。</summary>
+    public ObservableCollection<ItemViewModel> Rows { get; } = new();
 
-    /// <summary>前三条，折叠时当预览。</summary>
-    public ObservableCollection<ItemViewModel> Preview { get; } = new();
+    private readonly List<ProjectTreeRow> _rows;
+    private readonly Dictionary<Guid, bool> _expanded = new();
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ToggleText))]
-    public partial bool IsExpanded { get; set; }
-
-    public string ToggleText => IsExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
-
-    public ProjectGroupViewModel(string name, IEnumerable<ItemViewModel> leaves)
+    public ProjectGroupViewModel(string name, List<Item> items)
     {
         Name = name;
-        foreach (var leaf in leaves)
-        {
-            Leaves.Add(leaf);
-        }
+        _rows = ProjectTree.Flatten(items);
+        Rebuild();
+    }
 
-        foreach (var leaf in Leaves.Take(1))
+    private void Rebuild()
+    {
+        Rows.Clear();
+        var collapsed = new Stack<int>(); // 折叠容器的深度
+
+        foreach (var row in _rows)
         {
-            Preview.Add(leaf);
+            // 深度回到「折叠容器」的深度或更浅，说明已经走出它的后代，把它弹掉。
+            while (collapsed.Count > 0 && row.Depth <= collapsed.Peek())
+            {
+                collapsed.Pop();
+            }
+
+            if (collapsed.Count > 0)
+            {
+                continue; // 这条在被折叠的容器里，不显示
+            }
+
+            var vm = new ItemViewModel(row.Item)
+            {
+                Depth = row.Depth,
+                IsContainer = ItemAxes.IsContainer(row.Item),
+            };
+
+            if (vm.IsContainer)
+            {
+                vm.StageProgressText = $"{row.DoneLeaves}/{row.TotalLeaves} 件完成";
+                vm.IsExpanded = _expanded.GetValueOrDefault(row.Item.Id);
+            }
+
+            Rows.Add(vm);
+
+            if (vm.IsContainer && !_expanded.GetValueOrDefault(row.Item.Id))
+            {
+                collapsed.Push(row.Depth); // 容器默认折叠，藏起它的后代
+            }
         }
     }
 
     [RelayCommand]
-    private void Toggle() => IsExpanded = !IsExpanded;
+    private void ToggleContainer(ItemViewModel item)
+    {
+        var id = item.Item.Id;
+        _expanded[id] = !_expanded.GetValueOrDefault(id);
+        Rebuild();
+    }
 }

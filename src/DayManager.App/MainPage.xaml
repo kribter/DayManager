@@ -380,26 +380,61 @@
                                              BindableLayout.ItemsSource="{Binding FloatingItems}"
                                              BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
 
-                        <!-- 大任务分组：大任务名 + 无日期叶子（默认折叠露前三条） -->
+                        <!-- 大任务分组：大任务名 + 子任务树（容器可展开，叶子普通卡片） -->
                         <VerticalStackLayout Spacing="6"
                                              BindableLayout.ItemsSource="{Binding ProjectGroups}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ProjectGroupViewModel">
                                     <VerticalStackLayout Spacing="6">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <Label Grid.Column="0" Text="{Binding Name}" Style="{StaticResource CardTitle}" VerticalOptions="Center" />
-                                            <Button Grid.Column="1" Text="{Binding ToggleText}" FontFamily="Segoe MDL2 Assets" Style="{StaticResource ChipButton}" Command="{Binding ToggleCommand}" />
-                                        </Grid>
+                                        <Label Text="{Binding Name}" Style="{StaticResource CardTitle}" />
+                                        <VerticalStackLayout Spacing="6"
+                                                             BindableLayout.ItemsSource="{Binding Rows}">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ItemViewModel">
+                                                    <Grid>
+                                                        <!-- 容器行：缩进 + 标题 + 进度 + 展开箭头，点击展开/收起 -->
+                                                        <Grid ColumnDefinitions="*,Auto"
+                                                              ColumnSpacing="6"
+                                                              IsVisible="{Binding IsContainer}"
+                                                              Padding="{Binding RowPadding}">
+                                                            <Grid.GestureRecognizers>
+                                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ProjectGroupViewModel}}, Path=ToggleContainerCommand}"
+                                                                                      CommandParameter="{Binding .}" />
+                                                            </Grid.GestureRecognizers>
+                                                            <HorizontalStackLayout Grid.Column="0" Spacing="6">
+                                                                <Label Text="{Binding Title}" FontSize="14" />
+                                                                <Label Text="{Binding StageProgressText}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                                            </HorizontalStackLayout>
+                                                            <Label Grid.Column="1"
+                                                                   Text="{Binding StageToggleText}"
+                                                                   FontFamily="Segoe MDL2 Assets"
+                                                                   FontSize="12"
+                                                                   VerticalOptions="Center" />
+                                                        </Grid>
 
-                                        <VerticalStackLayout Spacing="8"
-                                                             BindableLayout.ItemsSource="{Binding Preview}"
-                                                             BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}"
-                                                             IsVisible="{Binding IsExpanded, Converter={StaticResource Not}}" />
-
-                                        <VerticalStackLayout Spacing="8"
-                                                             BindableLayout.ItemsSource="{Binding Leaves}"
-                                                             BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}"
-                                                             IsVisible="{Binding IsExpanded}" />
+                                                        <!-- 叶子行：缩进 + 叶子卡片（标题 + 副标题 + 铅笔） -->
+                                                        <Border IsVisible="{Binding IsLeaf}"
+                                                                Style="{StaticResource CardStyle}"
+                                                                Padding="10,8"
+                                                                Margin="{Binding RowPadding}">
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                                                    <Label Text="{Binding Title}" FontSize="14" />
+                                                                    <Label Text="{Binding Subtitle}" Style="{StaticResource Caption}" />
+                                                                </VerticalStackLayout>
+                                                                <Button Grid.Column="1"
+                                                                        Text="&#xE70F;"
+                                                                        FontFamily="Segoe MDL2 Assets"
+                                                                        Style="{StaticResource ChipButton}"
+                                                                        WidthRequest="40"
+                                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditItemCommand}"
+                                                                        CommandParameter="{Binding .}" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
                                     </VerticalStackLayout>
                                 </DataTemplate>
                             </BindableLayout.ItemTemplate>

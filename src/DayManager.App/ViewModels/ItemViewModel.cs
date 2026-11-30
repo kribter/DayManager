@@ -342,6 +342,13 @@ public partial class ItemViewModel : ObservableObject
     partial void OnStageProgressTextChanged(string value) =>
         OnPropertyChanged(nameof(HasStageProgress));
 
+    /// <summary>容器是否已展开（「以后」栏大任务树用）。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StageToggleText))]
+    public partial bool IsExpanded { get; set; }
+
+    public string StageToggleText => IsExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
+
     /// <summary>
     /// 每过一小会儿叫一次：重算那句"已进行几分钟"，值变了就让绑定自己刷新。
     ///
