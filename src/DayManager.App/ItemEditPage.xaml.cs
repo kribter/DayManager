@@ -6,8 +6,8 @@ namespace DayManager.App;
 
 /// <summary>
 /// 任务详情编辑弹窗：标题 / 日期时间 / 备注 / 预计用时 / 重要星标。
-/// 时间用「时 : 分」两个点选下拉（时 0-23、分每 5 分钟），都带「空」；
-/// 选「空」回到灰色占位；没有开始时间，结束时间强制为空。
+/// 时间用无箭头的按钮点选：点一下弹选项（含「空」），选「空」清空；
+/// 没有开始时间，结束时间强制为空。
 /// </summary>
 public partial class ItemEditPage : ContentPage
 {
@@ -33,33 +33,42 @@ public partial class ItemEditPage : ContentPage
         var anchor = item.StartAt?.ToLocalTime() ?? item.DueAt?.ToLocalTime() ?? DateTimeOffset.Now;
         DayPicker.Date = anchor.Date;
 
-        StartHourPicker.ItemsSource = HourOptions;
-        StartMinutePicker.ItemsSource = MinuteOptions;
-        EndHourPicker.ItemsSource = HourOptions;
-        EndMinutePicker.ItemsSource = MinuteOptions;
-
         if (item.StartAt is { } s)
         {
             var t = s.ToLocalTime().TimeOfDay;
-            StartHourPicker.SelectedIndex = HourIndex(t.Hours);
-            StartMinutePicker.SelectedIndex = MinuteIndex(t.Minutes);
+            StartHourButton.Text = t.Hours.ToString("00");
+            StartMinuteButton.Text = t.Minutes.ToString("00");
         }
 
         if (item.EndAt is { } e)
         {
             var t = e.ToLocalTime().TimeOfDay;
-            EndHourPicker.SelectedIndex = HourIndex(t.Hours);
-            EndMinutePicker.SelectedIndex = MinuteIndex(t.Minutes);
+            EndHourButton.Text = t.Hours.ToString("00");
+            EndMinuteButton.Text = t.Minutes.ToString("00");
         }
     }
 
-    private void OnTimePickerChanged(object? sender, EventArgs e)
+    private async void OnStartHourClicked(object? sender, EventArgs e)
+        => await PickTimeAsync(StartHourButton, HourOptions);
+
+    private async void OnStartMinuteClicked(object? sender, EventArgs e)
+        => await PickTimeAsync(StartMinuteButton, MinuteOptions);
+
+    private async void OnEndHourClicked(object? sender, EventArgs e)
+        => await PickTimeAsync(EndHourButton, HourOptions);
+
+    private async void OnEndMinuteClicked(object? sender, EventArgs e)
+        => await PickTimeAsync(EndMinuteButton, MinuteOptions);
+
+    private async Task PickTimeAsync(Button button, string[] options)
     {
-        // 选「空」（index 0）→ 回到未选中，显示灰色 Title，表示"没有"。
-        if (sender is Picker picker && picker.SelectedIndex == 0)
+        var choice = await DisplayActionSheet("选择时间", "取消", null, options);
+        if (choice is null || choice == "取消")
         {
-            picker.SelectedIndex = -1;
+            return;
         }
+
+        button.Text = choice == "空" ? string.Empty : choice;
     }
 
     private async void OnSave(object? sender, EventArgs e)
@@ -78,9 +87,9 @@ public partial class ItemEditPage : ContentPage
             estimate,
             ImportantSwitch.IsToggled ? Priority.High : Priority.Normal);
 
-        var startTime = ParseTime(StartHourPicker, StartMinutePicker);
+        var startTime = ParseTime(StartHourButton.Text, StartMinuteButton.Text);
         // 没有开始时间，结束时间强制为空。
-        var endTime = startTime is null ? null : ParseTime(EndHourPicker, EndMinutePicker);
+        var endTime = startTime is null ? null : ParseTime(EndHourButton.Text, EndMinuteButton.Text);
 
         await _items.RescheduleAsync(
             _itemId,
@@ -108,19 +117,18 @@ public partial class ItemEditPage : ContentPage
         return list.ToArray();
     }
 
-    private static int HourIndex(int hour) => hour + 1; // 「空」占 index 0
-
-    private static int MinuteIndex(int minute) => minute / 5 + 1;
-
-    private static TimeSpan? ParseTime(Picker hourPicker, Picker minutePicker)
+    private static TimeSpan? ParseTime(string? hour, string? minute)
     {
-        if (hourPicker.SelectedIndex <= 0 || minutePicker.SelectedIndex <= 0)
+        if (!int.TryParse(hour, out var h) || !int.TryParse(minute, out var m))
         {
             return null;
         }
 
-        var hour = int.Parse((string)hourPicker.SelectedItem);
-        var minute = int.Parse((string)minutePicker.SelectedItem);
-        return new TimeSpan(hour, minute, 0);
+        if (h is < 0 or > 23 || m is < 0 or > 59)
+        {
+            return null;
+        }
+
+        return new TimeSpan(h, m, 0);
     }
 }
