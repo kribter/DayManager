@@ -53,8 +53,16 @@ Get-ChildItem -Path (Join-Path $root "src/DayManager.App/obj/Release") `
     Select-Object -First 1 |
     ForEach-Object { Copy-Item $_.FullName (Join-Path $appOut "appicon.ico") -Force }
 
-Write-Host "== 5/8 write a fresh token on both sides =="
-$token = -join ((1..3) | ForEach-Object { [guid]::NewGuid().ToString("N") })
+Write-Host "== 5/8 write the dev token on both sides =="
+# Read the token from the dev backend config instead of generating a random one:
+# dev and packaged builds share the same Preferences (same ApplicationId), so a
+# random token makes the client's remembered token mismatch the new backend and
+# every request 401s with "token mismatch". Keep them the same.
+$devLocal = Join-Path $root "src/DayManager.Api/appsettings.Local.json"
+$token = (Get-Content $devLocal -Raw | ConvertFrom-Json).Auth.Token
+if ([string]::IsNullOrWhiteSpace($token)) {
+    $token = -join ((1..3) | ForEach-Object { [guid]::NewGuid().ToString("N") })
+}
 $utf8  = New-Object System.Text.UTF8Encoding($false)
 
 $seed = @{ baseUrl = "http://127.0.0.1:5080"; token = $token } | ConvertTo-Json
