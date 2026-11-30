@@ -2890,20 +2890,11 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
         && vm35.Contains("每天要做的事？")
         && vm35.Contains("工作日要做的事？"));
 
-    Check("XAML：形态按钮 + 四个 CommandParameter + 收起时塌成 0 高",
-        page35.Contains("Text=\"{Binding ShapeButtonText}\"")
-        && page35.Contains("Command=\"{Binding ToggleShapePickerCommand}\"")
-        && page35.Contains("Command=\"{Binding PickShapeCommand}\"")
-        && page35.Contains("CommandParameter=\"Timed\"")
-        && page35.Contains("CommandParameter=\"Deadline\"")
-        && page35.Contains("CommandParameter=\"Daily\"")
-        && page35.Contains("IsVisible=\"{Binding IsShapePickerOpen}\""));
-
-    Check("XAML：时间/日期选择器互斥，各绑各的可见性",
-        page35.Contains("IsVisible=\"{Binding ShowTimePicker}\"")
-        && page35.Contains("IsVisible=\"{Binding ShowDatePicker}\"")
-        && page35.Contains("Date=\"{Binding DeadlineDate}\"")
-        && page35.Contains("MinimumDate=\"{Binding DeadlineMinDate}\""));
+    // 2026-12-01 底部快速添加区改成右下角悬浮加号，点开统一的新建弹窗（ItemEditPage）。
+    Check("XAML：右下角悬浮加号，点开新建弹窗",
+        page35.Contains("Command=\"{Binding OpenCreateCommand}\"")
+        && page35.Contains("Text=\"+\"")
+        && page35.Contains("CornerRadius=\"28\""));
 
     Check("XAML：复用已有资源键，没有自造键（第 26 节会全量校对）",
         page35.Contains("{StaticResource ChipButton}")
@@ -3434,7 +3425,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("多处共用同一份行模板（各抄一份迟早有一处忘改）",
         page40.Contains("x:Key=\"ItemRowTemplate\"")
         && System.Text.RegularExpressions.Regex.Matches(
-               page40, "StaticResource ItemRowTemplate").Count == 3);
+               page40, "StaticResource ItemRowTemplate").Count == 4);
 
     Check("底部标题跟着翻页变，翻到过去不写「今天」",
         mainVm40.Contains("DoneSectionTitle => IsViewingToday")
