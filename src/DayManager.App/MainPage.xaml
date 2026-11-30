@@ -63,7 +63,8 @@
                      CommandParameter="{Binding .}" 里的 "." 表示"当前这一行的对象"，
                      这样命令才知道用户点的是哪一条。 -->
                 <Button Grid.Column="0"
-                        Text="&#10003;"
+                        Text="&#xE73E;"
+                        FontFamily="Segoe MDL2 Assets"
                         Style="{StaticResource RoundIconButton}"
                         TextColor="{Binding CheckColor}"
                         IsEnabled="{Binding IsLeaf}"
@@ -185,7 +186,8 @@
                   "点开还有东西"。两个字的宽度换掉了"找不到删除在哪"这个问题，划算。
                 -->
                 <Button Grid.Column="4"
-                        Text="更多"
+                        Text="&#xE712;"
+                        FontFamily="Segoe MDL2 Assets"
                         Style="{StaticResource ChipButton}"
                         WidthRequest="46"
                         ToolTipProperties.Text="重命名 / 删除 / 改状态"
@@ -253,8 +255,10 @@
 
             <!-- 搜索入口：藏顶部，点开进入搜索模式 -->
             <Button Grid.Column="4"
-                    Text="搜索"
+                    Text="&#xE721;"
+                    FontFamily="Segoe MDL2 Assets"
                     Style="{StaticResource ChipButton}"
+                    ToolTipProperties.Text="搜索"
                     Command="{Binding OpenSearchCommand}"
                     IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}"
                     HorizontalOptions="End" />
@@ -392,6 +396,7 @@
                                VerticalOptions="Center" />
                         <Button Grid.Column="1"
                                 Text="{Binding FloatingToggleText}"
+                                FontFamily="Segoe MDL2 Assets"
                                 Style="{StaticResource ChipButton}"
                                 Command="{Binding ToggleFloatingExpandedCommand}" />
                     </Grid>
@@ -467,6 +472,7 @@
                                VerticalOptions="Center" />
                         <Button Grid.Column="1"
                                 Text="{Binding DoneToggleText}"
+                                FontFamily="Segoe MDL2 Assets"
                                 Style="{StaticResource ChipButton}"
                                 Command="{Binding ToggleDoneExpandedCommand}" />
                     </Grid>

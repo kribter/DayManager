@@ -235,8 +235,8 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(DoneToggleText))]
     public partial bool IsDoneExpanded { get; set; } = true;
 
-    public string FloatingToggleText => IsFloatingExpanded ? "▾" : "▸";
-    public string DoneToggleText => IsDoneExpanded ? "▾" : "▸";
+    public string FloatingToggleText => IsFloatingExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
+    public string DoneToggleText => IsDoneExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
 
     [RelayCommand]
     private void ToggleFloatingExpanded()
