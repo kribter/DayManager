@@ -833,6 +833,26 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>右滑手势：今天先跳过（明天自动回来）。</summary>
+    [RelayCommand]
+    private async Task DelayToTomorrowAsync(ItemViewModel item)
+    {
+        try
+        {
+            if (item.Item.Status is ItemStatus.Done or ItemStatus.Abandoned)
+            {
+                return;
+            }
+
+            await _itemRepository.SetStatusAsync(item.Id, ItemStatus.Skipped, null);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
+
     /// <summary>
     /// 启动 / 暂停：一个按钮来回切。
     ///

@@ -223,11 +223,17 @@ public partial class ItemViewModel : ObservableObject
     /// 只看状态的话，暂停中的条目会被当成"正在计时"，于是继续往上加时间。
     /// </summary>
     public bool IsCounting =>
-        _item.Status == ItemStatus.InProgress && _item.StartedAt is not null;
+        _item.Status == ItemStatus.InProgress && _item.RunningSince is not null;
 
     /// <summary>是不是"开始过、但现在停着"。</summary>
     public bool IsPaused =>
-        _item.Status == ItemStatus.InProgress && _item.StartedAt is null;
+        _item.Status == ItemStatus.InProgress && _item.RunningSince is null;
+
+    /// <summary>是否进行中（不管此刻在不在计时）。卡片用它加"正在做"的视觉。</summary>
+    public bool IsInProgress => _item.Status == ItemStatus.InProgress;
+
+    /// <summary>进行中的一句话计时：「进行 12 分钟」。</summary>
+    public string RunningText => IsCounting ? $"进行 {ElapsedMinutes} 分钟" : string.Empty;
 
     /// <summary>
     /// 启动按钮上写什么：启动 / 暂停 / 继续。
@@ -264,7 +270,7 @@ public partial class ItemViewModel : ObservableObject
     public int ElapsedMinutes =>
         Elapsed.TotalMinutes(
             _item.ActualMinutes,
-            _item.StartedAt,
+            _item.RunningSince,
             _item.Status == ItemStatus.Done && _item.CompletedAt is not null
                 ? _item.CompletedAt.Value
                 : DateTimeOffset.Now);
@@ -282,6 +288,8 @@ public partial class ItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ElapsedMinutes));
         OnPropertyChanged(nameof(IsCounting));
         OnPropertyChanged(nameof(IsPaused));
+        OnPropertyChanged(nameof(IsInProgress));
+        OnPropertyChanged(nameof(RunningText));
         OnPropertyChanged(nameof(StartButtonText));
         OnPropertyChanged(nameof(CanStartPause));
         OnPropertyChanged(nameof(ShowTimerButton));

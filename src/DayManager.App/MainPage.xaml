@@ -52,27 +52,29 @@
               扫视时相邻两条的说明文字容易看成同一条的。
               这个软件的清单是要"扫一眼就知道还剩什么"的，行距是功能不是装饰。
             -->
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto"
+            <SwipeView>
+                <SwipeView.LeftItems>
+                    <SwipeItems Mode="Execute">
+                        <SwipeItem Text="完成"
+                                   BackgroundColor="{StaticResource DoneGreen}"
+                                   Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
+                                   CommandParameter="{Binding .}" />
+                    </SwipeItems>
+                </SwipeView.LeftItems>
+                <SwipeView.RightItems>
+                    <SwipeItems Mode="Execute">
+                        <SwipeItem Text="跳过"
+                                   BackgroundColor="{StaticResource WarnOrange}"
+                                   Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=DelayToTomorrowCommand}"
+                                   CommandParameter="{Binding .}" />
+                    </SwipeItems>
+                </SwipeView.RightItems>
+            <Grid ColumnDefinitions="*,Auto"
                   ColumnSpacing="8"
                   Padding="6,10">
-                <!-- 左边的打勾按钮。
-                     Command 需要绑到"页面级"的命令（ToggleCompleteCommand
-                     属于 MainViewModel，不属于每一行的 ItemViewModel），
-                     所以用 RelativeSource AncestorType 往外找，
-                     意思是"沿着界面树往上找第一个 BindingContext 是 MainViewModel 的父级"。
-                     CommandParameter="{Binding .}" 里的 "." 表示"当前这一行的对象"，
-                     这样命令才知道用户点的是哪一条。 -->
-                <Button Grid.Column="0"
-                        Text="&#xE73E;"
-                        FontFamily="Segoe MDL2 Assets"
-                        Style="{StaticResource RoundIconButton}"
-                        TextColor="{Binding CheckColor}"
-                        IsEnabled="{Binding IsLeaf}"
-                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
-                        CommandParameter="{Binding .}" />
 
                 <!-- 中间：标题 + 状态徽章 + 一行说明（时间/逾期/已进行时长） -->
-                <VerticalStackLayout Grid.Column="1"
+                <VerticalStackLayout Grid.Column="0"
                                      Spacing="2"
                                      VerticalOptions="Center">
                     <!--
@@ -109,6 +111,11 @@
                                    TextColor="{Binding StatusColor}"
                                    FontSize="10" />
                         </Border>
+                        <Label Text="{Binding RunningText}"
+                               TextColor="{StaticResource Primary}"
+                               FontSize="12"
+                               IsVisible="{Binding IsCounting}"
+                               VerticalOptions="Center" />
                     </HorizontalStackLayout>
 
                     <!-- 第 2 行：形态词 · 预计（或实际） -->
@@ -128,72 +135,17 @@
                            IsVisible="{Binding HasMinimalStep}" />
                 </VerticalStackLayout>
 
-                <!--
-                  启动 / 暂停 / 继续。
-
-                  【为什么这个按钮直接摆在条目上】
-                  「开始做」是这个软件最重要的一次点击：
-                  它要解决的正是"知道该做但启动不了"。
-                  把它收进菜单里等于给最需要省步骤的一步多加两下。
-
-                  【为什么它会换字：启动 / 暂停 / 继续】
-                  同一个位置在两种时刻做两件事。靠图标区分要人先记住图标的含义；
-                  直接写成字，"点下去会发生什么"就写在按钮上，
-                  不用猜也不用二次确认。
-
-                  【为什么完成之后它就不见了】
-                  已经了结的事再给一个"开始"是自相矛盾
-                  （CanStartPause 只在待办/跳过/进行中为真）。
-                -->
-                <Button Grid.Column="2"
-                        Text="{Binding StartButtonText}"
-                        Style="{StaticResource ChipButton}"
-                        WidthRequest="52"
-                        IsVisible="{Binding CanStartPause}"
-                        ToolTipProperties.Text="点上就正式开始计时，再点一下暂停"
-                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
-                        CommandParameter="{Binding .}" />
-
-                <!--
-                  「先做 10 分钟」
-
-                  【为什么直接放在条目上，而不是收进「更多」菜单】
-                  这个按钮的全部价值就是"少一步"。
-                  让人先想起来去菜单里找它，等于把承诺又抬高了一点——
-                  而它存在的唯一理由是降低承诺。
-                  已完成 / 已放弃的条目不显示（CanFocus）：
-                  那是已经了结的事，再给一个"开始"是自相矛盾。
-                -->
-                <Button Grid.Column="3"
-                        Text="10 分钟"
-                        Style="{StaticResource ChipButton}"
-                        WidthRequest="60"
-                        IsVisible="{Binding CanFocus}"
-                        ToolTipProperties.Text="先做 10 分钟，只做 10 分钟"
-                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}"
-                        CommandParameter="{Binding .}" />
-
-                <!--
-                  更多操作（重命名 / 删除 / 改状态在里面的菜单里）
-
-                  【为什么这里写"更多"两个字，而不是 ⋯ / ⋮ 这种图标】
-                  上一版是一个 ⋮ 号的图标按钮，结果有两个问题：
-                    1. 同样是字形问题——有些系统字体里它就是三个点，
-                       小到看不清，甚至干脆是空的，看着像"这里什么都没有"；
-                    2. 更关键的：就算图标显示出来了，它也没说自己是"能点的菜单"，
-                       于是用户根本不知道删除藏在里面。
-                  写成"更多"两个字，不依赖任何字形，而且字面上就说明
-                  "点开还有东西"。两个字的宽度换掉了"找不到删除在哪"这个问题，划算。
-                -->
-                <Button Grid.Column="4"
-                        Text="&#xE712;"
+                <!-- 铅笔：打开详情/编辑。点击开始、左滑完成、右滑推迟在卡片手势层实现（后续批次）。 -->
+                <Button Grid.Column="1"
+                        Text="&#xE70F;"
                         FontFamily="Segoe MDL2 Assets"
                         Style="{StaticResource ChipButton}"
-                        WidthRequest="46"
-                        ToolTipProperties.Text="重命名 / 删除 / 改状态"
+                        WidthRequest="40"
+                        ToolTipProperties.Text="详情 / 编辑"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ShowActionsCommand}"
                         CommandParameter="{Binding .}" />
             </Grid>
+            </SwipeView>
         </DataTemplate>
     </ContentPage.Resources>
 
