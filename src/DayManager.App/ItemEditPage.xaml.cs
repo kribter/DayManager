@@ -32,6 +32,7 @@ public partial class ItemEditPage : ContentPage
 
         TimedSwitch.IsToggled = item.StartAt is not null;
         StartTimePicker.Time = item.StartAt?.ToLocalTime().TimeOfDay ?? new TimeSpan(9, 0, 0);
+        HasEndSwitch.IsToggled = item.EndAt is not null;
         EndTimePicker.Time = item.EndAt?.ToLocalTime().TimeOfDay ?? new TimeSpan(10, 0, 0);
     }
 
@@ -60,7 +61,7 @@ public partial class ItemEditPage : ContentPage
             _itemId,
             DateOnly.FromDateTime(DayPicker.Date ?? DateTime.Today),
             TimedSwitch.IsToggled ? StartTimePicker.Time : null,
-            TimedSwitch.IsToggled ? EndTimePicker.Time : null);
+            TimedSwitch.IsToggled && HasEndSwitch.IsToggled ? EndTimePicker.Time : null);
 
         _onSaved();
         await Navigation.PopModalAsync();
