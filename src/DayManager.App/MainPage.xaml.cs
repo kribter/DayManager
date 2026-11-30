@@ -56,7 +56,7 @@ public partial class MainPage : ContentPage
     /// </summary>
     private void OnCardPanUpdated(object? sender, PanUpdatedEventArgs e)
     {
-        if (sender is not VisualElement view)
+        if (sender is not Border card)
         {
             return;
         }
@@ -68,27 +68,40 @@ public partial class MainPage : ContentPage
                 break;
 
             case GestureStatus.Running:
-                // 跟手：卡片跟着走，乘个系数有阻尼感。
+                // 跟手：卡片跟着走，乘个系数有阻尼感；同时按方向"变色"提示。
                 _maxTotalX = e.TotalX;
-                view.TranslationX = e.TotalX * 0.6;
+                card.TranslationX = e.TotalX * 0.6;
+
+                if (e.TotalX < -5)
+                {
+                    card.BackgroundColor = Color.FromArgb("#DFF0E6"); // 左拖：完成（浅绿）
+                }
+                else if (e.TotalX > 5)
+                {
+                    card.BackgroundColor = Color.FromArgb("#FBEBDD"); // 右拖：跳过（浅橙）
+                }
+                else
+                {
+                    card.ClearValue(Border.BackgroundColorProperty);
+                }
                 break;
 
             case GestureStatus.Completed:
             case GestureStatus.Canceled:
-                // 用 Running 阶段记录的最大位移判断，不依赖 Completed 时的 TotalX
-                // （WinUI 上松手那一刻 TotalX 可能已经归零，导致"拖了却不算"）。
+                // 用 Running 阶段记录的最大位移判断，不依赖 Completed 时的 TotalX。
                 var totalX = _maxTotalX;
                 _maxTotalX = 0;
-                view.TranslationX = 0;
+                card.TranslationX = 0;
+                card.ClearValue(Border.BackgroundColorProperty);
 
                 const double threshold = 50;
                 if (totalX <= -threshold)
                 {
-                    _viewModel.ToggleCompleteCommand.Execute(view.BindingContext);
+                    _viewModel.ToggleCompleteCommand.Execute(card.BindingContext);
                 }
                 else if (totalX >= threshold)
                 {
-                    _viewModel.DelayToTomorrowCommand.Execute(view.BindingContext);
+                    _viewModel.DelayToTomorrowCommand.Execute(card.BindingContext);
                 }
                 break;
         }
