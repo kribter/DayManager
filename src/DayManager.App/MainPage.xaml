@@ -52,29 +52,13 @@
               扫视时相邻两条的说明文字容易看成同一条的。
               这个软件的清单是要"扫一眼就知道还剩什么"的，行距是功能不是装饰。
             -->
-            <SwipeView>
-                <SwipeView.LeftItems>
-                    <SwipeItems Mode="Execute">
-                        <SwipeItem Text="完成"
-                                   BackgroundColor="{StaticResource DoneGreen}"
-                                   Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
-                                   CommandParameter="{Binding .}" />
-                    </SwipeItems>
-                </SwipeView.LeftItems>
-                <SwipeView.RightItems>
-                    <SwipeItems Mode="Execute">
-                        <SwipeItem Text="跳过"
-                                   BackgroundColor="{StaticResource WarnOrange}"
-                                   Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=DelayToTomorrowCommand}"
-                                   CommandParameter="{Binding .}" />
-                    </SwipeItems>
-                </SwipeView.RightItems>
             <Grid ColumnDefinitions="*,Auto"
                   ColumnSpacing="8"
                   Padding="6,10">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
                                           CommandParameter="{Binding .}" />
+                    <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                 </Grid.GestureRecognizers>
 
                 <!-- 中间：标题 + 状态徽章 + 一行说明（时间/逾期/已进行时长） -->
@@ -149,7 +133,6 @@
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ShowActionsCommand}"
                         CommandParameter="{Binding .}" />
             </Grid>
-            </SwipeView>
         </DataTemplate>
     </ContentPage.Resources>
 

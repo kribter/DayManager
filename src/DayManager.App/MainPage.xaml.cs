@@ -1,4 +1,4 @@
-﻿using DayManager.App.ViewModels;
+using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -46,5 +46,42 @@ public partial class MainPage : ContentPage
     {
         base.OnAppearing();
         await _viewModel.LoadCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// 卡片左右拖动：跟手 + 松手判断方向。
+    /// 左滑（拖向负 X）＝完成，右滑（拖向正 X）＝跳过到明天。
+    /// 不用 SwipeView：它在 Windows 上对鼠标拖动不响应，PanGesture 鼠标和手指都认。
+    /// </summary>
+    private void OnCardPanUpdated(object? sender, PanUpdatedEventArgs e)
+    {
+        if (sender is not VisualElement view)
+        {
+            return;
+        }
+
+        switch (e.StatusType)
+        {
+            case GestureStatus.Running:
+                // 跟手：卡片跟着走，乘个系数有阻尼感。
+                view.TranslationX = e.TotalX * 0.6;
+                break;
+
+            case GestureStatus.Completed:
+            case GestureStatus.Canceled:
+                var totalX = e.TotalX;
+                view.TranslationX = 0;
+
+                const double threshold = 80;
+                if (totalX <= -threshold)
+                {
+                    _viewModel.ToggleCompleteCommand.Execute(view.BindingContext);
+                }
+                else if (totalX >= threshold)
+                {
+                    _viewModel.DelayToTomorrowCommand.Execute(view.BindingContext);
+                }
+                break;
+        }
     }
 }
