@@ -61,8 +61,6 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        var item = card.BindingContext as ItemViewModel;
-
         switch (e.StatusType)
         {
             case GestureStatus.Started:
@@ -76,18 +74,15 @@ public partial class MainPage : ContentPage
 
                 if (e.TotalX < -5)
                 {
-                    card.BackgroundColor = Color.FromArgb("#DFF0E6"); // 左拖：完成（浅绿）
-                    if (item is not null) item.DragHint = "完成";
+                    card.BackgroundColor = Color.FromArgb("#B7E0C2"); // 左拖：完成（绿）
                 }
                 else if (e.TotalX > 5)
                 {
-                    card.BackgroundColor = Color.FromArgb("#FBEBDD"); // 右拖：跳过（浅橙）
-                    if (item is not null) item.DragHint = "跳过";
+                    card.BackgroundColor = Color.FromArgb("#F5CF8E"); // 右拖：跳过（橙）
                 }
                 else
                 {
                     card.ClearValue(Border.BackgroundColorProperty);
-                    if (item is not null) item.DragHint = string.Empty;
                 }
                 break;
 
@@ -98,7 +93,6 @@ public partial class MainPage : ContentPage
                 _maxTotalX = 0;
                 card.TranslationX = 0;
                 card.ClearValue(Border.BackgroundColorProperty);
-                if (item is not null) item.DragHint = string.Empty;
 
                 const double threshold = 100;
                 if (totalX <= -threshold)
