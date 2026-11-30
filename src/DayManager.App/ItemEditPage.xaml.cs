@@ -39,15 +39,15 @@ public partial class ItemEditPage : ContentPage
         if (item.StartAt is { } s)
         {
             var t = s.ToLocalTime().TimeOfDay;
-            SetTime(StartHourLabel, t.Hours);
-            SetTime(StartMinuteLabel, t.Minutes);
+            SetTime(StartHourBox, StartHourLabel, t.Hours);
+            SetTime(StartMinuteBox, StartMinuteLabel, t.Minutes);
         }
 
         if (item.EndAt is { } e)
         {
             var t = e.ToLocalTime().TimeOfDay;
-            SetTime(EndHourLabel, t.Hours);
-            SetTime(EndMinuteLabel, t.Minutes);
+            SetTime(EndHourBox, EndHourLabel, t.Hours);
+            SetTime(EndMinuteBox, EndMinuteLabel, t.Minutes);
         }
     }
 
@@ -67,18 +67,18 @@ public partial class ItemEditPage : ContentPage
     }
 
     private async void OnStartHourTapped(object? sender, TappedEventArgs e)
-        => await PickTimeAsync(StartHourLabel, HourOptions);
+        => await PickTimeAsync(StartHourBox, StartHourLabel, HourOptions);
 
     private async void OnStartMinuteTapped(object? sender, TappedEventArgs e)
-        => await PickTimeAsync(StartMinuteLabel, MinuteOptions);
+        => await PickTimeAsync(StartMinuteBox, StartMinuteLabel, MinuteOptions);
 
     private async void OnEndHourTapped(object? sender, TappedEventArgs e)
-        => await PickTimeAsync(EndHourLabel, HourOptions);
+        => await PickTimeAsync(EndHourBox, EndHourLabel, HourOptions);
 
     private async void OnEndMinuteTapped(object? sender, TappedEventArgs e)
-        => await PickTimeAsync(EndMinuteLabel, MinuteOptions);
+        => await PickTimeAsync(EndMinuteBox, EndMinuteLabel, MinuteOptions);
 
-    private async Task PickTimeAsync(Label label, string[] options)
+    private async Task PickTimeAsync(Border box, Label label, string[] options)
     {
         var choice = await DisplayActionSheetAsync("选择时间", "取消", null, options);
         if (choice is null || choice == "取消")
@@ -90,11 +90,13 @@ public partial class ItemEditPage : ContentPage
         {
             label.Text = "--";
             label.TextColor = Colors.Gray;
+            box.BackgroundColor = Color.FromArgb("#F0F0F0");
         }
         else
         {
             label.Text = choice;
             label.TextColor = Colors.Black;
+            box.BackgroundColor = Colors.White;
         }
     }
 
@@ -151,10 +153,11 @@ public partial class ItemEditPage : ContentPage
         await Navigation.PopModalAsync();
     }
 
-    private static void SetTime(Label label, int value)
+    private static void SetTime(Border box, Label label, int value)
     {
         label.Text = value.ToString("00");
         label.TextColor = Colors.Black;
+        box.BackgroundColor = Colors.White;
     }
 
     private static string[] BuildOptions(int min, int max, int step)

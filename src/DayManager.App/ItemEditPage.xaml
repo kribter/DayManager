@@ -22,28 +22,28 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                         <DatePicker x:Name="DayPicker" Grid.Column="0" Format="yyyy-MM-dd" FontSize="13" WidthRequest="120" />
                         <HorizontalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End" VerticalOptions="Center">
-                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                            <Border x:Name="StartHourBox" StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="#F0F0F0" Padding="6,3" MinimumWidthRequest="42">
                                 <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
                                 <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnStartHourTapped" /></Border.GestureRecognizers>
-                                <Label x:Name="StartHourLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                                <Label x:Name="StartHourLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" HorizontalTextAlignment="Center" />
                             </Border>
                             <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                            <Border x:Name="StartMinuteBox" StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="#F0F0F0" Padding="6,3" MinimumWidthRequest="42">
                                 <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
                                 <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnStartMinuteTapped" /></Border.GestureRecognizers>
-                                <Label x:Name="StartMinuteLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                                <Label x:Name="StartMinuteLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" HorizontalTextAlignment="Center" />
                             </Border>
                             <Label Text="–" FontSize="13" VerticalOptions="Center" Margin="4,0" />
-                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                            <Border x:Name="EndHourBox" StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="#F0F0F0" Padding="6,3" MinimumWidthRequest="42">
                                 <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
                                 <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnEndHourTapped" /></Border.GestureRecognizers>
-                                <Label x:Name="EndHourLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                                <Label x:Name="EndHourLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" HorizontalTextAlignment="Center" />
                             </Border>
                             <Label Text=":" FontSize="13" VerticalOptions="Center" />
-                            <Border StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="White" Padding="6,3">
+                            <Border x:Name="EndMinuteBox" StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="#F0F0F0" Padding="6,3" MinimumWidthRequest="42">
                                 <Border.StrokeShape><RoundRectangle CornerRadius="4" /></Border.StrokeShape>
                                 <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnEndMinuteTapped" /></Border.GestureRecognizers>
-                                <Label x:Name="EndMinuteLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" />
+                                <Label x:Name="EndMinuteLabel" Text="--" FontSize="13" TextColor="{StaticResource MutedText}" HorizontalTextAlignment="Center" />
                             </Border>
                         </HorizontalStackLayout>
                     </Grid>
