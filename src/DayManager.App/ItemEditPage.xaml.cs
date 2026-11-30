@@ -12,7 +12,7 @@ public partial class ItemEditPage : ContentPage
 {
     private static readonly string[] HourOptions = BuildOptions(0, 23, 1);
     private static readonly string[] MinuteOptions = BuildOptions(0, 55, 5);
-    private static readonly string[] ShapeOptions = { "定日", "定点", "截止日", "每天" };
+    private static readonly string[] ShapeOptions = { "一次", "截止日", "每天" };
 
     private readonly ItemRepository _items;
     private readonly Guid _itemId;
@@ -55,14 +55,13 @@ public partial class ItemEditPage : ContentPage
     {
         if (item.CompletionMode == CompletionMode.PerOccurrence)
         {
-            return 3; // 每天
+            return 2; // 每天
         }
 
         return item.Shape switch
         {
-            ItemShape.Timed => 1,
-            ItemShape.DeadlineOnly => 2,
-            _ => 0, // 定日
+            ItemShape.DeadlineOnly => 1,
+            _ => 0, // 一次
         };
     }
 
@@ -121,28 +120,16 @@ public partial class ItemEditPage : ContentPage
         var endTime = startTime is null ? null : ParseTime(EndHourLabel.Text, EndMinuteLabel.Text);
 
         var shapeIndex = ShapePicker.SelectedIndex;
-        if (shapeIndex == 3)
-        {
-            await _items.SetDailyAsync(_itemId, true, "FREQ=DAILY");
-            await _items.RescheduleAsync(_itemId, day, null, null, ItemShape.DayTask);
-        }
-        else
-        {
-            await _items.SetDailyAsync(_itemId, false);
+        var hasTime = startTime is not null;
+        var daily = shapeIndex == 2;
 
-            var shape = shapeIndex switch
-            {
-                1 => ItemShape.Timed,
-                2 => ItemShape.DeadlineOnly,
-                _ => ItemShape.DayTask,
-            };
+        var shape = shapeIndex switch
+        {
+            1 => ItemShape.DeadlineOnly,
+            _ => hasTime ? ItemShape.Timed : ItemShape.DayTask,
+        };
 
-            await _items.RescheduleAsync(
-                _itemId, day,
-                shapeIndex == 1 ? startTime : null,
-                shapeIndex == 1 ? endTime : null,
-                shape);
-        }
+        await _items.SaveScheduleAsync(_itemId, day, startTime, endTime, shape, daily);
 
         _onSaved();
         await Navigation.PopModalAsync();

@@ -596,20 +596,30 @@ public class ItemRepository
                 continue;
             }
 
+            // 继承模板的时间：「每天 12-13 点」补出来的实例也是今天 12-13 点。
+            DateTimeOffset? startAt = item.StartAt is null
+                ? null
+                : DateHelper.StartOfDay(today).Add(item.StartAt.Value.ToLocalTime().TimeOfDay);
+            DateTimeOffset? endAt = item.EndAt is null
+                ? null
+                : DateHelper.StartOfDay(today).Add(item.EndAt.Value.ToLocalTime().TimeOfDay);
+
             db.Items.Add(new Item
             {
                 Title = item.Title,
                 Notes = item.Notes,
                 Kind = item.Kind,
 
-                // 每天这一条本身是"当天要做的事"，形态固定定日；
+                // 有时间的每天，补出的实例是定点；没时间才是定日。
                 // 「每天」这个性质由 CompletionMode 表达，不靠 Shape。
-                Shape = ItemShape.DayTask,
+                Shape = startAt is null ? ItemShape.DayTask : ItemShape.Timed,
                 CompletionMode = CompletionMode.PerOccurrence,
                 RRule = item.RRule,
                 VerdictMode = item.VerdictMode,
 
-                DueAt = DateHelper.EndOfDay(today),
+                StartAt = startAt,
+                EndAt = endAt,
+                DueAt = startAt is null ? DateHelper.EndOfDay(today) : null,
                 TimeZoneId = item.TimeZoneId,
 
                 // 归属、估时、最小启动步骤都跟着走：还是同一件事，只是换了一天。
@@ -1180,9 +1190,14 @@ public class ItemRepository
     }
 
     /// <summary>改日期 + 开始/结束时间（有开始时间=定点，无=定日）。</summary>
-    public async Task<Item?> RescheduleAsync(
+    /// <summary>
+    /// 详情页保存「形态 + 日期 + 时间」。
+    /// 形态（shape）和是否每天（daily）决定语义；时间（start/end）独立可填——
+    /// 任何形态都能带时间：一次带时间=定点、截止日带时间=截止到几点、每天带时间=每天几点。
+    /// </summary>
+    public async Task<Item?> SaveScheduleAsync(
         Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
-        ItemShape? shape = null, CancellationToken ct = default)
+        ItemShape shape, bool daily, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -1201,9 +1216,30 @@ public class ItemRepository
 
         item.StartAt = startAt;
         item.EndAt = endAt;
-        item.DueAt = startAt is null ? DateHelper.EndOfDay(day) : null;
-        // 显式传 shape 就用传的（截止日=DeadlineOnly）；不传就按有无钟点推断。
-        item.Shape = shape ?? (startAt is null ? ItemShape.DayTask : ItemShape.Timed);
+        item.Shape = shape;
+
+        if (daily)
+        {
+            item.CompletionMode = CompletionMode.PerOccurrence;
+            item.RRule = "FREQ=DAILY";
+        }
+        else
+        {
+            item.CompletionMode = CompletionMode.Once;
+            item.RRule = null;
+        }
+
+        if (shape == ItemShape.DeadlineOnly)
+        {
+            // 截止日：DueAt = 截止日 + 结束时间（没填时间就当天 23:59）。
+            item.DueAt = endAt ?? DateHelper.EndOfDay(day);
+        }
+        else
+        {
+            // 一次/每天：无时间 DueAt=当天 23:59；有时间 DueAt=null（靠 StartAt 定点）。
+            item.DueAt = startAt is null ? DateHelper.EndOfDay(day) : null;
+        }
+
         await db.SaveChangesAsync(ct);
         return item;
     }
