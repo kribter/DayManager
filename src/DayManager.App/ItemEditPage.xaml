@@ -25,15 +25,12 @@
                         </HorizontalStackLayout>
                     </Grid>
 
-                    <!-- 时间（定点打开才显示）；结束时间可空 -->
+                    <!-- 时间（定点打开才显示）；两个窄下拉，结束可选「空」 -->
                     <HorizontalStackLayout Spacing="6"
                                             IsVisible="{Binding Source={x:Reference TimedSwitch}, Path=IsToggled}">
-                        <TimePicker x:Name="StartTimePicker" Format="HH:mm" FontSize="13" WidthRequest="100" />
+                        <Picker x:Name="StartTimePicker" WidthRequest="88" FontSize="13" />
                         <Label Text="–" FontSize="13" VerticalOptions="Center" />
-                        <TimePicker x:Name="EndTimePicker" Format="HH:mm" FontSize="13" WidthRequest="100"
-                                    IsVisible="{Binding Source={x:Reference HasEndSwitch}, Path=IsToggled}" />
-                        <Label Text="结束" FontSize="12" VerticalOptions="Center" />
-                        <Switch x:Name="HasEndSwitch" IsToggled="True" Scale="0.8" VerticalOptions="Center" />
+                        <Picker x:Name="EndTimePicker" WidthRequest="88" FontSize="13" />
                     </HorizontalStackLayout>
 
                     <Editor x:Name="NotesEditor"
