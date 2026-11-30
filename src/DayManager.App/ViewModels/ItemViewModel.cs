@@ -159,6 +159,7 @@ public partial class ItemViewModel : ObservableObject
 
     /// <summary>拖动时的提示字（"完成"/"跳过"），松手或弹回后清空。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDragHint))]
     public partial string DragHint { get; set; } = string.Empty;
 
     public bool HasDragHint => !string.IsNullOrEmpty(DragHint);
