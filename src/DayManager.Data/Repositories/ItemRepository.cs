@@ -395,15 +395,17 @@ public class ItemRepository
 
         // 放弃的条目从清单消失了（GetDayListAsync 排除 Abandoned），但要计入分母——那是真的没做。
         // 设计定稿：分母 = 今天该做的 + 今天放弃的；放弃算"没做成"，不该从分母里藏起来。
-        // 但只算"今天该做、却放弃"的：DueAt 在今天或过去（会滚进今天或今天到期）。
-        // 常驻项（DeadlineOnly，DueAt 在未来）放弃，不算"今天没做成"。
+        // 但只算"今天该做、却放弃"的：DueAt 在今天/过去（会滚进今天），或 StartAt 在今天（定点）。
+        // 常驻项（DeadlineOnly，DueAt 在未来）放弃、容器（ByChildren）、提醒（Never）都不算。
         var abandonedToday = await db.Items.CountAsync(x =>
             x.Status == ItemStatus.Abandoned
             && x.AbandonedAt != null
             && x.AbandonedAt >= dayStart
             && x.AbandonedAt < dayEnd
-            && x.DueAt != null
-            && x.DueAt < dayEnd, ct);
+            && x.CompletionMode != CompletionMode.ByChildren
+            && x.VerdictMode != VerdictMode.Never
+            && ((x.DueAt != null && x.DueAt < dayEnd)
+                || (x.StartAt != null && x.StartAt >= dayStart && x.StartAt < dayEnd)), ct);
 
         return new DayStats
         {
@@ -820,27 +822,33 @@ public class ItemRepository
         {
             case ItemStatus.InProgress:
                 item.Status = ItemStatus.InProgress;
+                // StartedAt 只写一次（首次开始，供启动延迟指标）；RunningSince 是"当前这段"的起点。
                 item.StartedAt ??= now;
+                item.RunningSince ??= now;
                 await OpenSegmentAsync(db, id, now, ct);
                 break;
 
             case ItemStatus.Done:
                 item.Status = ItemStatus.Done;
-                // 没经过"开始"就直接勾完成的情况很常见（做完才想起来标记），
-                // 这时 StartedAt 也不能空着，否则这一条的启动延迟数据就丢了。
+                // 没经过"开始"就直接勾完成的情况很常见，StartedAt 补 now（启动延迟有个值）。
                 item.StartedAt ??= now;
                 item.CompletedAt = now;
+                // 把当前这一段（RunningSince → CompletedAt）结进 ActualMinutes。
+                // 用 RunningSince 而不是 StartedAt：StartedAt 是首次开始、全程只写一次，
+                // 用它结算会在"暂停/继续/取消再完成"时重复累加。
+                var doneTotal = Elapsed.TotalMinutes(item.ActualMinutes, item.RunningSince, item.CompletedAt.Value);
+                item.ActualMinutes = Elapsed.OrNullIfZero(doneTotal);
+                item.RunningSince = null;
                 await CloseSegmentsAsync(db, id, now, ct);
                 break;
 
             case ItemStatus.Pending:
                 item.Status = ItemStatus.Pending;
-                // 特意不清除 StartedAt：你曾经开始过这个事实依然成立，
-                // 撤销完成不代表撤销"曾经动过手"。
-                // SkippedAt 也保留：它记录的是"最近一次跳过的时刻"，
-                // 清掉就再也看不出这条被跳过过了（SkipCount 还在，但时间没了）。
+                // SkippedAt 保留：记录"最近一次跳过"。StartedAt 保留：首次开始是事实。
+                // 只清 RunningSince（表停走），否则"完成→改回待办→再完成"会重复累加。
                 item.CompletedAt = null;
                 item.AbandonedAt = null;
+                item.RunningSince = null;
                 await CloseSegmentsAsync(db, id, now, ct);
                 break;
 
@@ -850,6 +858,14 @@ public class ItemRepository
                 item.SkipCount++;
                 item.SkipReason = string.IsNullOrWhiteSpace(skipReason) ? null : skipReason.Trim();
                 item.CompletedAt = null;
+                item.AbandonedAt = null;
+                // 跳过 = 今天不做了：先把当前这段结清进 ActualMinutes，再停表。
+                if (item.RunningSince is not null)
+                {
+                    var skippedBanked = Elapsed.TotalMinutes(item.ActualMinutes, item.RunningSince, now);
+                    item.ActualMinutes = Elapsed.OrNullIfZero(skippedBanked);
+                }
+                item.RunningSince = null;
                 await CloseSegmentsAsync(db, id, now, ct);
                 break;
 
@@ -861,6 +877,7 @@ public class ItemRepository
                 item.SkippedAt = null;
                 item.SkipReason = null;
                 item.AbandonedAt = now;
+                item.RunningSince = null;
                 await CloseSegmentsAsync(db, id, now, ct);
                 break;
         }
@@ -924,10 +941,10 @@ public class ItemRepository
     /// <summary>
     /// 启动 ↔ 暂停 来回切。
     ///
-    /// 【暂停怎么表示：状态不动，只把 StartedAt 清空】
+    /// 【暂停怎么表示：状态不动，只把 RunningSince 清空】
     /// 进行中用两个字段的组合表达两种子状态，两个都能说出来：
-    ///   进行中 + StartedAt 有值  → 正在计时
-    ///   进行中 + StartedAt 为空  → 暂停中（之前各段已经结进 ActualMinutes）
+    ///   进行中 + RunningSince 有值  → 正在计时
+    ///   进行中 + RunningSince 为空  → 暂停中（之前各段已经结进 ActualMinutes）
     /// 好处是"这件事已经开始了"这个事实不会因为暂停而丢失——
     /// 用一堆额外状态表达暂停的话，"曾经动过手"这条线索就被绕过去了。
     ///
@@ -956,29 +973,26 @@ public class ItemRepository
             return item;
         }
 
-        if (item.Status == ItemStatus.InProgress && item.StartedAt is not null)
+        if (item.Status == ItemStatus.InProgress && item.RunningSince is not null)
         {
             // 暂停：把这一段结清，然后停表。
             var banked = Elapsed.TotalMinutes(
-                item.ActualMinutes, item.StartedAt, DateTimeOffset.Now);
+                item.ActualMinutes, item.RunningSince, DateTimeOffset.Now);
 
             item.ActualMinutes = Elapsed.OrNullIfZero(banked);
-            item.StartedAt = null;
+            item.RunningSince = null;
 
             await CloseSegmentsAsync(db, id, DateTimeOffset.Now, ct);
         }
         else
         {
-            // 启动 / 继续：重新按表。
-            //
-            // 【为什么这里可以直接赋值，不怕覆盖】
-            // 走到这条分支时 StartedAt 一定是空的（要么没开始过，要么上一句刚清掉），
-            // 所以不存在"覆盖了真正的首次开始时间"的风险——那是 SetStatusAsync
-            // 用 ??= 守着的事，这里用不上。
+            // 启动 / 继续：重新按表。StartedAt 只写一次（首次开始，供启动延迟指标），
+            // RunningSince 是"当前这段"的起点——继续时重设它，不覆盖 StartedAt。
             item.Status = ItemStatus.InProgress;
-            item.StartedAt = DateTimeOffset.Now;
+            item.StartedAt ??= DateTimeOffset.Now;
+            item.RunningSince = DateTimeOffset.Now;
 
-            await OpenSegmentAsync(db, id, item.StartedAt.Value, ct);
+            await OpenSegmentAsync(db, id, item.RunningSince.Value, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -1009,12 +1023,11 @@ public class ItemRepository
         if (item.Status == ItemStatus.Done)
         {
             // 取消完成：摘掉"做完了"这个结论。
-            // ActualMinutes 留着——你确实花过这些时间，那段历史依然是历史。
-            // 但 StartedAt 要清掉：否则下次再勾完成时，会拿这个旧起点再算一遍
-            // （CompletedAt - StartedAt 重复累加），出现"取消再完成、用时越涨越多"。
+            // ActualMinutes 留着——那段历史依然是历史。只清 RunningSince（表停走）；
+            // StartedAt 保留（首次开始是事实，启动延迟指标还要用它）。
             item.Status = ItemStatus.Pending;
             item.CompletedAt = null;
-            item.StartedAt = null;
+            item.RunningSince = null;
         }
         else
         {
@@ -1022,12 +1035,13 @@ public class ItemRepository
             item.StartedAt ??= now;
             item.CompletedAt = now;
 
-            // 只有走过计时才回填。没点过启动就勾完成的，StartedAt 是这一刻补的、
-            // 间隔 0，写进去等于编一个 0 出来——那会让 AI 读成"这件事不用花时间"。
+            // 用 RunningSince 结算当前这段：StartedAt 是首次开始、全程只写一次，
+            // 用它结算会在"取消再完成"时重复累加。没启动过就勾完成的，RunningSince 是空 → 不加时长。
             var total = Elapsed.TotalMinutes(
-                item.ActualMinutes, item.StartedAt, item.CompletedAt.Value);
+                item.ActualMinutes, item.RunningSince, item.CompletedAt.Value);
 
             item.ActualMinutes = Elapsed.OrNullIfZero(total);
+            item.RunningSince = null;
 
             await CloseSegmentsAsync(db, id, now, ct);
         }
@@ -1231,7 +1245,11 @@ public class ItemRepository
     {
         // 这个量级（几百条）一次拉 (Id, ParentId) 在内存里走图最省事；
         // 递归 CTE 要手写 SQL、还要自己防环，不值得为这点数据量上。
+        // 【必须 IgnoreQueryFilters】链里若有墓碑（中间某天被删过），
+        // 全局软删过滤器会把它从图里滤掉，向上找根/向下 BFS 都在断点停住，
+        // 根（模板）和更早的未完成实例收不进来——删链尾就删不干净。
         var pairs = await db.Items
+            .IgnoreQueryFilters()
             .Select(x => new { x.Id, x.RecurrenceParentId })
             .ToListAsync(ct);
 

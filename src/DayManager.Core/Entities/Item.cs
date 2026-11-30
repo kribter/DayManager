@@ -123,6 +123,13 @@ public class Item : SyncEntityBase
     /// </summary>
     public DateTimeOffset? StartedAt { get; set; }
 
+    /// <summary>
+    /// 当前这一段计时从什么时候开始走（"表"在走时的起点）。
+    /// 和 StartedAt 分开：StartedAt 是"首次真正开始"（只写一次、永不清，供启动延迟指标），
+    /// 这个是"现在这段"的起点——暂停/完成/跳过时清掉，继续时重设。
+    /// </summary>
+    public DateTimeOffset? RunningSince { get; set; }
+
     /// <summary>完成时间。统计完成分布、生成每日总结时要用。</summary>
     public DateTimeOffset? CompletedAt { get; set; }
 

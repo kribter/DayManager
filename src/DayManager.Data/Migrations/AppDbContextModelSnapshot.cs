@@ -360,6 +360,9 @@ namespace DayManager.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("RunningSince")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Shape")
                         .HasColumnType("INTEGER");
 

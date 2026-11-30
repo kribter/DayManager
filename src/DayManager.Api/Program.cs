@@ -555,20 +555,10 @@ static string ResolveDbPath(IConfiguration configuration)
         return Environment.ExpandEnvironmentVariables(configured);
     }
 
-    var dir = new DirectoryInfo(AppContext.BaseDirectory);
-    while (dir is not null)
-    {
-        if (dir.GetFiles("DayManager.slnx").Length > 0 || dir.GetFiles("*.sln").Length > 0)
-        {
-            return Path.Combine(dir.FullName, "data", "daymanager.db");
-        }
-
-        dir = dir.Parent;
-    }
-
-    // 找不到仓库根就退回一个固定位置，总比连不上好——
-    // 而且这时请求会明确失败并说清路径，不会悄悄连到一个空库。
-    return Path.Combine(AppContext.BaseDirectory, "daymanager.db");
+    // 没配 Data:DbPath 时，和 App 客户端读同一个默认位置（%LOCALAPPDATA%\DayManager），
+    // 不再回退到仓库根 data\——否则 App 读 C 盘、Api 读 F 盘，数据分叉。
+    var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    return Path.Combine(localAppData, "DayManager", "daymanager.db");
 }
 
 static DayManager.Core.Enums.ItemStatus? ParseStatus(string? text) => text?.Trim().ToLowerInvariant() switch
