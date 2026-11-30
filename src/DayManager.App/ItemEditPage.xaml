@@ -4,48 +4,55 @@
              x:Class="DayManager.App.ItemEditPage"
              BackgroundColor="#66000000"
              Shell.PresentationMode="ModalAnimated">
-    <Grid Padding="40,0">
+    <Grid Padding="24,20">
         <Border Style="{StaticResource CardStyle}"
                 StrokeThickness="0"
-                Padding="20,18"
+                Padding="16,14"
                 VerticalOptions="Center"
-                MaximumWidthRequest="420">
-            <VerticalStackLayout Spacing="10">
-                <Label Text="详情" Style="{StaticResource CardTitle}" FontSize="16" />
+                MaximumWidthRequest="400">
+            <ScrollView>
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="详情" Style="{StaticResource CardTitle}" FontSize="15" />
 
-                <Label Text="标题" Style="{StaticResource CardTitle}" />
-                <Entry x:Name="TitleEntry" />
+                    <Entry x:Name="TitleEntry" Placeholder="标题" />
 
-                <Label Text="日期" Style="{StaticResource CardTitle}" />
-                <DatePicker x:Name="DayPicker" Format="M月d日 ddd" />
+                    <!-- 日期 + 定点开关：同一排 -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <DatePicker x:Name="DayPicker" Grid.Column="0" Format="M月d日 ddd" FontSize="13" />
+                        <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                            <Label Text="定点" FontSize="13" VerticalOptions="Center" />
+                            <Switch x:Name="TimedSwitch" Toggled="OnTimedToggled" />
+                        </HorizontalStackLayout>
+                    </Grid>
 
-                <HorizontalStackLayout Spacing="10">
-                    <Label Text="定点（有具体时间）" VerticalOptions="Center" />
-                    <Switch x:Name="TimedSwitch" Toggled="OnTimedToggled" />
-                </HorizontalStackLayout>
+                    <!-- 时间（定点打开才显示） -->
+                    <HorizontalStackLayout Spacing="6"
+                                            IsVisible="{Binding Source={x:Reference TimedSwitch}, Path=IsToggled}">
+                        <TimePicker x:Name="StartTimePicker" Format="HH:mm" FontSize="13" />
+                        <Label Text="–" FontSize="13" VerticalOptions="Center" />
+                        <TimePicker x:Name="EndTimePicker" Format="HH:mm" FontSize="13" />
+                    </HorizontalStackLayout>
 
-                <HorizontalStackLayout Spacing="6" IsVisible="{Binding Source={x:Reference TimedSwitch}, Path=IsToggled}">
-                    <TimePicker x:Name="StartTimePicker" Format="HH:mm" />
-                    <Label Text="–" VerticalOptions="Center" />
-                    <TimePicker x:Name="EndTimePicker" Format="HH:mm" />
-                </HorizontalStackLayout>
+                    <Editor x:Name="NotesEditor"
+                            HeightRequest="64"
+                            AutoSize="TextChanges"
+                            Placeholder="备注" />
 
-                <Label Text="备注" Style="{StaticResource CardTitle}" />
-                <Editor x:Name="NotesEditor" HeightRequest="110" AutoSize="TextChanges" />
+                    <!-- 预计 + 重要：同一排 -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Entry x:Name="EstimateEntry" Grid.Column="0" Keyboard="Numeric" Placeholder="预计分钟" />
+                        <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                            <Label Text="重要" FontSize="13" VerticalOptions="Center" />
+                            <Switch x:Name="ImportantSwitch" />
+                        </HorizontalStackLayout>
+                    </Grid>
 
-                <Label Text="预计用时（分钟，可空）" Style="{StaticResource CardTitle}" />
-                <Entry x:Name="EstimateEntry" Keyboard="Numeric" Placeholder="不填就是没估" />
-
-                <HorizontalStackLayout Spacing="10">
-                    <Label Text="标为重要" VerticalOptions="Center" />
-                    <Switch x:Name="ImportantSwitch" VerticalOptions="Center" />
-                </HorizontalStackLayout>
-
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,8,0,0">
-                    <Button Text="取消" Clicked="OnCancel" />
-                    <Button Grid.Column="1" Text="保存" Clicked="OnSave" />
-                </Grid>
-            </VerticalStackLayout>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Button Text="取消" Clicked="OnCancel" />
+                        <Button Grid.Column="1" Text="保存" Clicked="OnSave" />
+                    </Grid>
+                </VerticalStackLayout>
+            </ScrollView>
         </Border>
     </Grid>
 </ContentPage>
