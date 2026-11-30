@@ -16,6 +16,20 @@
                 <Label Text="标题" Style="{StaticResource CardTitle}" />
                 <Entry x:Name="TitleEntry" />
 
+                <Label Text="日期" Style="{StaticResource CardTitle}" />
+                <DatePicker x:Name="DayPicker" Format="M月d日 ddd" />
+
+                <HorizontalStackLayout Spacing="10">
+                    <Label Text="定点（有具体时间）" VerticalOptions="Center" />
+                    <Switch x:Name="TimedSwitch" Toggled="OnTimedToggled" />
+                </HorizontalStackLayout>
+
+                <HorizontalStackLayout Spacing="6" IsVisible="{Binding Source={x:Reference TimedSwitch}, Path=IsToggled}">
+                    <TimePicker x:Name="StartTimePicker" Format="HH:mm" />
+                    <Label Text="–" VerticalOptions="Center" />
+                    <TimePicker x:Name="EndTimePicker" Format="HH:mm" />
+                </HorizontalStackLayout>
+
                 <Label Text="备注" Style="{StaticResource CardTitle}" />
                 <Editor x:Name="NotesEditor" HeightRequest="110" AutoSize="TextChanges" />
 

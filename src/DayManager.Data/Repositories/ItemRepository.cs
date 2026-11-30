@@ -1179,6 +1179,32 @@ public class ItemRepository
         return item;
     }
 
+    /// <summary>改日期 + 开始/结束时间（有开始时间=定点，无=定日）。</summary>
+    public async Task<Item?> RescheduleAsync(
+        Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        DateTimeOffset? startAt = startTime is null
+            ? null
+            : DateHelper.StartOfDay(day).Add(startTime.Value);
+        DateTimeOffset? endAt = endTime is null
+            ? null
+            : DateHelper.StartOfDay(day).Add(endTime.Value);
+
+        item.StartAt = startAt;
+        item.EndAt = endAt;
+        item.DueAt = startAt is null ? DateHelper.EndOfDay(day) : null;
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     /// <summary>搜标题 + note，跨日期（所有未删的），按创建时间倒序。搜索功能用。</summary>
     public async Task<List<Item>> SearchAsync(string query, CancellationToken ct = default)
     {
