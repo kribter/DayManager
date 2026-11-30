@@ -389,7 +389,10 @@ public class ItemRepository
             x.Status == ItemStatus.Skipped
             && x.SkippedAt != null
             && x.SkippedAt >= dayStart
-            && x.SkippedAt < dayEnd, ct);
+            && x.SkippedAt < dayEnd
+            // 和清单同一个口径：容器、提醒本就不进清单，也不该算进"跳过 N 件"。
+            && x.CompletionMode != CompletionMode.ByChildren
+            && x.VerdictMode != VerdictMode.Never, ct);
 
         var done = items.Count(x => x.Status == ItemStatus.Done);
 
@@ -522,6 +525,8 @@ public class ItemRepository
         // 【跨进程串行化】App 和 Api 是两个进程、都会调这个方法，并发下「查 successorIds → 补」之间没有锁，
         // 两边都看不到对方的补，会分叉出两条「今天」的实例（用户会看到"勾完一条还有一条"）。
         // BEGIN IMMEDIATE 立即取 SQLite 写锁，后到的那次等在这里，进来再查时就能看到先到那次刚补的实例。
+        // 关掉 EF 自动事务，避免和手写事务冲突（与 SoftDeleteAsync 同一套写法）。
+        db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Never;
         await db.Database.ExecuteSqlRawAsync("BEGIN IMMEDIATE;", ct);
 
         var dailies = await db.Items
@@ -582,7 +587,7 @@ public class ItemRepository
 
             // 重复规则：今天不命中就不补（"工作日"遇到周末不补，等下个命中日再补）。
             // 旧数据没写 RRule 的，默认当"每天"，保持老行为不变。
-            if (!RepeatRule.Matches(item.RRule ?? "FREQ=DAILY", today))
+            if (!RepeatRule.Matches(string.IsNullOrWhiteSpace(item.RRule) ? "FREQ=DAILY" : item.RRule, today))
             {
                 continue;
             }
@@ -655,7 +660,7 @@ public class ItemRepository
 
         item.CompletionMode = daily ? CompletionMode.PerOccurrence : CompletionMode.Once;
         // 改成每天时写 RRule（不传默认 FREQ=DAILY）；改回单次就清掉。
-        item.RRule = daily ? (rrule ?? "FREQ=DAILY") : null;
+        item.RRule = daily ? (string.IsNullOrWhiteSpace(rrule) ? "FREQ=DAILY" : rrule) : null;
 
         var cleared = 0;
 
@@ -1182,9 +1187,17 @@ public class ItemRepository
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
+        // 和 EnsureDailyInstancesAsync 一样取写锁：删链尾和补实例并发时，
+        // 两边都读旧快照会竞态（删了模板却补出新实例、或反之）。
+        // 关掉 EF 的自动事务，否则 SaveChanges 遇到多条 UPDATE 会再开一个事务，
+        // 和手写 BEGIN IMMEDIATE 冲突（cannot start a transaction within a transaction）。
+        db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Never;
+        await db.Database.ExecuteSqlRawAsync("BEGIN IMMEDIATE;", ct);
+
         var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (item is null)
         {
+            await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
             return;
         }
 
@@ -1227,10 +1240,27 @@ public class ItemRepository
             }
         }
 
+        // 【删 Done/Abandoned 的链尾要摘掉父指针】
+        // 墓碑还留着 RecurrenceParentId 的话，EnsureDaily 会以为 parent"已经有后继"、
+        // 明天不再生成实例 → 整个每天任务停摆。只有"无后继的链尾"才摘（链中间保留链）。
+        if (isChained
+            && item.Status is ItemStatus.Done or ItemStatus.Abandoned
+            && item.RecurrenceParentId is not null)
+        {
+            var hasSuccessor = await db.Items.IgnoreQueryFilters()
+                .AnyAsync(x => x.RecurrenceParentId == item.Id, ct);
+
+            if (!hasSuccessor)
+            {
+                item.RecurrenceParentId = null;
+            }
+        }
+
         // 当前这条无论什么状态都要消失——用户点的就是它。
         item.DeletedAt ??= now;
 
         await db.SaveChangesAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
     }
 
     /// <summary>

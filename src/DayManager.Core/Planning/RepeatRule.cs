@@ -33,11 +33,22 @@ public static class RepeatRule
 
         return freq switch
         {
-            "DAILY" => true,
+            "DAILY" => MatchesDaily(parts),
             "WEEKLY" => MatchesWeekly(parts, day),
             "MONTHLY" => MatchesMonthly(parts, day),
             _ => false
         };
+    }
+
+    /// <summary>裸的 FREQ=DAILY 才算每天；带 INTERVAL/COUNT/UNTIL/BYDAY 等修饰是冷门子集，别静默当每天展开。</summary>
+    private static bool MatchesDaily(List<string> parts)
+    {
+        return !parts.Any(p =>
+            p.StartsWith("INTERVAL=", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("COUNT=", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("UNTIL=", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("BYDAY=", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("BYMONTHDAY=", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool MatchesWeekly(List<string> parts, DateOnly day)
@@ -82,9 +93,17 @@ public static class RepeatRule
             return false;
         }
 
-        return bymonthday
+        var days = bymonthday
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(d => int.TryParse(d, out var n) ? n : 0)
-            .Contains(day.Day);
+            .ToList();
+
+        // 负数（"每月最后一天" -1）或 0（解析失败）都是冷门/无效写法，不展开。
+        if (days.Any(d => d <= 0))
+        {
+            return false;
+        }
+
+        return days.Contains(day.Day);
     }
 }
