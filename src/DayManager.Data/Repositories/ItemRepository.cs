@@ -1154,6 +1154,26 @@ public class ItemRepository
         return item;
     }
 
+    /// <summary>详情页一次更新标题 / note / 预计用时 / 重要星标。</summary>
+    public async Task<Item?> UpdateDetailsAsync(
+        Guid id, string title, string? notes, int? estimateMinutes, Priority priority, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.Title = title.Trim();
+        item.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        item.EstimateMinutes = estimateMinutes;
+        item.Priority = priority;
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     /// <summary>搜标题 + note，跨日期（所有未删的），按创建时间倒序。搜索功能用。</summary>
     public async Task<List<Item>> SearchAsync(string query, CancellationToken ct = default)
     {

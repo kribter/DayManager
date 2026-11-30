@@ -134,7 +134,7 @@
                         Style="{StaticResource ChipButton}"
                         WidthRequest="40"
                         ToolTipProperties.Text="详情 / 编辑"
-                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ShowActionsCommand}"
+                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditItemCommand}"
                         CommandParameter="{Binding .}" />
                     </Grid>
                 </Border>

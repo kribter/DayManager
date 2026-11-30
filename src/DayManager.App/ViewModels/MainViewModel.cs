@@ -887,6 +887,14 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>铅笔：打开详情编辑弹窗。</summary>
+    [RelayCommand]
+    private async Task EditItemAsync(ItemViewModel item)
+    {
+        await Shell.Current.Navigation.PushModalAsync(
+            new ItemEditPage(item.Item, _itemRepository, () => _ = LoadAsync()));
+    }
+
     /// <summary>
     /// 启动 / 暂停：一个按钮来回切。
     ///

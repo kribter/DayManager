@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="DayManager.App.ItemEditPage"
+             BackgroundColor="#66000000"
+             Shell.PresentationMode="ModalAnimated">
+    <Grid Padding="40,0">
+        <Border Style="{StaticResource CardStyle}"
+                StrokeThickness="0"
+                Padding="20,18"
+                VerticalOptions="Center"
+                MaximumWidthRequest="420">
+            <VerticalStackLayout Spacing="10">
+                <Label Text="详情" Style="{StaticResource CardTitle}" FontSize="16" />
+
+                <Label Text="标题" Style="{StaticResource CardTitle}" />
+                <Entry x:Name="TitleEntry" />
+
+                <Label Text="备注" Style="{StaticResource CardTitle}" />
+                <Editor x:Name="NotesEditor" HeightRequest="110" AutoSize="TextChanges" />
+
+                <Label Text="预计用时（分钟，可空）" Style="{StaticResource CardTitle}" />
+                <Entry x:Name="EstimateEntry" Keyboard="Numeric" Placeholder="不填就是没估" />
+
+                <HorizontalStackLayout Spacing="10">
+                    <Label Text="标为重要" VerticalOptions="Center" />
+                    <Switch x:Name="ImportantSwitch" VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,8,0,0">
+                    <Button Text="取消" Clicked="OnCancel" />
+                    <Button Grid.Column="1" Text="保存" Clicked="OnSave" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>
