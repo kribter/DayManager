@@ -15,15 +15,19 @@ public partial class AppShell : Shell
         UpdateNavSelection();
     }
 
-    async void OnNavChat(object? sender, TappedEventArgs e) => await GoToAsync("//ChatPage");
+    // 【为什么用 CurrentItem 而不是 GoToAsync("//...")】
+    // GoToAsync 的绝对路由会重置导航栈、按 ContentTemplate **重建页面**，
+    // 对话页因此每次切回来都要重新加载，消息会短暂空白一下。
+    // 直接换当前 FlyoutItem 只是切换可见项，页面实例保留，数据不动。
+    void OnNavChat(object? sender, TappedEventArgs e) => CurrentItem = ChatItem;
 
-    async void OnNavSchedule(object? sender, TappedEventArgs e) => await GoToAsync("//MainPage");
+    void OnNavSchedule(object? sender, TappedEventArgs e) => CurrentItem = ScheduleItem;
 
-    async void OnNavProjects(object? sender, TappedEventArgs e) => await GoToAsync("//ProjectsPage");
+    void OnNavProjects(object? sender, TappedEventArgs e) => CurrentItem = ProjectsItem;
 
-    async void OnNavTime(object? sender, TappedEventArgs e) => await GoToAsync("//TimePage");
+    void OnNavTime(object? sender, TappedEventArgs e) => CurrentItem = TimeItem;
 
-    async void OnNavSettings(object? sender, TappedEventArgs e) => await GoToAsync("//SettingsPage");
+    void OnNavSettings(object? sender, TappedEventArgs e) => CurrentItem = SettingsItem;
 
     /// <summary>
     /// 用当前 FlyoutItem 的 Title 决定哪一项高亮。

@@ -70,23 +70,23 @@
         </Grid>
     </Shell.FlyoutContent>
 
-    <FlyoutItem Title="对话" Route="ChatPage">
+    <FlyoutItem x:Name="ChatItem" Title="对话" Route="ChatPage">
         <ShellContent ContentTemplate="{DataTemplate local:ChatPage}" />
     </FlyoutItem>
 
-    <FlyoutItem Title="日程" Route="MainPage">
+    <FlyoutItem x:Name="ScheduleItem" Title="日程" Route="MainPage">
         <ShellContent ContentTemplate="{DataTemplate local:MainPage}" />
     </FlyoutItem>
 
-    <FlyoutItem Title="大任务" Route="ProjectsPage">
+    <FlyoutItem x:Name="ProjectsItem" Title="大任务" Route="ProjectsPage">
         <ShellContent ContentTemplate="{DataTemplate local:ProjectsPage}" />
     </FlyoutItem>
 
-    <FlyoutItem Title="时间" Route="TimePage">
+    <FlyoutItem x:Name="TimeItem" Title="时间" Route="TimePage">
         <ShellContent ContentTemplate="{DataTemplate local:TimePage}" />
     </FlyoutItem>
 
-    <FlyoutItem Title="设置" Route="SettingsPage">
+    <FlyoutItem x:Name="SettingsItem" Title="设置" Route="SettingsPage">
         <ShellContent ContentTemplate="{DataTemplate local:SettingsPage}" />
     </FlyoutItem>
 
