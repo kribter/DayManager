@@ -324,9 +324,9 @@ public partial class ItemViewModel : ObservableObject
     /// 【深色模式待做】现在只做浅色，深色下这几个浅蓝会偏亮，后面统一配。
     public Color ContainerBackground => Depth switch
     {
-        0 => Color.FromArgb("#FFFFFF"),
-        1 => Color.FromArgb("#F3F7FC"),
-        2 => Color.FromArgb("#EAF1F9"),
+        0 => Color.FromArgb("#F3F7FC"),
+        1 => Color.FromArgb("#EAF1F9"),
+        2 => Color.FromArgb("#E0EAF5"),
         _ => Color.FromArgb("#E0EAF5"),
     };
 

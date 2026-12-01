@@ -601,7 +601,11 @@ public partial class MainViewModel : ObservableObject
             // 要等下一次刷新才出现，用户会以为它又丢了。
             await EnsureDailyInstancesAsync();
 
-            var items = await _itemRepository.GetDayListAsync(SelectedDay);
+            // 【为什么进行中的排最前】进行中的是"现在正在做"的那一件，
+            // 最该待在眼睛落下的地方；埋在一堆待办里，扫一眼会以为没在做了。
+            var items = (await _itemRepository.GetDayListAsync(SelectedDay))
+                .OrderByDescending(i => i.Status == ItemStatus.InProgress)
+                .ToList();
 
             TodayItems.Clear();
             DoneItems.Clear();
