@@ -210,7 +210,7 @@ public sealed class ItemTools
         }
         else
         {
-            item = await _items.AddToDayAsync(action.Title.Trim(), day, time, ct,
+            item = await _items.AddToDayAsync(action.Title.Trim(), day, time, ct: ct,
                 completionMode: action.RepeatsDaily == true
                     ? CompletionMode.PerOccurrence : null,
                 verdictMode: action.NoVerdict == true

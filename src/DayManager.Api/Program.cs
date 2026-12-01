@@ -408,7 +408,7 @@ app.MapPost("/api/items", async (
 
     TimeSpan? time = TimeSpan.TryParse(request.Time, out var t) ? t : null;
 
-    var item = await items.AddToDayAsync(request.Title.Trim(), day, time, ct);
+    var item = await items.AddToDayAsync(request.Title.Trim(), day, time, ct: ct);
     return Results.Ok(item);
 });
 
