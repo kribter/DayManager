@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
+             xmlns:services="clr-namespace:DayManager.App.Services"
              x:Class="DayManager.App.MainPage"
              x:DataType="vm:MainViewModel"
              Title="DayManager">
@@ -253,48 +254,58 @@
              通知会滑走，而这一句正反馈恰恰要落在看得见的地方：
              做完的要有个收尾，没做完的要知道这 10 分钟算数。
              界面上留一块，用户什么时候回来都还在。 -->
-        <Border Grid.Row="2"
-                IsVisible="{Binding FocusRunning}"
-                Padding="10,8"
-                Stroke="{StaticResource ProgressOrange}"
-                StrokeThickness="1">
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="8" />
-            </Border.StrokeShape>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Label Grid.Column="0"
-                       Text="{Binding FocusRunningText}"
-                       FontSize="13"
-                       VerticalOptions="Center" />
-                <Button Grid.Column="1"
-                        Text="停"
-                        Style="{StaticResource ChipButton}"
-                        WidthRequest="46"
-                        Command="{Binding EndFocusCommand}" />
-            </Grid>
-        </Border>
-
-        <Border Grid.Row="2"
-                IsVisible="{Binding FocusFinished}"
-                Padding="10,8"
-                Stroke="{StaticResource DoneGreen}"
-                StrokeThickness="1">
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="8" />
-            </Border.StrokeShape>
-            <VerticalStackLayout Spacing="8">
-                <Label Text="{Binding FocusPromptText}"
-                       FontSize="13" />
-                <HorizontalStackLayout Spacing="8">
-                    <Button Text="再来 10 分钟"
-                            Style="{StaticResource ChipButton}"
-                            Command="{Binding ContinueFocusCommand}" />
-                    <Button Text="今天先到这"
-                            Style="{StaticResource ChipButton}"
-                            Command="{Binding EndFocusCommand}" />
-                </HorizontalStackLayout>
-            </VerticalStackLayout>
-        </Border>
+        <VerticalStackLayout Grid.Row="2"
+                             Spacing="6"
+                             BindableLayout.ItemsSource="{Binding FocusSessions}">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate x:DataType="services:FocusSession">
+                    <VerticalStackLayout Spacing="8">
+                        <Border IsVisible="{Binding IsActive}"
+                                Padding="10,8"
+                                Stroke="{StaticResource ProgressOrange}"
+                                StrokeThickness="1">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8" />
+                            </Border.StrokeShape>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Label Grid.Column="0"
+                                       Text="{Binding RunningText}"
+                                       FontSize="13"
+                                       VerticalOptions="Center" />
+                                <Button Grid.Column="1"
+                                        Text="停"
+                                        Style="{StaticResource ChipButton}"
+                                        WidthRequest="46"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EndFocusCommand}"
+                                        CommandParameter="{Binding .}" />
+                            </Grid>
+                        </Border>
+                        <Border IsVisible="{Binding IsFinished}"
+                                Padding="10,8"
+                                Stroke="{StaticResource DoneGreen}"
+                                StrokeThickness="1">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="{Binding PromptText}"
+                                       FontSize="13" />
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="再来 10 分钟"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ContinueFocusCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Text="今天先到这"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EndFocusCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </VerticalStackLayout>
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </VerticalStackLayout>
 
         <!-- ================= 第 3 行：清单（三段，一个滚动条）=================
 

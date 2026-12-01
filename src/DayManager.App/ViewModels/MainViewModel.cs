@@ -93,21 +93,8 @@ public partial class MainViewModel : ObservableObject
         IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
         IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, true);
 
-        if (_focus is not null)
-        {
-            // 计时器的状态不在本类里，界面却绑在本类的属性上，
-            // 所以"它变了"这件事必须转发过来，否则界面会停在旧状态上。
-            // 这里图省事监听了全部变化：计时器一共就六个属性，
-            // 每秒一次的通知量也不值得再细分。
-            _focus.PropertyChanged += (_, _) =>
-            {
-                OnPropertyChanged(nameof(FocusActive));
-                OnPropertyChanged(nameof(FocusRunning));
-                OnPropertyChanged(nameof(FocusFinished));
-                OnPropertyChanged(nameof(FocusRunningText));
-                OnPropertyChanged(nameof(FocusPromptText));
-            };
-        }
+        // 多会话后，界面直接绑 FocusSession 的 ObservableProperty（每条会话自己通知自身变化），
+        // 这里不再需要把 FocusSessionService 的状态转发成 MainViewModel 的属性。
 
         //
         // 订阅"日程变了"这个消息：拆解页写入完成之后会发一条过来。
@@ -954,36 +941,14 @@ public partial class MainViewModel : ObservableObject
         await _actions.ShowMenuAsync(item, LoadAsync);
     }
 
-    // ================= 「先做 10 分钟」 =================
+    // ================= 「先做 10 分钟」（可同时开多条） =================
 
-    public bool FocusActive => _focus?.IsActive == true;
+    /// <summary>正在进行的会话集合，界面第 2 行逐条显示。</summary>
+    public ObservableCollection<FocusSession> FocusSessions => _focus?.Sessions ?? _noFocusSessions;
 
-    /// <summary>
-    /// 正在计时（还没到点）。
-    ///
-    /// 【为什么"在计时"和"到点了"要分成两个状态】
-    /// 界面上这是两块完全不同的东西：一块是倒计时，一块是收尾时的正反馈和选择。
-    /// 合成一个的话，XAML 里就要靠一层层 IsVisible 去区分，改一处容易漏另一处。
-    /// </summary>
-    public bool FocusRunning => _focus is { IsActive: true, IsFinished: false };
+    private static readonly ObservableCollection<FocusSession> _noFocusSessions = new();
 
-    public bool FocusFinished => _focus?.IsFinished == true;
-
-    /// <summary>计时中那一行文字："正在做：写报告 · 剩 9:58"。</summary>
-    public string FocusRunningText => _focus is null
-        ? string.Empty
-        : $"正在做：{_focus.ItemTitle} · 剩 {_focus.RemainingText}";
-
-    public string FocusPromptText => _focus?.PromptText ?? string.Empty;
-
-    /// <summary>
-    /// 点条目上的「10 分钟」。
-    ///
-    /// 【为什么点正在计时的那一条是"结束"而不是"再来一轮"】
-    /// 按钮上写着「10 分钟」，再点一次合理的期待是"让它停下"。
-    /// 如果它变成"又来一轮"，按钮的含义就随状态漂移了——
-    /// 每次点之前都得先想一下现在点下去是什么。含义固定的按钮才不用想。
-    /// </summary>
+    /// <summary>点条目上的「10 分钟」。同一任务再点一下 = 到点收尾（FocusSessionService 里判）。</summary>
     [RelayCommand]
     private async Task StartFocusAsync(ItemViewModel item)
     {
@@ -994,12 +959,6 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            if (_focus.IsActive && _focus.ItemId == item.Id)
-            {
-                _focus.FinishNow();
-                return;
-            }
-
             var updated = await _focus.StartAsync(item.Id, item.Title);
 
             if (updated is not null)
@@ -1015,8 +974,16 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>到点后的「再来 10 分钟」。</summary>
     [RelayCommand]
-    private async Task ContinueFocusAsync()
+    private void ContinueFocus(FocusSession session)
+    {
+        _focus?.Continue(session);
+    }
+
+    /// <summary>计时中的「停」/ 到点后的「今天先到这」：暂停任务、收掉这轮，刷新列表。</summary>
+    [RelayCommand]
+    private async Task EndFocusAsync(FocusSession session)
     {
         if (_focus is null)
         {
@@ -1025,19 +992,13 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            await _focus.ContinueAsync();
+            await _focus.EndAsync(session);
+            await LoadAsync();
         }
         catch (Exception ex)
         {
             await ReportErrorAsync(ex);
         }
-    }
-
-    /// <summary>「今天先到这」/ 计时中的「停」。</summary>
-    [RelayCommand]
-    private void EndFocus()
-    {
-        _focus?.End();
     }
 
     /// <summary>卡片上的垃圾桶：确认后软删除这条。</summary>
