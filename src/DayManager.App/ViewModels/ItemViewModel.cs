@@ -416,6 +416,9 @@ public partial class ItemViewModel : ObservableObject
         HasMinimalStep = false;
         CanFocus = false;
         StepText = string.Empty;
+        // 边框色跟着状态走（未开始灰 / 进行中橙 / 完成绿），所以每一轮先把状态色
+        // 清回默认灰，再让各分支按需覆盖——否则「进行中 → 待办」会残留橙色边框。
+        StatusColor = AppColors.Muted;
 
         Title = _item.Title;
         IsDone = _item.Status == ItemStatus.Done;

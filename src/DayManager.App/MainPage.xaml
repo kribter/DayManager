@@ -53,7 +53,7 @@
               扫视时相邻两条的说明文字容易看成同一条的。
               这个软件的清单是要"扫一眼就知道还剩什么"的，行距是功能不是装饰。
             -->
-            <Border Style="{StaticResource CardStyle}" Padding="10,8">
+            <Border Style="{StaticResource CardStyle}" Padding="10,8" Stroke="{Binding StatusBrush}">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="10" />
                     </Border.StrokeShape>
@@ -457,7 +457,7 @@
                                                         <!-- 叶子行：白底卡片 + 左边蓝色细边标归属，缩进表达层级 -->
                                                         <Border IsVisible="{Binding IsLeaf}"
                                                                 Style="{StaticResource CardStyle}"
-                                                                Padding="8,8,10,8"
+                                                                Padding="8,8,10,8" Stroke="{Binding StatusBrush}"
                                                                 Margin="{Binding RowPadding}">
                                                             <Border.GestureRecognizers>
                                                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
