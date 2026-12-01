@@ -549,7 +549,8 @@ public static class WindowsTitleBar
                 // 其实只是读得太早、布局还没跑。标签正常显示这件事本身就证明它有尺寸。
                 // 绕道"挂 TopNavArea + 渲染偏移"折腾了四轮（COM 异常、布局循环、
                 // 两条带抢按钮、TransformToVisual 报假坐标），最后回到这里一步到位。
-                EnsureSettingsButton(g);
+                // 设置入口已进左侧边栏，右上角齿轮停用（保留方法，将来若要恢复改回这一行即可）。
+                // EnsureSettingsButton(g);
                 break;
         }
 
