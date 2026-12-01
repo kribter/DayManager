@@ -80,3 +80,15 @@
 - AI 对话页布局。
 - 具体色板微调。
 - 卡片圆角/间距/阴影等视觉细节（先按默认，过目后改）。
+
+---
+
+## 实现后变更（2026-12-01，已落地，以此为准）
+
+- **形态从 4 种合并成 3 种：一次 / 截止日 / 每天**；「时间」独立于形态（任何形态都能填几点）。
+  - 一次 + 时间 = 定点；截止日 + 时间 = 截止到几点；每天 + 时间 = 每天几点。
+  - 数据：时间存 StartAt/EndAt，形态存 Shape，每天存 CompletionMode=PerOccurrence + RRule；每天补实例继承模板时间（EnsureDailyInstancesAsync）。
+- **底部快速添加区删掉，换成右下角蓝底白色圆形加号**，点开 ItemEditPage（详情/新建共用，item=null 即新建，标题"新建"、按钮"创建"，标题必填）。
+- **大任务分组是树形**（容器 ByChildren 可递归展开子任务、叶子是普通卡片），复用 ProjectTree.Flatten。
+- 拖动手势是 **PanGestureRecognizer**（MainPage.xaml.cs 的 OnCardPanUpdated），不是 SwipeView（WinUI 鼠标不认 SwipeView）。
+- 时间点选是 **Border+Label+TapGestureRecognizer**（空置灰 `--`），不是 TimePicker（Windows 上有宽度/箭头问题）。
