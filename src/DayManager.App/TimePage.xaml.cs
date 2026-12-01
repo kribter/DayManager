@@ -47,11 +47,18 @@ public partial class TimePage : ContentPage
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(TimeViewModel.Bars))
+        if (e.PropertyName != nameof(TimeViewModel.DonutSegments))
         {
             return;
         }
 
+        var list = new List<(Color, float)>();
+        foreach (var s in _viewModel.DonutSegments)
+        {
+            list.Add((s.Color, (float)s.Seconds));
+        }
+
+        _donut.Segments = list;
         DonutChart.Invalidate();
     }
 }

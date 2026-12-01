@@ -564,6 +564,10 @@ public partial class TimeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasApps { get; set; }
 
+    /// <summary>时间分配环图的分段（工作/娱乐/其他）。</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DonutSegment> DonutSegments { get; set; } = Array.Empty<DonutSegment>();
+
     /// <summary>「看着自己的变化」这一块有没有内容。</summary>
     [ObservableProperty]
     public partial bool HasTrend { get; set; }
@@ -1000,6 +1004,7 @@ public partial class TimeViewModel : ObservableObject
             }
 
             HasApps = Apps.Count > 0;
+            DonutSegments = BuildDonutSegments(range, _kindByApp);
 
             Bars = Span == UsageSpan.Day
                 ? await BuildHourlyBarsAsync(from)
@@ -1311,6 +1316,57 @@ public record AppUsageRow(string AppId, string Name, string DurationText, double
 
 /// <summary>柱状图里的一根柱子。</summary>
 public record BarItem(string Label, int Seconds);
+
+/// <summary>时间分配环图的一段。</summary>
+public record DonutSegment(Color Color, int Seconds, string Label, string Text);
+
+partial class TimeViewModel
+{
+    /// <summary>
+    /// 把应用按分类汇总成环图分段。
+    /// 工作 = 任务计时 + 标记为工作的应用；娱乐 = 娱乐应用；其余算"其他"。
+    /// </summary>
+    private static IReadOnlyList<DonutSegment> BuildDonutSegments(
+        UsageRange range, IReadOnlyDictionary<string, AppKind> rules)
+    {
+        var workApps = 0;
+        var entertainmentApps = 0;
+        foreach (var app in range.Apps)
+        {
+            switch (ResolveKind(app.AppId, rules))
+            {
+                case AppKind.Work:
+                    workApps += app.Seconds;
+                    break;
+                case AppKind.Entertainment:
+                    entertainmentApps += app.Seconds;
+                    break;
+            }
+        }
+
+        var work = range.WorkSeconds + workApps;
+        var entertainment = range.EntertainmentSeconds;
+        var other = Math.Max(0, range.AccountedSeconds - work - entertainment);
+
+        var list = new List<DonutSegment>();
+        if (work > 0)
+        {
+            list.Add(new DonutSegment(Color.FromArgb("#3F6FB5"), work, "工作", FormatDuration(work)));
+        }
+
+        if (entertainment > 0)
+        {
+            list.Add(new DonutSegment(Color.FromArgb("#E3A857"), entertainment, "娱乐", FormatDuration(entertainment)));
+        }
+
+        if (other > 0)
+        {
+            list.Add(new DonutSegment(Color.FromArgb("#C9D2DC"), other, "其他", FormatDuration(other)));
+        }
+
+        return list;
+    }
+}
 
 /// <summary>
 /// "看着自己的变化"里的一行。

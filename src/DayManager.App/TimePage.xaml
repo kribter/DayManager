@@ -209,27 +209,17 @@
                                           WidthRequest="110"
                                           HeightRequest="110"
                                           VerticalOptions="Center" />
-                            <VerticalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
-                                <HorizontalStackLayout Spacing="8">
-                                    <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5" Color="#3F6FB5" VerticalOptions="Center" />
-                                    <Label Text="工作" FontSize="13" VerticalOptions="Center" />
-                                    <Label Text="40% · 1 小时 10 分" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5" Color="#7BA7D9" VerticalOptions="Center" />
-                                    <Label Text="学习" FontSize="13" VerticalOptions="Center" />
-                                    <Label Text="25% · 45 分钟" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5" Color="#E3A857" VerticalOptions="Center" />
-                                    <Label Text="娱乐" FontSize="13" VerticalOptions="Center" />
-                                    <Label Text="20% · 35 分钟" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5" Color="#C9D2DC" VerticalOptions="Center" />
-                                    <Label Text="其他" FontSize="13" VerticalOptions="Center" />
-                                    <Label Text="15% · 28 分钟" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                </HorizontalStackLayout>
+                            <VerticalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center"
+                                                 BindableLayout.ItemsSource="{Binding DonutSegments}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DonutSegment">
+                                        <HorizontalStackLayout Spacing="8">
+                                            <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5" Color="{Binding Color}" VerticalOptions="Center" />
+                                            <Label Text="{Binding Label}" FontSize="13" VerticalOptions="Center" />
+                                            <Label Text="{Binding Text}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                        </HorizontalStackLayout>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
                             <VerticalStackLayout Grid.Column="2" Spacing="8" IsVisible="{Binding HasApps}">
                                 <Label Text="用在哪" Style="{StaticResource Caption}" />
