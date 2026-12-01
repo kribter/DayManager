@@ -4,6 +4,7 @@
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
              xmlns:svc="clr-namespace:DayManager.App.Services"
              xmlns:controls="clr-namespace:DayManager.App.Controls"
+             xmlns:entities="clr-namespace:DayManager.Core.Entities"
              x:Class="DayManager.App.ChatPage"
              x:DataType="vm:ChatViewModel"
              Title="对话">
@@ -41,20 +42,27 @@
         <!-- ================= 第 0 行：状态条 =================
              只显示一句话，但它决定用户会不会白等一次。
              连不上后端的时候，最差的结果是他说完一整段才发现没人在听。 -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-            <BoxView Grid.Column="0"
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+            <!-- 左上角圆形图标：点开承诺账浮层 -->
+            <Button Grid.Column="0"
+                    Text="&#xE700;"
+                    FontFamily="Segoe MDL2 Assets"
+                    Style="{StaticResource RoundIconButton}"
+                    ToolTipProperties.Text="承诺账"
+                    Command="{Binding OpenPromisesCommand}" />
+            <BoxView Grid.Column="1"
                      WidthRequest="8"
                      HeightRequest="8"
                      CornerRadius="4"
                      VerticalOptions="Center"
                      Color="{Binding StatusColor}" />
-            <Label Grid.Column="1"
+            <Label Grid.Column="2"
                    Text="{Binding StatusText}"
                    Style="{StaticResource Caption}"
                    VerticalOptions="Center" />
 
             <!-- 聊过才出现。留着对话就必须能清掉它，否则越攒越长。 -->
-            <Button Grid.Column="2"
+            <Button Grid.Column="3"
                     Text="清空"
                     Style="{StaticResource ChipButton}"
                     Command="{Binding ClearHistoryCommand}"
@@ -388,5 +396,48 @@
                     IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
                     VerticalOptions="Start" />
         </Grid>
+    </Grid>
+
+    <!-- 承诺账浮层（从时间页挪过来） -->
+    <Grid Grid.RowSpan="5"
+          IsVisible="{Binding IsPromisesOpen}"
+          BackgroundColor="#66000000">
+        <Border Style="{StaticResource CardStyle}"
+                Padding="16"
+                VerticalOptions="Center"
+                HorizontalOptions="Center"
+                MaximumWidthRequest="420">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="12" />
+            </Border.StrokeShape>
+            <VerticalStackLayout Spacing="10">
+                <Label Text="承诺账" Style="{StaticResource CardTitle}" FontSize="15" />
+                <Label Text="AI 亲口答应过你、还没兑现的事。" Style="{StaticResource Caption}" />
+                <Label Text="还没有承诺。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
+                <VerticalStackLayout Spacing="8"
+                                     IsVisible="{Binding HasPromises}"
+                                     BindableLayout.ItemsSource="{Binding Promises}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="entities:Promise">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Label Grid.Column="0"
+                                       Text="{Binding Content}"
+                                       FontSize="14"
+                                       VerticalOptions="Center" />
+                                <Button Grid.Column="1"
+                                        Text="删"
+                                        Style="{StaticResource ChipButton}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=DeletePromiseCommand}"
+                                        CommandParameter="{Binding .}" />
+                            </Grid>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+                <Button Text="关闭"
+                        Style="{StaticResource ChipButton}"
+                        HorizontalOptions="End"
+                        Command="{Binding ClosePromisesCommand}" />
+            </VerticalStackLayout>
+        </Border>
     </Grid>
 </ContentPage>

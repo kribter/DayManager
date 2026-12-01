@@ -386,46 +386,6 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- ================= 承诺账 =================
-                     「说到做到」的那份账。可看、可删。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="承诺账"
-                               Style="{StaticResource CardTitle}" />
-
-                        <Label Text="AI 亲口答应过你、还没兑现的事。"
-                               Style="{StaticResource Caption}" />
-
-                        <Label Text="还没有承诺。"
-                               Style="{StaticResource Caption}"
-                               IsVisible="{Binding HasNoPromises}" />
-
-                        <VerticalStackLayout Spacing="10"
-                                             IsVisible="{Binding HasPromises}"
-                                             BindableLayout.ItemsSource="{Binding Promises}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="entities:Promise">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                        <Label Text="{Binding Content}"
-                                               FontSize="14"
-                                               VerticalOptions="Center" />
-                                        <Button Grid.Column="1"
-                                                Text="删"
-                                                Style="{StaticResource ChipButton}"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=DeletePromiseCommand}"
-                                                CommandParameter="{Binding .}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
-                    </VerticalStackLayout>
-                </Border>
-
                 <!-- ================= 娱乐超时提醒（M9） =================
                      【为什么这块放在统计下面，而不是做成一个单独的设置页】
                      这一页已经在回答"我的时间去哪了"。紧接着自然的一个问题是

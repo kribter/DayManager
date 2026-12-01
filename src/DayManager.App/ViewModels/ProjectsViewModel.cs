@@ -161,6 +161,7 @@ public partial class ProjectsViewModel : ObservableObject
                 }
                 else
                 {
+                    card.IsShelved = true;
                     ArchivedShelved.Add(card);
                 }
             }
@@ -624,6 +625,12 @@ public partial class ProjectCardViewModel : ObservableObject
     /// 判据的完整版在仓储里（连软删和容器都查），这里只决定按钮显不显示。
     /// </summary>
     public bool CanDelete { get; }
+
+    /// <summary>归档时是不是"搁下的"（没做完就收起来了）。决定归档行边框颜色：绿/青。</summary>
+    public bool IsShelved { get; set; }
+
+    /// <summary>归档行边框色：做成过的绿、搁下的青。</summary>
+    public Brush ArchiveBrush => new SolidColorBrush(IsShelved ? Color.FromArgb("#2E8B8B") : Color.FromArgb("#2E7D5B"));
 
     public string TargetText { get; }
 

@@ -61,6 +61,7 @@ public partial class ChatViewModel : ObservableObject
     private readonly BackendGuard _guard;
     private readonly ChatRepository _chat;
     private readonly AiSettings _ai;
+    private readonly PromiseRepository _promises;
 
     /// <summary>历史只加载一次。切 Tab 回来时 Shell 会再触发，重复加载会把列表翻倍。</summary>
     private bool _loaded;
@@ -84,12 +85,13 @@ public partial class ChatViewModel : ObservableObject
     /// <summary>正在往列表**顶部**插旧消息。页面读到它就跳过"新消息滚到底"。</summary>
     public bool IsPrepending { get; private set; }
 
-    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars)
+    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises)
     {
         _api = api;
         _guard = guard;
         _chat = chat;
         _ai = ai;
+        _promises = promises;
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
 
@@ -119,6 +121,65 @@ public partial class ChatViewModel : ObservableObject
         // 平台代码拿不到这个 ViewModel）。收到就按命令的规矩走：软删、不弹确认。
         WeakReferenceMessenger.Default.Register<DeleteChatBubbleMessage>(
             this, (recipient, m) => ((ChatViewModel)recipient).DeleteCommand.Execute(m.Bubble));
+    }
+
+    // ================= 承诺账（从时间页挪过来的浮层） =================
+
+    /// <summary>承诺账（AI 答应过、还没兑现的事）。</summary>
+    public ObservableCollection<Promise> Promises { get; } = new();
+
+    /// <summary>承诺账浮层开没开。</summary>
+    [ObservableProperty]
+    public partial bool IsPromisesOpen { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasPromises { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasNoPromises { get; set; } = true;
+
+    /// <summary>点左上角圆形图标：加载并打开承诺账。</summary>
+    [RelayCommand]
+    private async Task OpenPromisesAsync()
+    {
+        await LoadPromisesAsync();
+        IsPromisesOpen = true;
+    }
+
+    /// <summary>关闭承诺账浮层。</summary>
+    [RelayCommand]
+    private void ClosePromises()
+    {
+        IsPromisesOpen = false;
+    }
+
+    /// <summary>删一条承诺。</summary>
+    [RelayCommand]
+    private async Task DeletePromiseAsync(Promise promise)
+    {
+        if (promise is null)
+        {
+            return;
+        }
+
+        await _promises.DeleteAsync(promise.Id);
+        Promises.Remove(promise);
+        HasPromises = Promises.Count > 0;
+        HasNoPromises = !HasPromises;
+    }
+
+    private async Task LoadPromisesAsync()
+    {
+        var list = await _promises.GetRecentAsync(50);
+
+        Promises.Clear();
+        foreach (var p in list)
+        {
+            Promises.Add(p);
+        }
+
+        HasPromises = Promises.Count > 0;
+        HasNoPromises = !HasPromises;
     }
 
     /// <summary>

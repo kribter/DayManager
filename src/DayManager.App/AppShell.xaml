@@ -4,77 +4,90 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:local="clr-namespace:DayManager.App"
+    FlyoutBehavior="Locked"
+    FlyoutWidth="168"
     Title="DayManager">
 
     <!--
       ============================================================
-      TabBar 就是底部的那排标签页。
+      自绘侧边栏。
 
-      【为什么用 TabBar 而不是一个页面加按钮切换】
-      MAUI 的 Shell 会自动处理 TabBar 的一整套行为：
-      页面切换时的生命周期（OnAppearing / OnDisappearing）、
-      返回键逻辑、每个 tab 各自的导航栈。
-      自己用按钮切换页面，这些都得手写一遍，而且容易和系统的返回键打架。
+      【为什么不用默认 TabBar / 默认 Flyout 列表】
+      原型定稿是左侧竖向导航：顶部品牌名、下面 5 项（对话/日程/大任务/时间/设置），
+      当前项蓝色高亮、顶格。默认 TabBar 渲染在顶部、默认 Flyout 列表样式不可控，
+      所以用 FlyoutContent 把整块侧边栏换成自己写的。
 
-      【为什么「对话」排在第一位，并且默认落在它上面】
-      产品形态定稿（需求第二节）：对话是核心，日程 / 大任务 / 时间是它的手和眼睛。
-      Tab 的顺序就是优先级的表达——把对话放第一，
-      表达的是"这个软件是拿来聊的，不是拿来填表的"。
-      用户 2026-10-26 定了默认落在对话（决策 D12），并且这个值以后可由用户改。
-
-      【为什么「拆解」这个 Tab 没有了】
-      它当初是验证 AI 能力搭的脚手架，副作用是把 AI 关进了"只能拆任务"的格子。
-      现在拆解在对话里自然发生：你说"两周内把开题报告弄出来"，
-      AI 直接给出摊到各天的安排并写进日程。
-      少一个 Tab 也少一个"什么时候该用哪个"的困惑。
+      页面仍是 ContentPage（ShellContent 承载），所以各页的 OnAppearing 照常触发——
+      这是刻意选的：改成 ContentView 会把 OnAppearing 全部换成 Loaded，
+      而那 5 处加载逻辑是每页的数据入口，迁移风险远大于收益。
       ============================================================
     -->
-    <!--
-      【为什么把顶部标题栏关掉】
-      TabBar 上已经写着「对话」「日程」，标题栏再写一遍"DayManager"
-      是纯粹重复——它占掉的那一条横条高度，换成清单能多显示一整行。
-      内容型界面的每一像素都应该给内容。
-    -->
-    <TabBar>
-        <ShellContent
-            Title="对话"
-            Shell.NavBarIsVisible="False"
-            ContentTemplate="{DataTemplate local:ChatPage}"
-            Route="ChatPage" />
+    <Shell.FlyoutContent>
+        <Grid RowDefinitions="Auto,*" BackgroundColor="{AppThemeBinding Light=White, Dark=#1A1A1A}">
+            <Label Grid.Row="0"
+                   Text="DayManager"
+                   FontSize="13"
+                   FontAttributes="Bold"
+                   TextColor="{StaticResource Primary}"
+                   Padding="18,16,18,12" />
 
-        <ShellContent
-            Title="日程"
-            Shell.NavBarIsVisible="False"
-            ContentTemplate="{DataTemplate local:MainPage}"
-            Route="MainPage" />
+            <VerticalStackLayout Grid.Row="1" Spacing="2">
+                <Border x:Name="NavChat" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavChat" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavChatText" Text="对话" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
 
-        <ShellContent
-            Title="大任务"
-            Shell.NavBarIsVisible="False"
-            ContentTemplate="{DataTemplate local:ProjectsPage}"
-            Route="ProjectsPage" />
+                <Border x:Name="NavSchedule" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavSchedule" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavScheduleText" Text="日程" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
 
-        <!--
-          【为什么「时间」排在最后】
-          它是回头看的，不是往前走的。放第一位会让人一打开就被"今天用了多久"盯着，
-          而那正是要避免的焦虑源：这个软件的重点始终是"接下来做什么"。
-          但也不能没有——它同时是干预引擎和 AI 排期的输入，
-          没有这一页，用户永远不知道软件凭什么判断"你今天该休息了"。
-        -->
-        <ShellContent
-            Title="时间"
-            Shell.NavBarIsVisible="False"
-            ContentTemplate="{DataTemplate local:TimePage}"
-            Route="TimePage" />
-    </TabBar>
+                <Border x:Name="NavProjects" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavProjects" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavProjectsText" Text="大任务" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
 
-    <!--
-      详情页不写在这里。
-      它曾经是这里的一个 ShellContent，结果点了卡片进去就出不来：
-      Shell 元素只能用 /// 导航，而 /// 是"替换整个 Shell 内容"——
-      Tab 栏被换掉了，返回按钮也没有，等于把自己锁在一个房间里。
-      现在它在 AppShell.xaml.cs 里用 Routing.RegisterRoute 注册成普通页面，
-      导航时压进当前 Tab 的栈里，系统的返回箭头和底部 Tab 都还在。
-    -->
+                <Border x:Name="NavTime" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavTime" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavTimeText" Text="时间" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
+
+                <Border x:Name="NavSettings" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavSettings" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavSettingsText" Text="设置" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
+            </VerticalStackLayout>
+        </Grid>
+    </Shell.FlyoutContent>
+
+    <FlyoutItem Title="对话" Route="ChatPage">
+        <ShellContent ContentTemplate="{DataTemplate local:ChatPage}" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="日程" Route="MainPage">
+        <ShellContent ContentTemplate="{DataTemplate local:MainPage}" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="大任务" Route="ProjectsPage">
+        <ShellContent ContentTemplate="{DataTemplate local:ProjectsPage}" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="时间" Route="TimePage">
+        <ShellContent ContentTemplate="{DataTemplate local:TimePage}" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="设置" Route="SettingsPage">
+        <ShellContent ContentTemplate="{DataTemplate local:SettingsPage}" />
+    </FlyoutItem>
 
 </Shell>

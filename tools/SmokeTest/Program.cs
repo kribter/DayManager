@@ -3418,7 +3418,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         mainVm40.Contains("【取消完成：整页重查】"));
 
     Check("清单区改成左右分栏（今天｜以后），不再用单一 ScrollView 三段",
-        page40.Contains("ColumnDefinitions=\"*,*\"")
+        page40.Contains("ColumnDefinitions=\"*,Auto,*\"")
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding TodayItems}\"")
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding DoneItems}\"")
         && page40.Contains("右：以后"));
