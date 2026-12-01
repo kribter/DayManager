@@ -510,8 +510,13 @@ public partial class ItemViewModel : ObservableObject
         // 判定走 Core 的 ItemAxes，跟离线兜底、AI 提示词同一份判据，不在这里另写一遍。
         // 主界面的清单和常驻带本来就不收这两类（GetDayListAsync / GetFloatingDeadlinesAsync
         // 已过滤），这里是第二道保险：大任务详情页会直接列项目下的全部 item。
-        CanFocus = (_item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress)
-                   && ItemAxes.CanNudge(_item, DateOnly.FromDateTime(DateTime.Now));
+        // 【为什么界面按钮比 AI 点名宽】
+        // CanNudge 是 AI/离线兜底「主动点名」的判据，定段期限项（Verdict=Deferred）不算今天该做完、不该催；
+        // 但界面上的「先做 10 分钟」是用户主动点，期限项恰恰最需要它（原设计"期限 → 先做 10 分钟"）。
+        // 所以按钮只排除「容器 + 守住类 + 已了结」，不套 VerdictOf——守住类仍要挡，它没有"做 10 分钟"这个动作。
+        CanFocus = ItemAxes.IsLeaf(_item)
+                   && _item.VerdictMode != VerdictMode.Never
+                   && _item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress;
 
         // 上面那几个 derived 属性（用时、按钮文案）底层没有存值字段，
         // 换了新实体之后必须自己喊一声，否则按钮上的字还停在上一轮。

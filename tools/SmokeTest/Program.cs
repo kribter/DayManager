@@ -2758,7 +2758,8 @@ Console.WriteLine("=== 33. 三根轴：形态 / 容器 / 完成方式 / 判成�
     Check("离线兜底读 Core 判据，不再只靠 StartAt 猜",
         picker33.Contains("ItemAxes.CanNudge"));
     Check("界面不给容器/守住类 10 分钟入口",
-        itemVmSrc33.Contains("ItemAxes.CanNudge"));
+        itemVmSrc33.Contains("ItemAxes.IsLeaf")
+        && itemVmSrc33.Contains("VerdictMode != VerdictMode.Never"));
     Check("迁移含历史回填，且明说定段回填 0 条",
         migrations33.Contains("UPDATE items SET Shape = 1")
         && migrations33.Contains("定段回填 0 条"));

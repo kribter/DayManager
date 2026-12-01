@@ -1040,6 +1040,20 @@ public partial class MainViewModel : ObservableObject
         _focus?.End();
     }
 
+    /// <summary>卡片上的垃圾桶：确认后软删除这条。</summary>
+    [RelayCommand]
+    private async Task DeleteItemAsync(ItemViewModel item)
+    {
+        try
+        {
+            await _actions.DeleteAsync(item, LoadAsync);
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
+
     private async Task ChangeStatusAsync(ItemViewModel item, ItemStatus status)
     {
         var updated = await _itemRepository.SetStatusAsync(item.Id, status);

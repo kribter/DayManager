@@ -115,7 +115,7 @@ public class ItemActionService
                     break;
 
                 case "删除":
-                    changed = await DeleteAsync(page, item);
+                    changed = await DeleteAsync(item);
                     break;
             }
         }
@@ -372,8 +372,15 @@ public class ItemActionService
     /// 而且问的是"确定删掉「标题」"，带上具体内容，
     /// 比干巴巴的"确定删除吗"更能防止误操作。
     /// </summary>
-    private async Task<bool> DeleteAsync(Page page, ItemViewModel item)
+    /// <summary>删除（公开，供卡片上的垃圾桶按钮用；菜单也走这里）。</summary>
+    public async Task<bool> DeleteAsync(ItemViewModel item, Func<Task>? onChanged = null)
     {
+        var page = CurrentPage;
+        if (page is null)
+        {
+            return false;
+        }
+
         var confirmed = await page.DisplayAlertAsync(
             "删除", $"确定删掉「{item.Title}」？", "删除", "取消");
 
@@ -383,6 +390,12 @@ public class ItemActionService
         }
 
         await _items.SoftDeleteAsync(item.Id);
+
+        if (onChanged is not null)
+        {
+            await onChanged();
+        }
+
         return true;
     }
 
