@@ -127,8 +127,17 @@
                            IsVisible="{Binding HasMinimalStep}" />
                 </VerticalStackLayout>
 
-                <!-- 铅笔：打开详情/编辑。点击开始、左滑完成、右滑推迟在卡片手势层实现（后续批次）。 -->
-                <Button Grid.Column="1"
+                <!-- 右侧：先做 10 分钟 + 详情/编辑铅笔。点击卡片=开始暂停，左滑完成、右滑推迟在卡片手势层。 -->
+                <HorizontalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                    <Button Text="10 分"
+                            Style="{StaticResource ChipButton}"
+                            FontSize="11"
+                            Padding="8,2"
+                            ToolTipProperties.Text="先做 10 分钟"
+                            IsVisible="{Binding CanFocus}"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}"
+                            CommandParameter="{Binding .}" />
+                <Button
                         Text="&#xE70F;"
                         FontFamily="Segoe MDL2 Assets"
                         Style="{StaticResource ChipButton}"
@@ -136,6 +145,7 @@
                         ToolTipProperties.Text="详情 / 编辑"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditItemCommand}"
                         CommandParameter="{Binding .}" />
+                </HorizontalStackLayout>
                     </Grid>
                 </Border>
         </DataTemplate>
@@ -329,6 +339,11 @@
                 <ScrollView Grid.Column="0">
                     <VerticalStackLayout Spacing="4">
 
+                        <Label Text="今日待办"
+                               Style="{StaticResource CardTitle}"
+                               Padding="10,0,0,0" />
+
+
                 <!-- ② 今天还没做的 -->
                 <VerticalStackLayout Spacing="8"
                     BindableLayout.ItemsSource="{Binding TodayItems}"
@@ -375,7 +390,9 @@
                 <!-- 右：以后 -->
                 <ScrollView Grid.Column="1">
                     <VerticalStackLayout Spacing="4">
-                        <Label Text="以后" Style="{StaticResource CardTitle}" />
+                        <Label Text="以后"
+                               Style="{StaticResource CardTitle}"
+                               Padding="10,0,0,0" />
                         <VerticalStackLayout Spacing="8"
                                              BindableLayout.ItemsSource="{Binding FloatingItems}"
                                              BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
@@ -392,37 +409,40 @@
                                             <BindableLayout.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ItemViewModel">
                                                     <Grid>
-                                                        <!-- 容器行：缩进 + 标题 + 进度 + 展开箭头，点击展开/收起 -->
-                                                        <Grid ColumnDefinitions="*,Auto"
-                                                              ColumnSpacing="6"
-                                                              IsVisible="{Binding IsContainer}"
-                                                              Padding="{Binding RowPadding}">
-                                                            <Grid.GestureRecognizers>
-                                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ProjectGroupViewModel}}, Path=ToggleContainerCommand}"
-                                                                                      CommandParameter="{Binding .}" />
-                                                            </Grid.GestureRecognizers>
-                                                            <HorizontalStackLayout Grid.Column="0" Spacing="6">
-                                                                <Label Text="{Binding Title}" FontSize="14" />
-                                                                <Label Text="{Binding StageProgressText}" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                                            </HorizontalStackLayout>
-                                                            <Label Grid.Column="1"
-                                                                   Text="{Binding StageToggleText}"
-                                                                   FontFamily="Segoe MDL2 Assets"
-                                                                   FontSize="12"
-                                                                   VerticalOptions="Center" />
-                                                        </Grid>
+                                                        <!-- 容器行：框套框。边框 + 底色按层数逐级加深，点击整框展开/收起 -->
+                                                        <Border IsVisible="{Binding IsContainer}"
+                                                                Margin="{Binding RowPadding}"
+                                                                Padding="8,6"
+                                                                BackgroundColor="{Binding ContainerBackground}"
+                                                                Stroke="{StaticResource PrimaryBrush}"
+                                                                StrokeThickness="1">
+                                                            <Border.StrokeShape>
+                                                                <RoundRectangle CornerRadius="8" />
+                                                            </Border.StrokeShape>
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                                <Grid.GestureRecognizers>
+                                                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ProjectGroupViewModel}}, Path=ToggleContainerCommand}" CommandParameter="{Binding .}" />
+                                                                </Grid.GestureRecognizers>
+                                                                <HorizontalStackLayout Grid.Column="0" Spacing="6">
+                                                                    <Label Text="{Binding Title}" FontSize="14" />
+                                                                    <Label Text="{Binding StageProgressText}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                                                </HorizontalStackLayout>
+                                                                <Label Grid.Column="1" Text="{Binding StageToggleText}" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalOptions="Center" />
+                                                            </Grid>
+                                                        </Border>
 
-                                                        <!-- 叶子行：缩进 + 叶子卡片（标题 + 副标题 + 铅笔） -->
+                                                        <!-- 叶子行：白底卡片 + 左边蓝色细边标归属，缩进表达层级 -->
                                                         <Border IsVisible="{Binding IsLeaf}"
                                                                 Style="{StaticResource CardStyle}"
-                                                                Padding="10,8"
+                                                                Padding="8,8,10,8"
                                                                 Margin="{Binding RowPadding}">
-                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                                            <Grid ColumnDefinitions="3,*,Auto" ColumnSpacing="8">
+                                                                <BoxView Grid.Column="0" Color="{StaticResource Primary}" WidthRequest="3" CornerRadius="2" VerticalOptions="Fill" />
+                                                                <VerticalStackLayout Grid.Column="1" Spacing="2">
                                                                     <Label Text="{Binding Title}" FontSize="14" />
                                                                     <Label Text="{Binding Subtitle}" Style="{StaticResource Caption}" />
                                                                 </VerticalStackLayout>
-                                                                <Button Grid.Column="1"
+                                                                <Button Grid.Column="2"
                                                                         Text="&#xE70F;"
                                                                         FontFamily="Segoe MDL2 Assets"
                                                                         Style="{StaticResource ChipButton}"

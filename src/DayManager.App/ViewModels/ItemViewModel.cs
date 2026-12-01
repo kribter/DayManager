@@ -313,9 +313,28 @@ public partial class ItemViewModel : ObservableObject
     public partial int Depth { get; set; }
 
     /// <summary>整行左缩进。直接绑 Grid.Padding，不需要值转换器。</summary>
-    public Thickness RowPadding => new(4 + Depth * 16, 8, 4, 8);
+    /// 【为什么每层从 16 收到 10】
+    /// 框套框之后，层级已经靠「框线 + 底色」表达，缩进只做轻微辅助；
+    /// 16px 一档叠三四层就把横向空间吃光了，手机端尤其明显。
+    public Thickness RowPadding => new(4 + Depth * 10, 8, 4, 8);
 
-    partial void OnDepthChanged(int value) => OnPropertyChanged(nameof(RowPadding));
+    /// <summary>容器框的底色，按层数逐级加深一档蓝。</summary>
+    /// 【为什么封顶在 3 档】超过 3 层再加深会越来越黑，看着像色块糊成一团；
+    /// 4 层及以上停在同一档，层级改由缩进和框线表达。
+    /// 【深色模式待做】现在只做浅色，深色下这几个浅蓝会偏亮，后面统一配。
+    public Color ContainerBackground => Depth switch
+    {
+        0 => Color.FromArgb("#FFFFFF"),
+        1 => Color.FromArgb("#F3F7FC"),
+        2 => Color.FromArgb("#EAF1F9"),
+        _ => Color.FromArgb("#E0EAF5"),
+    };
+
+    partial void OnDepthChanged(int value)
+    {
+        OnPropertyChanged(nameof(RowPadding));
+        OnPropertyChanged(nameof(ContainerBackground));
+    }
 
     /// <summary>
     /// 容器（阶段性目标）：没有完成按钮、不进分母，只显示下级进度。
