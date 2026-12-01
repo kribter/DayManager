@@ -2932,7 +2932,7 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
         models35.Contains("public bool? RepeatsDaily")
         && models35.Contains("public bool? NoVerdict")
         && tools35.Contains("CompletionMode.PerOccurrence")
-        && prog35.Contains("items.AddToDayAsync(request.Title.Trim(), day, time, ct)")
+        && prog35.Contains("items.AddToDayAsync(request.Title.Trim(), day, time, ct: ct)")
         && !models35.Contains("AddShape") && !tools35.Contains("ShapeButtonText"));
 
     // 真实临时库：把界面四种分流对应的仓储入口各调一遍，
