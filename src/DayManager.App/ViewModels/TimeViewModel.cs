@@ -1344,11 +1344,14 @@ partial class TimeViewModel
             }
         }
 
-        // 工作 = 任务计时 + 工作应用；娱乐 = 娱乐应用；其他 = 屏幕前但没归类的。
-        // 三段之和 = 任务计时 + 屏幕前时长 = AccountedSeconds，不会超过总时长。
-        var work = range.WorkSeconds + workApps;
+        // 三段严格拆 AccountedSeconds（"有记录的总时间"），加起来正好等于总计：
+        //   工作 = 任务计时（按下"开始"到"停"的那段）
+        //   娱乐 = 娱乐应用
+        //   其他 = 剩下没归类的
+        // 不叠加"工作应用时长"——设备时间与任务计时重叠时会被算两遍。
+        var work = range.WorkSeconds;
         var entertainment = range.EntertainmentSeconds;
-        var other = Math.Max(0, range.TotalSeconds - workApps - entertainment);
+        var other = Math.Max(0, range.AccountedSeconds - work - entertainment);
 
         var list = new List<DonutSegment>();
         if (work > 0)
