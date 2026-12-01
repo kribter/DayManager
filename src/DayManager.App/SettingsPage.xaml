@@ -321,6 +321,36 @@
                                 Command="{Binding SendTestNoticeCommand}" />
                     </VerticalStackLayout>
                 </Border>
+
+                <!-- ================= AI 主动开口（从时间页挪过来） ================= -->
+                <Border Style="{StaticResource CardStyle}"
+                        IsVisible="{Binding HasProactive}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="AI 主动开口"
+                                   Style="{StaticResource CardTitle}"
+                                   VerticalOptions="Center" />
+                            <Switch Grid.Column="1"
+                                    IsToggled="{Binding IsProactiveOn}" />
+                        </Grid>
+
+                        <Label Text="{Binding ProactiveRuleText}"
+                               Style="{StaticResource Caption}" />
+
+                        <Label Text="{Binding ProactiveStatusText}"
+                               Style="{StaticResource Caption}" />
+
+                        <Button Text="现在让它说一句"
+                                Style="{StaticResource ChipButton}"
+                                HorizontalOptions="Start"
+                                Command="{Binding TestProactiveCommand}" />
+                    </VerticalStackLayout>
+                </Border>
             </VerticalStackLayout>
         </ScrollView>
     </Grid>

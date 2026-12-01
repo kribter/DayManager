@@ -5,6 +5,7 @@ using DayManager.App.Services;
 using DayManager.Core.Ai;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
+using DayManager.Core.Proactive;
 using DayManager.Data.Repositories;
 
 namespace DayManager.App.ViewModels;
@@ -40,6 +41,7 @@ public partial class SettingsViewModel : ObservableObject
 
     private readonly ThemeService _theme;
     private readonly InterventionService? _intervention;
+    private readonly ProactiveNudgeService? _proactive;
 
     public SettingsViewModel(
         PolicyRepository policy,
@@ -49,7 +51,8 @@ public partial class SettingsViewModel : ObservableObject
         IWindowShell? shell = null,
         IAutoStartService? autoStart = null,
         ThemeService? theme = null,
-        InterventionService? intervention = null)
+        InterventionService? intervention = null,
+        ProactiveNudgeService? proactive = null)
     {
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
@@ -61,9 +64,22 @@ public partial class SettingsViewModel : ObservableObject
         _autoStart = autoStart;
         _theme = theme ?? new ThemeService(policy);
         _intervention = intervention;
+        _proactive = proactive;
 
-        // 娱乐提醒设置从库里读一次（构造函数不能 await，后台跑）。
-        if (_intervention is not null)
+        if (_proactive is not null)
+        {
+            // 服务那边状态一变就同步过来。它是定时跑的，平时完全静默——
+            // 界面上没有这句话，用户没法区分"还没到点儿"和"坏了"。
+            _proactive.StatusChanged += () =>
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    ProactiveStatusText = _proactive.StatusText;
+                    OnPropertyChanged(nameof(ProactiveStatusText));
+                });
+        }
+
+        // 娱乐提醒 / 主动开口设置从库里读一次（构造函数不能 await，后台跑）。
+        if (_intervention is not null || _proactive is not null)
         {
             _ = LoadPolicyAsync();
         }
@@ -91,6 +107,63 @@ public partial class SettingsViewModel : ObservableObject
     public bool IsThreshold60 => ThresholdMinutes == 60;
 
     public bool HasIntervention => _intervention is not null;
+
+    // ==================== AI 主动开口（从时间页挪过来） ====================
+
+    [ObservableProperty]
+    public partial bool IsProactiveOn { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string ProactiveStatusText { get; set; } = "还没检查过";
+
+    public bool HasProactive => _proactive is not null;
+
+    public string ProactiveRuleText =>
+        "早晨（8–11 点首次启动）说今天的计划；有开始时间的日程提前 10 分钟提醒；"
+        + "21 点后说一句晚间总结；连着三天完成率不到三成时会来谈一次。"
+        + "同一种一天只说一次，两次之间至少隔一小时。";
+
+    /// <summary>现在就让 AI 说一句（否则只能干等到晚上九点才知道它说得好不好）。</summary>
+    [RelayCommand]
+    private async Task TestProactiveAsync()
+    {
+        if (_proactive is null)
+        {
+            return;
+        }
+
+        ProactiveStatusText = "正在让 AI 想一句……";
+
+        try
+        {
+            var kind = DateTime.Now.Hour is >= 8 and < 11
+                ? DayManager.Core.Proactive.ProactiveKind.Morning
+                : DateTime.Now.Hour >= 21
+                    ? DayManager.Core.Proactive.ProactiveKind.Evening
+                    : DayManager.Core.Proactive.ProactiveKind.LowRate;
+
+            var text = await _proactive.SpeakNowAsync(kind, markAsFired: false);
+
+            ProactiveStatusText = string.IsNullOrWhiteSpace(text)
+                ? _proactive.StatusText
+                : $"说了：{text}";
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("试一句主动开口", ex);
+            ProactiveStatusText = $"没说出来：{ex.Message}";
+        }
+    }
+
+    partial void OnIsProactiveOnChanged(bool value)
+    {
+        if (_suppressPolicySave)
+        {
+            return;
+        }
+
+        _ = SavePolicyAsync(PolicyKeys.ProactiveEnabled, value ? "true" : "false");
+    }
 
     private bool _suppressPolicySave;
     private bool _policyLoaded;
@@ -161,11 +234,18 @@ public partial class SettingsViewModel : ObservableObject
         {
             var enabled = await _policy.GetBoolAsync(PolicyKeys.InterventionEnabled, true);
             var threshold = await _policy.GetIntAsync(PolicyKeys.ThresholdMinutes, 30);
+            var proactive = await _policy.GetBoolAsync(PolicyKeys.ProactiveEnabled, true);
 
             _suppressPolicySave = true;
             IsReminderOn = enabled;
             ThresholdMinutes = threshold;
+            IsProactiveOn = proactive;
             _suppressPolicySave = false;
+
+            if (_proactive is not null)
+            {
+                ProactiveStatusText = _proactive.StatusText;
+            }
         }
         catch (Exception ex)
         {
