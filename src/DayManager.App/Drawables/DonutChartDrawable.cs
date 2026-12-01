@@ -55,11 +55,11 @@ public class DonutChartDrawable : IDrawable
         }
 
         canvas.FontColor = Color.FromArgb("#212121");
-        canvas.FontSize = 20;
+        canvas.FontSize = 13;
         canvas.Font = Microsoft.Maui.Graphics.Font.DefaultBold;
-        canvas.DrawString(CenterText, cx - 45, cy - 16, 90, 22, HorizontalAlignment.Center, VerticalAlignment.Center);
+        canvas.DrawString(CenterText, cx - 62, cy - 14, 124, 20, HorizontalAlignment.Center, VerticalAlignment.Center);
 
-        canvas.FontSize = 10;
+        canvas.FontSize = 9;
         canvas.Font = Microsoft.Maui.Graphics.Font.Default;
         canvas.FontColor = Color.FromArgb("#8A8A8A");
         canvas.DrawString(CenterSubText, cx - 45, cy + 4, 90, 14, HorizontalAlignment.Center, VerticalAlignment.Center);

@@ -59,6 +59,7 @@ public partial class TimePage : ContentPage
         }
 
         _donut.Segments = list;
+        _donut.CenterText = string.IsNullOrEmpty(_viewModel.TotalText) ? "0" : _viewModel.TotalText;
         DonutChart.Invalidate();
     }
 }
