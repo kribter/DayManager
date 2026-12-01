@@ -46,6 +46,11 @@
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Spacing="0">
 
+                <Label Text="AI 设置"
+                       Style="{StaticResource CardTitle}"
+                       FontSize="15"
+                       Margin="0,0,0,10" />
+
                 <!-- ================= AI 接入（密钥） =================
 
                      【为什么放在第一张】

@@ -20,7 +20,7 @@ namespace DayManager.App;
 public partial class TimePage : ContentPage
 {
     private readonly TimeViewModel _viewModel;
-    private readonly UsageBarsDrawable _chart = new();
+    private readonly DonutChartDrawable _donut = new();
 
     public TimePage(TimeViewModel viewModel)
     {
@@ -28,7 +28,7 @@ public partial class TimePage : ContentPage
 
         BindingContext = _viewModel = viewModel;
 
-        Chart.Drawable = _chart;
+        DonutChart.Drawable = _donut;
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -52,7 +52,6 @@ public partial class TimePage : ContentPage
             return;
         }
 
-        _chart.Bars = _viewModel.Bars;
-        Chart.Invalidate();
+        DonutChart.Invalidate();
     }
 }
