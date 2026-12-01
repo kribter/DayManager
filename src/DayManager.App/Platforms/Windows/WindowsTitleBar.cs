@@ -531,7 +531,8 @@ public static class WindowsTitleBar
                 navElement.Resources["NavigationViewTopPaneBackground"] = Brush(AppColors.PageBg);
                 break;
             case Microsoft.UI.Xaml.Controls.TextBlock tb when tb.Name == "AppTitle":
-                tb.Foreground = Brush(AppColors.Text);
+                // 品牌名已进左侧边栏，左上角这行"DayManager"去掉。
+                tb.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
                 break;
             case Microsoft.UI.Xaml.Controls.StackPanel sp when sp.Name == "TopNavArea":
                 sp.Background = Brush(AppColors.PageBg);

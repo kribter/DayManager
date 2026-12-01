@@ -49,7 +49,7 @@ public class DonutChartDrawable : IDrawable
             var sweep = 360f * (seg.Value / total);
             canvas.StrokeColor = seg.Color;
             canvas.StrokeSize = thickness;
-            canvas.DrawArc(cx - radius, cy - radius, radius * 2, radius * 2, startAngle, startAngle + sweep, false, false);
+            canvas.DrawArc(cx - radius, cy - radius, radius * 2, radius * 2, startAngle, startAngle + sweep, true, false);
             startAngle += sweep;
         }
 

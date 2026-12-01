@@ -23,7 +23,7 @@
       ============================================================
     -->
     <Shell.FlyoutContent>
-        <Grid RowDefinitions="Auto,*" BackgroundColor="{AppThemeBinding Light=White, Dark=#1A1A1A}">
+        <Grid RowDefinitions="Auto,*" BackgroundColor="{AppThemeBinding Light=#F4F6FA, Dark=#141414}">
             <Label Grid.Row="0"
                    Text="DayManager"
                    FontSize="13"
