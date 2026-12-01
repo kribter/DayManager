@@ -6,10 +6,13 @@ namespace DayManager.App.Drawables;
 /// 时间分配环图。
 ///
 /// 【为什么不用现成图表库】
-/// 为一张环图引第三方依赖不值得；这里只要画几段圆弧 + 中心文字，
+/// 为一张环图引第三方依赖不值得；这里只要画环形扇区 + 中心文字，
 /// 用 GraphicsView 的 IDrawable 直接画，配色和环宽都能和原型完全对齐。
 ///
-/// 数据先走示例（工作/学习/娱乐/其他）；接真实分类时改 Segments 即可。
+/// 【为什么不用 canvas.DrawArc】
+/// WinUI 上实测 DrawArc 画不出来（弧被吞掉），而"环形扇区"本质是一个
+/// 内外两圈点围成的多边形——自己算点、FillPath 填充，不依赖任何弧线 API，
+/// 在任何平台都稳定。
 /// </summary>
 public class DonutChartDrawable : IDrawable
 {
@@ -29,8 +32,8 @@ public class DonutChartDrawable : IDrawable
     {
         var cx = dirtyRect.Center.X;
         var cy = dirtyRect.Center.Y;
-        var radius = MathF.Min(dirtyRect.Width, dirtyRect.Height) / 2f - 10f;
-        const float thickness = 14f;
+        var outer = MathF.Min(dirtyRect.Width, dirtyRect.Height) / 2f - 2f;
+        var inner = MathF.Max(0, outer - 14f);
 
         float total = 0;
         foreach (var s in Segments)
@@ -43,14 +46,12 @@ public class DonutChartDrawable : IDrawable
             total = 1;
         }
 
-        var startAngle = -90f;
+        var startDeg = -90f;
         foreach (var seg in Segments)
         {
             var sweep = 360f * (seg.Value / total);
-            canvas.StrokeColor = seg.Color;
-            canvas.StrokeSize = thickness;
-            canvas.DrawArc(cx - radius, cy - radius, radius * 2, radius * 2, startAngle, startAngle + sweep, true, false);
-            startAngle += sweep;
+            DrawRingSegment(canvas, cx, cy, outer, inner, startDeg, sweep, seg.Color);
+            startDeg += sweep;
         }
 
         canvas.FontColor = Color.FromArgb("#212121");
@@ -62,5 +63,43 @@ public class DonutChartDrawable : IDrawable
         canvas.Font = Microsoft.Maui.Graphics.Font.Default;
         canvas.FontColor = Color.FromArgb("#8A8A8A");
         canvas.DrawString(CenterSubText, cx - 45, cy + 4, 90, 14, HorizontalAlignment.Center, VerticalAlignment.Center);
+    }
+
+    /// <summary>用多边形近似一个环形扇区：外圈点顺时针走一遍，再沿内圈逆着走回来。</summary>
+    private static void DrawRingSegment(
+        ICanvas canvas, float cx, float cy, float outer, float inner, float startDeg, float sweepDeg, Color color)
+    {
+        if (sweepDeg <= 0.01f)
+        {
+            return;
+        }
+
+        const int steps = 48;
+        var path = new PathF();
+
+        for (var i = 0; i <= steps; i++)
+        {
+            var a = (startDeg + sweepDeg * i / steps) * MathF.PI / 180f;
+            var x = cx + outer * MathF.Cos(a);
+            var y = cy + outer * MathF.Sin(a);
+            if (i == 0)
+            {
+                path.MoveTo(x, y);
+            }
+            else
+            {
+                path.LineTo(x, y);
+            }
+        }
+
+        for (var i = steps; i >= 0; i--)
+        {
+            var a = (startDeg + sweepDeg * i / steps) * MathF.PI / 180f;
+            path.LineTo(cx + inner * MathF.Cos(a), cy + inner * MathF.Sin(a));
+        }
+
+        path.Close();
+        canvas.FillColor = color;
+        canvas.FillPath(path);
     }
 }

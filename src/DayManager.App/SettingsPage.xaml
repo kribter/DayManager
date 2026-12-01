@@ -213,16 +213,13 @@
                         <Label Text="外观"
                                Style="{StaticResource CardTitle}" />
 
-                        <HorizontalStackLayout Spacing="16">
-                            <RadioButton Content="跟随系统"
-                                         GroupName="AppTheme"
-                                         IsChecked="{Binding IsThemeSystem}" />
+                        <HorizontalStackLayout Spacing="12">
                             <RadioButton Content="浅色"
-                                         GroupName="AppTheme"
-                                         IsChecked="{Binding IsThemeLight}" />
-                            <RadioButton Content="深色"
-                                         GroupName="AppTheme"
-                                         IsChecked="{Binding IsThemeDark}" />
+                                         IsChecked="True"
+                                         IsEnabled="False" />
+                            <Label Text="深色模式暂未支持，后续再开"
+                                   Style="{StaticResource Caption}"
+                                   VerticalOptions="Center" />
                         </HorizontalStackLayout>
                     </VerticalStackLayout>
                 </Border>
