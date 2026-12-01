@@ -62,26 +62,11 @@
                                               CommandParameter="{Binding .}" />
                         <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                     </Border.GestureRecognizers>
-                    <Grid ColumnDefinitions="Auto,*,Auto"
+                    <Grid ColumnDefinitions="*,Auto"
                           ColumnSpacing="8"
                           Padding="0">
 
                 <!-- 中间：标题 + 状态徽章 + 一行说明（时间/逾期/已进行时长） -->
-                <Button Grid.Column="0"
-                    Text="&#xE73E;"
-                    FontFamily="Segoe MDL2 Assets"
-                    FontSize="16"
-                    TextColor="{Binding CheckColor}"
-                    BackgroundColor="Transparent"
-                    BorderWidth="0"
-                    WidthRequest="32"
-                    HeightRequest="32"
-                    MinimumWidthRequest="0"
-                    MinimumHeightRequest="0"
-                    ToolTipProperties.Text="完成"
-                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
-                    CommandParameter="{Binding .}"
-                    VerticalOptions="Center" />
                 <VerticalStackLayout Grid.Column="0"
                                      Spacing="2"
                                      VerticalOptions="Center">
@@ -144,30 +129,44 @@
                 </VerticalStackLayout>
 
                 <!-- 右侧：先做 10 分钟 + 详情/编辑铅笔。点击卡片=开始暂停，左滑完成、右滑推迟在卡片手势层。 -->
-                <HorizontalStackLayout Grid.Column="3" Spacing="4" VerticalOptions="Center">
+                <HorizontalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                    <Button Text="&#xE73E;"
+                            FontFamily="Segoe MDL2 Assets"
+                            Style="{StaticResource ChipButton}"
+                            FontSize="14"
+                            TextColor="{Binding CheckColor}"
+                            Padding="0"
+                            WidthRequest="40"
+                            ToolTipProperties.Text="完成"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
+                            CommandParameter="{Binding .}" />
                     <Button Text="10"
                             Style="{StaticResource ChipButton}"
-                            FontSize="11"
-                            Padding="8,2"
+                            FontSize="13"
+                            Padding="0"
+                            WidthRequest="40"
                             ToolTipProperties.Text="先做 10 分钟"
                             IsVisible="{Binding CanFocus}"
                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}"
                             CommandParameter="{Binding .}" />
-                <Button
-                        Text="&#xE70F;"
-                        FontFamily="Segoe MDL2 Assets"
-                        Style="{StaticResource ChipButton}"
-                        WidthRequest="40"
-                        ToolTipProperties.Text="详情 / 编辑"
-                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditItemCommand}"
-                        CommandParameter="{Binding .}" />
-                        <Button Text="&#xE74D;"
-                                FontFamily="Segoe MDL2 Assets"
-                                Style="{StaticResource ChipButton}"
-                                WidthRequest="40"
-                                ToolTipProperties.Text="删除"
-                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=DeleteItemCommand}"
-                                CommandParameter="{Binding .}" />
+                    <Button Text="&#xE70F;"
+                            FontFamily="Segoe MDL2 Assets"
+                            Style="{StaticResource ChipButton}"
+                            FontSize="14"
+                            Padding="0"
+                            WidthRequest="40"
+                            ToolTipProperties.Text="详情 / 编辑"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditItemCommand}"
+                            CommandParameter="{Binding .}" />
+                    <Button Text="&#xE74D;"
+                            FontFamily="Segoe MDL2 Assets"
+                            Style="{StaticResource ChipButton}"
+                            FontSize="14"
+                            Padding="0"
+                            WidthRequest="40"
+                            ToolTipProperties.Text="删除"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=DeleteItemCommand}"
+                            CommandParameter="{Binding .}" />
                 </HorizontalStackLayout>
                     </Grid>
                 </Border>
@@ -479,32 +478,28 @@
                                                                                       CommandParameter="{Binding .}" />
                                                                 <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                                                             </Border.GestureRecognizers>
-                                                            <Grid ColumnDefinitions="3,Auto,*,Auto" ColumnSpacing="8">
+                                                            <Grid ColumnDefinitions="3,*,Auto" ColumnSpacing="8">
                                                                 <BoxView Grid.Column="0" Color="{StaticResource Primary}" WidthRequest="3" CornerRadius="2" VerticalOptions="Fill" />
-                                                                <Button Grid.Column="1"
-                                                                    Text="&#xE73E;"
-                                                                    FontFamily="Segoe MDL2 Assets"
-                                                                    FontSize="16"
-                                                                    TextColor="{Binding CheckColor}"
-                                                                    BackgroundColor="Transparent"
-                                                                    BorderWidth="0"
-                                                                    WidthRequest="32"
-                                                                    HeightRequest="32"
-                                                                    MinimumWidthRequest="0"
-                                                                    MinimumHeightRequest="0"
-                                                                    ToolTipProperties.Text="完成"
-                                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
-                                                                    CommandParameter="{Binding .}"
-                                                                    VerticalOptions="Center" />
                                                                 <VerticalStackLayout Grid.Column="1" Spacing="2">
                                                                     <Label Text="{Binding Title}" FontSize="14" />
                                                                     <Label Text="{Binding Subtitle}" Style="{StaticResource Caption}" />
                                                                 </VerticalStackLayout>
                                                                 <HorizontalStackLayout Grid.Column="2" Spacing="4" VerticalOptions="Center">
+                                                                    <Button Text="&#xE73E;"
+                                                                            FontFamily="Segoe MDL2 Assets"
+                                                                            Style="{StaticResource ChipButton}"
+                                                                            FontSize="14"
+                                                                            TextColor="{Binding CheckColor}"
+                                                                            Padding="0"
+                                                                            WidthRequest="40"
+                                                                            ToolTipProperties.Text="完成"
+                                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
+                                                                            CommandParameter="{Binding .}" />
                                                                     <Button Text="10"
                                                                             Style="{StaticResource ChipButton}"
-                                                                            FontSize="11"
-                                                                            Padding="8,2"
+                                                                            FontSize="13"
+                                                                            Padding="0"
+                                                                            WidthRequest="40"
                                                                             ToolTipProperties.Text="先做 10 分钟"
                                                                             IsVisible="{Binding CanFocus}"
                                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}"
@@ -512,12 +507,17 @@
                                                                     <Button Text="&#xE70F;"
                                                                             FontFamily="Segoe MDL2 Assets"
                                                                             Style="{StaticResource ChipButton}"
+                                                                            FontSize="14"
+                                                                            Padding="0"
                                                                             WidthRequest="40"
+                                                                            ToolTipProperties.Text="详情 / 编辑"
                                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditItemCommand}"
                                                                             CommandParameter="{Binding .}" />
                                                                     <Button Text="&#xE74D;"
                                                                             FontFamily="Segoe MDL2 Assets"
                                                                             Style="{StaticResource ChipButton}"
+                                                                            FontSize="14"
+                                                                            Padding="0"
                                                                             WidthRequest="40"
                                                                             ToolTipProperties.Text="删除"
                                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=DeleteItemCommand}"
