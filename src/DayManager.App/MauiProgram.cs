@@ -248,8 +248,10 @@ public static class MauiProgram
 		builder.Services.AddTransient<MainPage>();
 
 		// 对话页是核心界面，默认落在它上面（决策 D12）。
-		builder.Services.AddTransient<ChatPage>();
-		builder.Services.AddTransient<ChatViewModel>();
+		// 对话页和它的 ViewModel 都做单例：切换侧边栏时复用同一个实例，
+		// 消息不会被清空重建（之前 Transient 每次切回来要重新加载，会闪一下）。
+		builder.Services.AddSingleton<ChatPage>();
+		builder.Services.AddSingleton<ChatViewModel>();
 
 		// 大任务（M6）：列表页 + 详情页。
 		// 用 Transient 是因为它们带着当前项目的状态，每次导航进来都该是干净的。
