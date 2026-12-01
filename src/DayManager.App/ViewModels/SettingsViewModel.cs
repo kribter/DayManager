@@ -4,6 +4,7 @@ using DayManager.App.Drawables;
 using DayManager.App.Services;
 using DayManager.Core.Ai;
 using DayManager.Core.Enums;
+using DayManager.Core.Intervention;
 using DayManager.Data.Repositories;
 
 namespace DayManager.App.ViewModels;
@@ -38,6 +39,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IAutoStartService? _autoStart;
 
     private readonly ThemeService _theme;
+    private readonly InterventionService? _intervention;
 
     public SettingsViewModel(
         PolicyRepository policy,
@@ -46,7 +48,8 @@ public partial class SettingsViewModel : ObservableObject
         ApiClient? api = null,
         IWindowShell? shell = null,
         IAutoStartService? autoStart = null,
-        ThemeService? theme = null)
+        ThemeService? theme = null,
+        InterventionService? intervention = null)
     {
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
@@ -57,7 +60,121 @@ public partial class SettingsViewModel : ObservableObject
         _shell = shell;
         _autoStart = autoStart;
         _theme = theme ?? new ThemeService(policy);
+        _intervention = intervention;
+
+        // 娱乐提醒设置从库里读一次（构造函数不能 await，后台跑）。
+        if (_intervention is not null)
+        {
+            _ = LoadPolicyAsync();
+        }
     }
+
+    // ==================== 娱乐超时提醒（从时间页挪过来） ====================
+
+    /// <summary>干预引擎，界面直接绑它的状态文字。</summary>
+    public InterventionService? Intervention => _intervention;
+
+    [ObservableProperty]
+    public partial bool IsReminderOn { get; set; } = true;
+
+    [ObservableProperty]
+    public partial int ThresholdMinutes { get; set; } = 30;
+
+    public string ThresholdText => $"连续用同一个娱乐应用超过 {ThresholdMinutes} 分钟，弹一条系统通知";
+
+    public bool IsThreshold15 => ThresholdMinutes == 15;
+
+    public bool IsThreshold30 => ThresholdMinutes == 30;
+
+    public bool IsThreshold45 => ThresholdMinutes == 45;
+
+    public bool IsThreshold60 => ThresholdMinutes == 60;
+
+    public bool HasIntervention => _intervention is not null;
+
+    private bool _suppressPolicySave;
+    private bool _policyLoaded;
+
+    partial void OnIsReminderOnChanged(bool value)
+    {
+        if (_suppressPolicySave)
+        {
+            return;
+        }
+
+        _ = SavePolicyAsync(PolicyKeys.InterventionEnabled, value ? "true" : "false");
+    }
+
+    partial void OnThresholdMinutesChanged(int value)
+    {
+        OnPropertyChanged(nameof(ThresholdText));
+        OnPropertyChanged(nameof(IsThreshold15));
+        OnPropertyChanged(nameof(IsThreshold30));
+        OnPropertyChanged(nameof(IsThreshold45));
+        OnPropertyChanged(nameof(IsThreshold60));
+
+        if (_suppressPolicySave)
+        {
+            return;
+        }
+
+        _ = SavePolicyAsync(PolicyKeys.ThresholdMinutes, value.ToString());
+    }
+
+    [RelayCommand]
+    private void SetThreshold(string raw)
+    {
+        if (int.TryParse(raw, out var minutes) && minutes > 0 && minutes != ThresholdMinutes)
+        {
+            ThresholdMinutes = minutes;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendTestNoticeAsync()
+    {
+        if (_intervention?.SendTestNotice() == true)
+        {
+            return;
+        }
+
+        var page = CurrentPage;
+        if (page is not null)
+        {
+            await page.DisplayAlertAsync(
+                "没发出去",
+                "系统通知被拦住了。到 Windows 设置 → 系统 → 通知里看看 DayManager 是不是被关掉或静音了。",
+                "好");
+        }
+    }
+
+    private async Task LoadPolicyAsync()
+    {
+        if (_policyLoaded)
+        {
+            return;
+        }
+
+        _policyLoaded = true;
+
+        try
+        {
+            var enabled = await _policy.GetBoolAsync(PolicyKeys.InterventionEnabled, true);
+            var threshold = await _policy.GetIntAsync(PolicyKeys.ThresholdMinutes, 30);
+
+            _suppressPolicySave = true;
+            IsReminderOn = enabled;
+            ThresholdMinutes = threshold;
+            _suppressPolicySave = false;
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("读取干预设置", ex);
+        }
+    }
+
+    private static Page? CurrentPage =>
+        Application.Current?.Windows.Count > 0 ? Application.Current.Windows[0].Page : null;
 
     // ==================== AI 接入（密钥） ====================
 

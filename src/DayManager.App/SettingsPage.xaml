@@ -24,11 +24,6 @@
       【为什么返回按钮自己做】
       系统导航栏那个箭头又小又浅，详情页踩过一次。
       这一页唯一的出口要一眼看得见，所以放左上、用 BackButton 样式。
-
-      【留在这页之外的两条】
-      AI 主动开口（有心跳、有"现在说一句"，每天瞄一眼）和
-      娱乐超时提醒（看着今天的数据才想起改）都留在时间页——
-      它们不是"填一次就忘"的东西，搬走反而割裂。
       ============================================================
     -->
 
@@ -51,159 +46,108 @@
                        FontSize="15"
                        Margin="0,0,0,10" />
 
-                <!-- ================= AI 接入（密钥） =================
+                <!-- 顶部两栏：AI 接入 | AI 怎么说话 -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
 
-                     【为什么放在第一张】
-                     拿到这个软件的人，第一件必须做的事就是填自己的密钥——
-                     不填的话 AI 一句都说不了。它排在"最需要先解决"的位置。
+                    <!-- ================= AI 接入（密钥） =================
+                         【为什么放在第一张】拿到软件的人第一件必须做的事就是填密钥。
+                         【为什么密钥在这里填】界面填 → 存系统凭据区（注册表）→ 随请求交给本机后端，
+                         后端用完即弃、不写盘。发出去的包里干净得像刚出厂。 -->
+                    <Border Grid.Column="0"
+                            Style="{StaticResource CardStyle}"
+                            Padding="16,14">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="12" />
+                        </Border.StrokeShape>
 
-                     【为什么密钥要在这里填，而不是放进某个配置文件】
-                     这个软件是要能发给别人用的。写在程序目录里的任何一行密钥，
-                     都会在"打包发给朋友"的那一步跟着走——他一打开就在烧我的额度。
-                     所以：界面填 → 存系统凭据区（Windows 是注册表，不随安装目录走）
-                     → 随每次请求交给本机后端 → 后端用完即弃，不写盘。
-                     这样发出去的包里干净得像刚出厂。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="AI 接入"
+                                   Style="{StaticResource CardTitle}" />
 
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="AI 接入"
-                               Style="{StaticResource CardTitle}" />
+                            <Label Text="这是你自己的密钥，只存在这台机器上，不会跟着软件一起发给别人。"
+                                   Style="{StaticResource Caption}" />
 
-                        <Label Text="这是你自己的密钥，只存在这台机器上，不会跟着软件一起发给别人。"
-                               Style="{StaticResource Caption}" />
+                            <Entry Placeholder="密钥，一般是 sk- 开头的一长串"
+                                   Text="{Binding AiKeyInput}"
+                                   IsPassword="True"
+                                   Unfocused="OnAiKeyUnfocused" />
 
-                        <Entry Placeholder="密钥，一般是 sk- 开头的一长串"
-                               Text="{Binding AiKeyInput}"
-                               IsPassword="True"
-                               Unfocused="OnAiKeyUnfocused" />
+                            <Entry Placeholder="接口地址（留空用 DeepSeek）"
+                                   Text="{Binding AiBaseUrlInput}"
+                                   Unfocused="OnAiKeyUnfocused" />
 
-                        <Entry Placeholder="接口地址（留空用 DeepSeek）"
-                               Text="{Binding AiBaseUrlInput}"
-                               Unfocused="OnAiKeyUnfocused" />
+                            <Entry Placeholder="模型名（留空用 deepseek-chat）"
+                                   Text="{Binding AiModelInput}"
+                                   Unfocused="OnAiKeyUnfocused" />
 
-                        <Entry Placeholder="模型名（留空用 deepseek-chat）"
-                               Text="{Binding AiModelInput}"
-                               Unfocused="OnAiKeyUnfocused" />
+                            <Entry Placeholder="联网搜索密钥（可选，不填就不上网查）"
+                                   Text="{Binding SearchKeyInput}"
+                                   IsPassword="True"
+                                   Unfocused="OnAiKeyUnfocused" />
 
-                        <!-- 联网搜索的密钥（博查 / Tavily，和聊天是两家不同的服务）
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Label Text="{Binding AiStatusText}"
+                                       Style="{StaticResource Caption}"
+                                       VerticalOptions="Center" />
+                                <Button Grid.Column="1"
+                                        Text="{Binding AiTestButtonText}"
+                                        Style="{StaticResource ChipButton}"
+                                        Command="{Binding TestAiCommand}"
+                                        IsEnabled="{Binding IsTestingAi, Converter={StaticResource Not}}"
+                                        HorizontalOptions="End" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
 
-                             【为什么它留空也能用】
-                             "上网查一下"是加分项：AI 只有在拆大事、需要真实信息时才用得上。
-                             没填就不查，它会在 reply 里说明"这部分可能不全"——
-                             所以这里绝不能拦着谁，也不能让人误以为没填就不能用 AI。
-                             留空是正常的，只是少了这项能力。 -->
-                        <Entry Placeholder="联网搜索密钥（可选，不填就不上网查）"
-                               Text="{Binding SearchKeyInput}"
-                               IsPassword="True"
-                               Unfocused="OnAiKeyUnfocused" />
+                    <!-- ================= AI 怎么说话 ================= -->
+                    <Border Grid.Column="1"
+                            Style="{StaticResource CardStyle}"
+                            Padding="16,14">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="12" />
+                        </Border.StrokeShape>
 
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <Label Text="{Binding AiStatusText}"
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="AI 怎么说话、长什么样"
+                                   Style="{StaticResource CardTitle}" />
+
+                            <HorizontalStackLayout Spacing="16">
+                                <RadioButton Content="克制"
+                                             GroupName="AiTone"
+                                             IsChecked="{Binding IsToneReserved}" />
+                                <RadioButton Content="温和"
+                                             GroupName="AiTone"
+                                             IsChecked="{Binding IsToneWarm}" />
+                                <RadioButton Content="直接"
+                                             GroupName="AiTone"
+                                             IsChecked="{Binding IsToneDirect}" />
+                            </HorizontalStackLayout>
+
+                            <Label Text="{Binding ToneHint}"
+                                   Style="{StaticResource Caption}" />
+
+                            <Editor Placeholder="它是谁、你俩什么关系、怎么称呼你、要不要夸你、能说多长——都能写，换行随意。&#xA;比如：像个一起熬夜的朋友，做完事别光说知道了，要说具体做完了哪件事；别叫我加油。"
+                                    Text="{Binding AiPersona}"
+                                    MaxLength="500"
+                                    AutoSize="TextChanges"
+                                    Unfocused="OnPersonaUnfocused" />
+
+                            <Label Text="{Binding PersonaCountText}"
                                    Style="{StaticResource Caption}"
-                                   VerticalOptions="Center" />
-                            <Button Grid.Column="1"
-                                    Text="{Binding AiTestButtonText}"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding TestAiCommand}"
-                                    IsEnabled="{Binding IsTestingAi, Converter={StaticResource Not}}"
-                                    HorizontalOptions="End" />
-                        </Grid>
-                    </VerticalStackLayout>
-                </Border>
+                                   HorizontalOptions="End" />
 
-                <!-- ================= AI 怎么说话 =================
+                            <!-- 两边头像：合并成一行，左 AI 右我 -->
+                            <Label Text="头像"
+                                   Style="{StaticResource Caption}"
+                                   Margin="0,2,0,0" />
 
-                     【为什么这里要放三档，外加一个能自己写的地方】
-                     "AI 该怎么跟我说话"是口味问题，而口味会变：
-                     某段时间想听两句人话，另一段时间一句多余的话都是骚扰。
-                     定死一种等于替他做一个他每隔一阵就会反悔的决定。
-                     三档是我们猜的，猜不全——他心里那句话往往比我们设计的任何一档都准，
-                     所以再留一个能自己写的口子。
-
-                     【为什么那个人设框要能写多行、而且是被全部放开的那一段】
-                     它原先是个单行输入框，只能塞一句话。
-                     实测的结果是：有人写了"一只猫娘"，AI 能做到的极限
-                     只是在句末加个"喵"——因为篇幅、要不要夸人这些
-                     原先和真正的硬规矩锁在一起，谁也改不动。
-                     现在只锁输出格式、不许编造、拆分与额度这几类真正的功能，
-                     身份、口癖、篇幅、要不要夸人，全交给他写。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="AI 怎么说话、长什么样"
-                               Style="{StaticResource CardTitle}" />
-
-                        <HorizontalStackLayout Spacing="16">
-                            <RadioButton Content="克制"
-                                         GroupName="AiTone"
-                                         IsChecked="{Binding IsToneReserved}" />
-                            <RadioButton Content="温和"
-                                         GroupName="AiTone"
-                                         IsChecked="{Binding IsToneWarm}" />
-                            <RadioButton Content="直接"
-                                         GroupName="AiTone"
-                                         IsChecked="{Binding IsToneDirect}" />
-                        </HorizontalStackLayout>
-
-                        <Label Text="{Binding ToneHint}"
-                               Style="{StaticResource Caption}" />
-
-                        <!-- 多行：一句话的人设想表达的东西往往不止一行。
-                             MaxLength 只在这里挡一下，后端拼提示词时还会按同一个上限再截一次。 -->
-                        <Editor Placeholder="它是谁、你俩什么关系、怎么称呼你、要不要夸你、能说多长——都能写，换行随意。&#xA;比如：像个一起熬夜的朋友，做完事别光说知道了，要说具体做完了哪件事；别叫我加油。"
-                                Text="{Binding AiPersona}"
-                                MaxLength="500"
-                                AutoSize="TextChanges"
-                                Unfocused="OnPersonaUnfocused" />
-
-                        <Label Text="{Binding PersonaCountText}"
-                               Style="{StaticResource Caption}"
-                               HorizontalOptions="End" />
-
-                        <Label Text="AI 对你的理解（画像里「聊出来的」那一半，你直接改）"
-                               Style="{StaticResource Caption}"
-                               Margin="0,12,0,0" />
-                        <Editor Placeholder="AI 对你的理解：比如「他是夜猫子，晚上效率高」「他做数学题容易低估时长」。写错了或它理解偏了，直接在这里改。"
-                                Text="{Binding AiUnderstanding}"
-                                AutoSize="TextChanges"
-                                Unfocused="OnUnderstandingUnfocused" />
-
-                        <!-- ================= 两边头像 =================
-
-                             【为什么头像放在这一张卡里，不单独开一张】
-                             它和"怎么说话"是同一件事的两半：一个是它说什么，一个是它看起来是谁。
-                             分成两张卡，他会以为这是两个互不相关的设置，
-                             而实际上它们一起决定"对面坐着的是个什么东西"。
-
-                             【为什么默认图形不是猫耳】
-                             人设是他自己能改的（今天猫娘、明天损友、后天教练），
-                             而头像长在界面上，不会跟着人设变。
-                             画一个具体的形象，等于替他把人设定死了——
-                             哪天换成"教练"，旁边还顶着一对猫耳朵就讲不通。
-                             想要猫耳：用下面这个按钮选一张自己喜欢的图就行。 -->
-                        <Label Text="头像"
-                               Style="{StaticResource Caption}"
-                               Margin="0,2,0,0" />
-
-                        <HorizontalStackLayout Spacing="10">
-                            <GraphicsView x:Name="AiAvatarPreview"
-                                          WidthRequest="36"
-                                          HeightRequest="36"
-                                          VerticalOptions="Center"
-                                          Drawable="{Binding AiAvatar}" />
-
-                            <VerticalStackLayout Spacing="4"
-                                                 VerticalOptions="Center">
-                                <HorizontalStackLayout Spacing="6">
+                            <HorizontalStackLayout Spacing="10">
+                                <GraphicsView x:Name="AiAvatarPreview"
+                                              WidthRequest="36"
+                                              HeightRequest="36"
+                                              VerticalOptions="Center"
+                                              Drawable="{Binding AiAvatar}" />
+                                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
                                     <Button Text="给 AI 换一张"
                                             Style="{StaticResource ChipButton}"
                                             Command="{Binding PickAiAvatarCommand}" />
@@ -212,27 +156,17 @@
                                             Command="{Binding ClearAiAvatarCommand}"
                                             IsVisible="{Binding HasCustomAiAvatar}" />
                                 </HorizontalStackLayout>
+                            </HorizontalStackLayout>
 
-                                <Label Text="默认是那个日历格子，和程序图标一个意思。"
-                                       Style="{StaticResource Caption}" />
-                            </VerticalStackLayout>
-                        </HorizontalStackLayout>
-
-                        <!-- 你自己那一侧。为什么两边都要：见 ChatBubble.ShowMyAvatar 里的说明——
-                             两边都是空的占位符时才会变成两排圆点，默认图形一个是蓝格子、一个是灰人影，
-                             反倒互相解释了谁是谁。 -->
-                        <HorizontalStackLayout Spacing="10"
-                                               Margin="0,6,0,0">
-                            <GraphicsView x:Name="MyAvatarPreview"
-                                          WidthRequest="36"
-                                          HeightRequest="36"
-                                          VerticalOptions="Center"
-                                          Drawable="{Binding MyAvatar}" />
-
-                            <VerticalStackLayout Spacing="4"
-                                                 VerticalOptions="Center">
-                                <HorizontalStackLayout Spacing="6">
-                                    <Button Text="给我自己换一张"
+                            <HorizontalStackLayout Spacing="10"
+                                                   Margin="0,6,0,0">
+                                <GraphicsView x:Name="MyAvatarPreview"
+                                              WidthRequest="36"
+                                              HeightRequest="36"
+                                              VerticalOptions="Center"
+                                              Drawable="{Binding MyAvatar}" />
+                                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                    <Button Text="给我换一张"
                                             Style="{StaticResource ChipButton}"
                                             Command="{Binding PickMyAvatarCommand}" />
                                     <Button Text="恢复默认"
@@ -240,28 +174,34 @@
                                             Command="{Binding ClearMyAvatarCommand}"
                                             IsVisible="{Binding HasCustomMyAvatar}" />
                                 </HorizontalStackLayout>
+                            </HorizontalStackLayout>
 
-                                <Label Text="默认是个人影。你的气泡靠右，它显示在右下角。"
-                                       Style="{StaticResource Caption}" />
-                            </VerticalStackLayout>
-                        </HorizontalStackLayout>
+                            <Label Text="下一句话就生效，不用重启。"
+                                   Style="{StaticResource Caption}" />
+                        </VerticalStackLayout>
+                    </Border>
+                </Grid>
 
-                        <Label Text="选完复制一份压成 256 存本机，原图删了也不影响。"
+                <!-- ================= AI 对你的理解（独立卡片） ================= -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="AI 对你的理解"
+                               Style="{StaticResource CardTitle}" />
+                        <Label Text="画像里「聊出来的」那一半，你直接改。"
                                Style="{StaticResource Caption}" />
-
-                        <Label Text="下一句话就生效，不用重启。能改篇幅和口气（比如写「别夸我」），改不了输出格式和那些硬规矩。"
-                               Style="{StaticResource Caption}" />
+                        <Editor Placeholder="比如「他是夜猫子，晚上效率高」「他做数学题容易低估时长」。写错了或它理解偏了，直接在这里改。"
+                                Text="{Binding AiUnderstanding}"
+                                AutoSize="TextChanges"
+                                Unfocused="OnUnderstandingUnfocused" />
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- ================= 外观 =================
-
-                     【为什么要放"跟随系统 / 浅色 / 深色"三档，而不是一个开关】
-                     系统是浅色、其它软件各自深色是非常常见的组合
-                     （编辑器、浏览器、终端常被手动设成深色）。
-                     只做"跟随系统"的话，这个软件会是他屏幕上唯一一块白的；
-                     只做"深色开关"的话，白天又得手动切回来。
-                     三档里"跟随系统"是默认值，另两档留给"我就是想让它深一点"的时刻。 -->
+                <!-- ================= 外观 ================= -->
                 <Border Style="{StaticResource CardStyle}"
                         Margin="0,12,0,0"
                         Padding="16,14">
@@ -273,9 +213,6 @@
                         <Label Text="外观"
                                Style="{StaticResource CardTitle}" />
 
-                        <!-- RadioButton 的 GroupName 保证三选一，
-                             选中态直接绑到 ViewModel 的三个布尔上，
-                             不需要"点了之后再把另外两个取消"这种代码。 -->
                         <HorizontalStackLayout Spacing="16">
                             <RadioButton Content="跟随系统"
                                          GroupName="AppTheme"
@@ -287,18 +224,10 @@
                                          GroupName="AppTheme"
                                          IsChecked="{Binding IsThemeDark}" />
                         </HorizontalStackLayout>
-
-                        <Label Text="选完立刻生效，不用重启。写下来是给开机自启用的——不然下次开机又变回系统那一档。"
-                               Style="{StaticResource Caption}" />
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- ================= 后台与开机 =================
-
-                     【为什么这一块必须摆出来】
-                     "窗口不见了但程序还在跑"这件事如果只有一个地方能改（托盘菜单），
-                     人要么不知道它存在，要么知道了也不知道怎么关掉。
-                     而"以为关掉了其实还在后台记着"是比任何 bug 都严重的失信。 -->
+                <!-- ================= 后台与开机 ================= -->
                 <Border Style="{StaticResource CardStyle}"
                         IsVisible="{Binding HasShellControls}"
                         Margin="0,12,0,0"
@@ -319,15 +248,77 @@
                             <Button Text="{Binding CloseToTrayText}"
                                     Style="{StaticResource ChipButton}"
                                     Command="{Binding ToggleCloseToTrayCommand}" />
+
+                            <Button Text="现在就藏到托盘"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding HideToTrayCommand}" />
                         </HorizontalStackLayout>
 
                         <Label Text="藏起来之后，使用时长照记、提醒照弹。任务栏不再占位置，托盘里能把它叫回来。"
                                Style="{StaticResource Caption}" />
+                    </VerticalStackLayout>
+                </Border>
 
-                        <Button Text="现在就藏到托盘"
+                <!-- ================= 娱乐超时提醒（从时间页挪过来） ================= -->
+                <Border Style="{StaticResource CardStyle}"
+                        IsVisible="{Binding HasIntervention}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="娱乐超时提醒"
+                                   Style="{StaticResource CardTitle}"
+                                   VerticalOptions="Center" />
+                            <Switch Grid.Column="1"
+                                    IsToggled="{Binding IsReminderOn}" />
+                        </Grid>
+                        <Label Text="{Binding ThresholdText}"
+                               Style="{StaticResource Caption}" />
+                        <HorizontalStackLayout Spacing="6">
+                            <Button Text="15 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="15">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold15}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="30 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="30">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold30}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="45 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="45">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold45}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="60 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="60">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold60}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                        </HorizontalStackLayout>
+                        <Button Text="发一条测试通知"
                                 Style="{StaticResource ChipButton}"
                                 HorizontalOptions="Start"
-                                Command="{Binding HideToTrayCommand}" />
+                                Command="{Binding SendTestNoticeCommand}" />
                     </VerticalStackLayout>
                 </Border>
             </VerticalStackLayout>

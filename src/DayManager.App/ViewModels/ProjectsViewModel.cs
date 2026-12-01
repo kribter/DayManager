@@ -136,10 +136,15 @@ public partial class ProjectsViewModel : ObservableObject
         {
             var summaries = await _projects.GetActiveWithProgressAsync();
 
+            // 每个项目挂上子任务树，卡片里直接展开容器。
+            var withItems = await _projects.GetAllWithItemsAsync();
+            var itemsByProject = withItems.ToDictionary(x => x.Project.Id, x => x.Items);
+
             Projects.Clear();
             foreach (var s in summaries)
             {
-                Projects.Add(new ProjectCardViewModel(s));
+                itemsByProject.TryGetValue(s.Id, out var items);
+                Projects.Add(new ProjectCardViewModel(s, items));
             }
 
             // 归档的那批：给"我做成过什么"一个去处。
@@ -568,10 +573,15 @@ public partial class ProjectsViewModel : ObservableObject
 /// </summary>
 public partial class ProjectCardViewModel : ObservableObject
 {
-    public ProjectCardViewModel(Data.Repositories.ProjectSummary summary)
+    public ProjectCardViewModel(Data.Repositories.ProjectSummary summary, List<DayManager.Core.Entities.Item>? items = null)
     {
         Id = summary.Id;
         Name = summary.Name;
+
+        if (items is { Count: > 0 })
+        {
+            Group = new ProjectGroupViewModel(summary.Name, items);
+        }
 
         TargetDate = summary.TargetDate?.ToLocalTime().DateTime;
 
@@ -603,6 +613,11 @@ public partial class ProjectCardViewModel : ObservableObject
     public Guid Id { get; }
 
     public string Name { get; }
+
+    /// <summary>这个项目下的子任务树（容器 + 叶子）。没拆过任务时为 null。</summary>
+    public ProjectGroupViewModel? Group { get; }
+
+    public bool HasGroup => Group is not null;
 
     /// <summary>
     /// 原来的目标日期（本地时间）。
