@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
+using DayManager.Core.Entities;
 using DayManager.Core.Intervention;
 using DayManager.Core.Timing;
 using DayManager.Data.Repositories;
@@ -45,7 +46,11 @@ public sealed class RunawayTimerGuard : IDisposable
     private static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(40);
 
     private readonly ItemRepository _items;
+    private readonly UsageRepository _usage;
     private readonly IInterventionNotifier? _notifier;
+
+    /// <summary>托盘提示 / 窗口标题的出口。可空：没有托盘的平台上就是没有这一块。</summary>
+    private readonly IWindowShell? _shell;
 
     /// <summary>每条正在计时的日程各自的进度。只存在内存里。</summary>
     /// <remarks>
@@ -59,10 +64,16 @@ public sealed class RunawayTimerGuard : IDisposable
     private int _running;
     private bool _disposed;
 
-    public RunawayTimerGuard(ItemRepository items, IInterventionNotifier? notifier = null)
+    public RunawayTimerGuard(
+        ItemRepository items,
+        UsageRepository usage,
+        IInterventionNotifier? notifier = null,
+        IWindowShell? shell = null)
     {
         _items = items;
+        _usage = usage;
         _notifier = notifier;
+        _shell = shell;
 
         if (_notifier is not null)
         {
@@ -112,12 +123,22 @@ public sealed class RunawayTimerGuard : IDisposable
         var now = DateTimeOffset.Now;
         var running = await _items.GetRunningAsync();
 
+        // 把"现在正在做什么"送到托盘和窗口标题上。
+        // 这是"计时中的任务要明显"唯一真正生效的位置：忘停的人不在日程页。
+        UpdateStatusHint(running, now);
+
         // 已经不在走表的条目，把它的记录扔掉：下次再启动是一个新的 4 小时。
         var live = running.Select(x => x.Id).ToHashSet();
         foreach (var stale in _watches.Keys.Where(k => !live.Contains(k)).ToList())
         {
             _watches.Remove(stale);
         }
+
+        // 他最后一次确实在电脑前的时刻。这是"人是不是已经走了"的独立证据，
+        // 和"有没有回通知"是两件事——专注时不看通知很正常。
+        var lastActivity = running.Count == 0
+            ? null
+            : await _usage.GetLastActivityAtAsync();
 
         foreach (var item in running)
         {
@@ -136,7 +157,8 @@ public sealed class RunawayTimerGuard : IDisposable
                 Now = now,
                 SegmentStart = watch.SegmentStart,
                 Checkpoint = watch.Checkpoint,
-                AskedAt = watch.AskedAt
+                AskedAt = watch.AskedAt,
+                LastActivityAt = lastActivity
             };
 
             switch (RunawayDecider.Decide(ctx))
@@ -152,6 +174,14 @@ public sealed class RunawayTimerGuard : IDisposable
                     NotifyItemsChanged();
                     break;
 
+                case RunawayAction.Reset:
+                    // 没回通知，但人还在电脑前——他可能只是没抬头。
+                    // 这种时候替他停表是错的（那会丢掉真实的记录），
+                    // 所以重新计 4 小时，不打扰他。
+                    watch.AskedAt = null;
+                    watch.Checkpoint = now;
+                    break;
+
                 case RunawayAction.Ask:
                     watch.AskedAt = now;
 
@@ -159,7 +189,8 @@ public sealed class RunawayTimerGuard : IDisposable
                         NoticePrefix + item.Id,
                         "还在做吗？",
                         $"「{item.Title}」已经连续计时 {RunawayDecider.RunawayHours} 小时了。"
-                        + $" {RunawayDecider.Grace.TotalMinutes:0} 分钟内没回应，"
+                        + $" {RunawayDecider.Grace.TotalMinutes:0} 分钟内没回应、"
+                        + $"而且{RunawayDecider.AwayThreshold.TotalMinutes:0} 分钟没有设备活动，"
                         + $"我就把它停在 {RunawayDecider.RunawayHours} 小时那一刻。",
                         NoticeKind.RunawayTimer) ?? false;
 
@@ -175,6 +206,43 @@ public sealed class RunawayTimerGuard : IDisposable
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// 把"现在在做什么"送到托盘提示和窗口标题上。
+    ///
+    /// 【为什么不放在日程页里】
+    /// 忘停的现场是"人已经去做别的事了"，那时没人看日程页。
+    /// 窗口标题会出现在任务栏按钮上（切窗口必经），托盘提示是鼠标停上去就能看见的一句话。
+    /// </summary>
+    private void UpdateStatusHint(IReadOnlyList<Item> running, DateTimeOffset now)
+    {
+        if (_shell is null)
+        {
+            return;
+        }
+
+        if (running.Count == 0)
+        {
+            _shell.SetStatusHint(null);
+            return;
+        }
+
+        if (running.Count > 1)
+        {
+            _shell.SetStatusHint($"DayManager · 正在计时 {running.Count} 件事");
+            return;
+        }
+
+        var only = running[0];
+        var elapsed = only.RunningSince is { } since ? now - since : TimeSpan.Zero;
+
+        // 超过一小时用 h:mm，一小时以内用 m 分钟——一眼能读懂，不用换算。
+        var text = elapsed >= TimeSpan.FromHours(1)
+            ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}"
+            : $"{(int)elapsed.TotalMinutes} 分钟";
+
+        _shell.SetStatusHint($"DayManager · 计时中：{only.Title}（{text}）");
     }
 
     /// <summary>他点了通知上的按钮。</summary>

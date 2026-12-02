@@ -304,6 +304,7 @@ public static class MauiProgram
 
 		InitializeDatabase(app.Services);
 		RunDailyBackup(app.Services);
+		SettleStaleTimers(app.Services);
 
 #if WINDOWS
 		StartUsageTracking(app.Services);
@@ -483,6 +484,57 @@ public static class MauiProgram
 		}
 	}
 #endif
+
+	/// <summary>
+	/// 启动时收拾上一次会话留下的"还在走"的计时。
+	///
+	/// 【为什么正常退出已经结算了，还要这一层】
+	/// 崩溃、任务管理器结束进程、断电——这些都走不到窗口的 Destroying，
+	/// RunningSince 就留在上次的某个时刻。不收拾的话，那条记录会带着
+	/// 关机那一整夜的时间出现在界面上（"已进行 600 分钟"）。
+	///
+	/// 【结算到什么时候】
+	/// 他最后一次真的在电脑前的时刻（采集数据里最后一条 EndAt），而不是"现在"。
+	/// 昨晚 23:00 关机、今早 9:00 打开 → 结算到 23:00。
+	/// </summary>
+	private static void SettleStaleTimers(IServiceProvider services)
+	{
+		var items = services.GetService<DayManager.Data.Repositories.ItemRepository>();
+		var usage = services.GetService<DayManager.Data.Repositories.UsageRepository>();
+
+		if (items is null)
+		{
+			return;
+		}
+
+		// 本次进程启动的时刻要在这里取（不能等到后台任务里取：
+		// 那时已经过去几百毫秒，用它当"上一次会话"的分界会差一点点）。
+		var processStart = DateTimeOffset.Now;
+
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				var lastActivity = usage is null ? null : await usage.GetLastActivityAtAsync();
+
+				var settled = await items.SettleStaleRunningAsync(processStart, lastActivity);
+
+				if (settled > 0)
+				{
+					CrashLogger.Write(
+						"启动清理遗留计时",
+						new InvalidOperationException(
+							$"收拾了 {settled} 条上次没正常结束的计时，结算到 {lastActivity:MM-dd HH:mm} 之前的最后活动时刻"));
+				}
+			}
+			catch (Exception ex)
+			{
+				// 收拾不成最坏的结果是那条记录带着关机时间显示一晚。
+				// 不影响程序启动，但原因要留：这个功能的失效是安静的。
+				CrashLogger.Write("启动清理遗留计时失败", ex);
+			}
+		});
+	}
 
 	/// <summary>
 	/// 启动时顺手备份一次（一天只做一次）。

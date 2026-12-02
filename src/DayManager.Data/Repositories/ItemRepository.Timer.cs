@@ -31,6 +31,95 @@ public partial class ItemRepository
     }
 
     /// <summary>
+    /// 把所有还在走表的条目结算到某一时刻并停表。程序**正常退出**时用。
+    ///
+    /// 【为什么退出时必须结算，而不是"下次打开再说"】
+    /// RunningSince 是"这一段的起点"，界面上的"已进行 N 分钟"是拿它和**现在**相减算的。
+    /// 退出时不结算，这个起点就一直留在库里；第二天打开时，
+    /// 那条卡片会显示"已进行 600 分钟"——因为那 600 分钟里程序根本没在跑。
+    /// 忘停保护能把它从 600 分钟救回 240 分钟，但仍然不是真的。
+    /// 退出这一刻是唯一准确的收尾机会：程序要走了，这段就到此为止。
+    ///
+    /// 【为什么不留 AutoStoppedAt 痕迹】
+    /// 那不是"系统替他停的"——是他自己关的程序。痕迹只给猜出来的结算留。
+    /// </summary>
+    public async Task<int> SettleRunningAsync(DateTimeOffset at, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var running = await db.Items.Where(x => x.RunningSince != null).ToListAsync(ct);
+
+        foreach (var item in running)
+        {
+            var stop = at < item.RunningSince!.Value ? item.RunningSince.Value : at;
+
+            var banked = Elapsed.TotalMinutes(item.ActualMinutes, item.RunningSince, stop);
+            item.ActualMinutes = Elapsed.OrNullIfZero(banked);
+            item.RunningSince = null;
+
+            await CloseSegmentsAsync(db, item.Id, stop, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return running.Count;
+    }
+
+    /// <summary>
+    /// 收拾上一次会话留下的"还在走"的表。启动时用。
+    ///
+    /// 【为什么正常退出已经结算了，还要这一层】
+    /// 正常退出只是最常见的那条路。崩溃、任务管理器结束进程、断电、蓝屏——
+    /// 这些都走不到 Destroying，RunningSince 就留在了上次的某个时刻。
+    ///
+    /// 【结算到什么时候】
+    /// 不是"现在"（那会把关机的一整夜算成在做事），而是
+    /// **他最后一次真的在电脑前的时刻**（采集数据里最后一条 EndAt），
+    /// 且不晚于本次启动。例：昨晚 23:00 关机、今早 9:00 打开 → 结算到 23:00。
+    /// 拿不到采集数据时才退回"本次启动时刻"。
+    /// </summary>
+    /// <param name="processStart">本次进程启动的时刻。</param>
+    /// <param name="lastActivityAt">最后一次设备活动的时刻，可空。</param>
+    public async Task<int> SettleStaleRunningAsync(
+        DateTimeOffset processStart,
+        DateTimeOffset? lastActivityAt,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        // 只认"起点明显早于本次启动"的。留 5 分钟余量：
+        // 正常重启时上一次进程可能还没完全退出，那几秒的记录不该被当成孤儿。
+        var cutoff = processStart.AddMinutes(-5);
+
+        var stale = await db.Items
+            .Where(x => x.RunningSince != null && x.RunningSince < cutoff)
+            .ToListAsync(ct);
+
+        foreach (var item in stale)
+        {
+            var stop = lastActivityAt is { } last && last < processStart ? last : processStart;
+
+            // 也绝不早于这一段自己的起点：中间他可能一直在纸上做事、电脑没动静，
+            // 那种情况下"没有活动"不代表没在做，宁可按起点算（也就是不额外记账）。
+            if (stop < item.RunningSince!.Value)
+            {
+                stop = item.RunningSince.Value;
+            }
+
+            var banked = Elapsed.TotalMinutes(item.ActualMinutes, item.RunningSince, stop);
+            item.ActualMinutes = Elapsed.OrNullIfZero(banked);
+            item.RunningSince = null;
+
+            // 这个是猜出来的结算，必须留痕迹——他自己看的时候要知道这段不精确。
+            item.AutoStoppedAt = stop;
+
+            await CloseSegmentsAsync(db, item.Id, stop, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return stale.Count;
+    }
+
+    /// <summary>
     /// 系统替他停表（忘停保护）。
     ///
     /// 【为什么不复用 ToggleStartPauseAsync】

@@ -4576,6 +4576,19 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("问过 10 分钟没回应：替他停",
         RunawayDecider.Decide(overdue60) == RunawayAction.AutoStop);
 
+    // 【关键区分】"没回答"和"人不在"是两件事。专注时不看通知很正常，
+    // 所以还要第二条独立证据：设备活动。人在电脑前就不停表，重新计 4 小时。
+    var stillThere60 = overdue60 with { LastActivityAt = start60.AddHours(4).AddMinutes(9) };
+    Check("问过 10 分钟没回应、但人还在电脑前：不停表（重新计）",
+        RunawayDecider.Decide(stillThere60) == RunawayAction.Reset);
+
+    Check("29 分钟没有设备活动：还不算走开",
+        !RunawayDecider.IsAway(overdue60 with { LastActivityAt = overdue60.Now.AddMinutes(-29) }));
+    Check("31 分钟没有设备活动：认为人已经走了",
+        RunawayDecider.IsAway(overdue60 with { LastActivityAt = overdue60.Now.AddMinutes(-31) }));
+    Check("没有任何采集数据时按'人不在'处理（宁可按假的算，也不留 12 小时的假账）",
+        RunawayDecider.IsAway(overdue60 with { LastActivityAt = null }));
+
     // 【停在哪一刻】不能停在"现在"：问他的那 10 分钟同样是最确定不在做事的时间。
     Check("自动停的时刻是 4 小时那一刻，不是现在",
         RunawayDecider.AutoStopAt(overdue60) == start60.AddHours(4),
@@ -4801,6 +4814,117 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("设置页有「立刻备份一份」入口", settingsXaml62.Contains("立刻备份一份"));
 
     try { Directory.Delete(dir62, true); } catch { }
+}
+
+// ===== 第 63 节：退出结算 + 启动收拾遗留计时 =====
+// 不结算的后果不是"少记几分钟"，而是第二天打开时那条记录带着关机的一整夜：
+// 台上写着"已进行 600 分钟"，而那一夜程序根本没在跑。
+{
+    var dbFile63 = Path.Combine(Path.GetTempPath(), $"dm-smoke-settle-{Guid.NewGuid():N}.db");
+    var factory63 = new TestFactory(dbFile63);
+    await using (var db63 = factory63.CreateDbContext())
+    {
+        await db63.Database.EnsureCreatedAsync();
+    }
+
+    var repo63 = new ItemRepository(factory63);
+    var today63 = DateOnly.FromDateTime(DateTime.Now);
+    var a63 = await repo63.AddToDayAsync("退出结算用", today63);
+    var b63 = await repo63.AddToDayAsync("启动收拾用", today63);
+    var c63 = await repo63.AddToDayAsync("这次启动才开的", today63);
+
+    var now63 = DateTimeOffset.Now;
+    var lastNight63 = now63.AddHours(-10);   // 昨晚关机的时刻
+    var processStart63 = now63.AddMinutes(-1);
+
+    await using (var db63a = factory63.CreateDbContext())
+    {
+        // 走表的两条：一条是"刚开机时开的"（正常，不该被动），
+        // 一条起点在十小时前（上次会话遗留，要收拾）。
+        var aRow63 = await db63a.Items.FirstAsync(x => x.Id == a63.Id);
+        aRow63.Status = ItemStatus.InProgress;
+        // 本次进程启动之后才开的（> processStart - 5 分钟），不该被当成遗留
+        aRow63.RunningSince = processStart63;
+        aRow63.ActualMinutes = 10;
+        await db63a.SaveChangesAsync();
+
+        var bRow63 = await db63a.Items.FirstAsync(x => x.Id == b63.Id);
+        bRow63.Status = ItemStatus.InProgress;
+        bRow63.RunningSince = lastNight63;
+        bRow63.ActualMinutes = 20;
+        await db63a.SaveChangesAsync();
+
+        var cRow63 = await db63a.Items.FirstAsync(x => x.Id == c63.Id);
+        cRow63.Status = ItemStatus.InProgress;
+        cRow63.RunningSince = processStart63;
+        await db63a.SaveChangesAsync();
+    }
+
+    // ---- 启动收拾：只动"起点早于本次启动"的那些 ----
+    var settled63 = await repo63.SettleStaleRunningAsync(processStart63, lastNight63.AddMinutes(15));
+    Check("启动只收拾上次会话遗留的计时（本次启动开的不动）", settled63 == 1, $"收拾了 {settled63} 条");
+
+    await using (var db63b = factory63.CreateDbContext())
+    {
+        var bRow63 = await db63b.Items.FirstAsync(x => x.Id == b63.Id);
+        // 【为什么用容差比较】SQLite 存的是文本，取回来会有毫秒级差异，
+        // 直接 == 会假红，而真正要验的是"结算到了那个时刻，不是现在"。
+        var expectedStop63 = lastNight63.AddMinutes(15);
+        Check("遗留计时被结算到'最后一次在电脑前'的时刻，不是现在",
+            bRow63.RunningSince is null
+            && bRow63.AutoStoppedAt is { } stopped63
+            && Math.Abs((stopped63 - expectedStop63).TotalSeconds) < 2,
+            $"{bRow63.AutoStoppedAt:MM-dd HH:mm}（应约 {expectedStop63:MM-dd HH:mm}）");
+        Check("结算的时长是从起点到最后活动，不含关机的那一夜",
+            bRow63.ActualMinutes == 35, bRow63.ActualMinutes?.ToString() ?? "null");
+
+        // 【这条最容易写错】正常退出走的不是"猜"，不能留"系统替你停的"痕迹。
+        var aRow63 = await db63b.Items.FirstAsync(x => x.Id == a63.Id);
+        Check("本次会话正在走的计时不受启动收拾影响", aRow63.RunningSince is not null && aRow63.AutoStoppedAt is null);
+    }
+
+    // ---- 退出结算：全部停掉，且不留"自动停"的痕迹 ----
+    var exitAt63 = now63;
+    var settledExit63 = await repo63.SettleRunningAsync(exitAt63);
+    Check("退出结算把还在走的表全停了", settledExit63 == 2, $"停了 {settledExit63} 条");
+
+    await using (var db63c = factory63.CreateDbContext())
+    {
+        var rows = await db63c.Items.Where(x => x.Id == a63.Id || x.Id == c63.Id).ToListAsync();
+        Check("退出结算后没有表在走", rows.All(x => x.RunningSince is null));
+        Check("退出结算是他自己关的程序，不留'自动停'痕迹",
+            rows.All(x => x.AutoStoppedAt is null));
+
+        var aRow63 = rows.First(x => x.Id == a63.Id);
+        // 10 是原先累计的，加上"启动到退出"那不到一分钟（分钟向上取整）→ 11。
+        Check("退出结算把这一段算到退出那一刻（原 10 分钟 + 这几秒）",
+            aRow63.ActualMinutes is >= 10 and <= 12, aRow63.ActualMinutes?.ToString() ?? "null");
+    }
+
+    try { File.Delete(dbFile63); } catch { }
+
+    // ---- 接线：退出和启动两头都真的挂上了 ----
+    var src63 = FindSrcRoot();
+    string Read63(string rel) => src63 is null ? "" : ReadSource(src63, rel);
+
+    var app63 = Read63(Path.Combine("DayManager.App", "App.xaml.cs"));
+    Check("关窗时结算走表的计时", app63.Contains("SettleRunningAsync"));
+
+    var maui63 = Read63(Path.Combine("DayManager.App", "MauiProgram.cs"));
+    Check("启动时收拾上次遗留的计时", maui63.Contains("SettleStaleTimers")
+        && maui63.Contains("SettleStaleRunningAsync"));
+
+    var usage63 = Read63(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    Check("有'最后一次设备活动'这个判据", usage63.Contains("GetLastActivityAtAsync"));
+
+    // ---- 计时中的任务要"明显"：落在任务栏和托盘上 ----
+    var guard63 = Read63(Path.Combine("DayManager.App", "Services", "RunawayTimerGuard.cs"));
+    Check("守卫把'正在做什么'送到托盘/窗口标题", guard63.Contains("SetStatusHint"));
+
+    var tray63 = Read63(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsTray.cs"));
+    Check("托盘提示真的会更新（szTip + NimModify）",
+        tray63.Contains("szTip = tip") && tray63.Contains("NimModify"));
+    Check("窗口标题跟着显示在做什么", tray63.Contains("_appWindow.Title"));
 }
 
 Console.WriteLine();

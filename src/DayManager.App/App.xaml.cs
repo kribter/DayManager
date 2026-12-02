@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 
 #if WINDOWS
 using DayManager.App.Platforms.Windows;
@@ -48,6 +48,27 @@ public partial class App : Application
 		// 也让退出路径上不留一个还在跑的定时器。
 		window.Destroying += async (_, _) =>
 		{
+			// 【为什么这里必须同步等它做完】
+			// Destroying 是 async void 事件：返回之后框架就继续拆窗口了，
+			// 进程可能在我们两次 await 之间就结束——写库那一步根本没执行。
+			// 用 Task.Run 把写库放到线程池上再阻塞等它，既避免"界面线程等自己"的死锁，
+			// 又保证函数返回时数据真的已经落盘。这一步只有几毫秒。
+			try
+			{
+				var items = MauiProgram.Services.GetService<DayManager.Data.Repositories.ItemRepository>();
+				if (items is not null)
+				{
+					Task.Run(() => items.SettleRunningAsync(DateTimeOffset.Now))
+						.GetAwaiter()
+						.GetResult();
+				}
+			}
+			catch
+			{
+				// 关窗路径上不能再抛：抛出去就是"关不掉"。
+				// 没结算成的话，下次启动的 SettleStaleRunningAsync 还会兜一次。
+			}
+
 			try
 			{
 				var tracker = MauiProgram.Services.GetService<IUsageTracker>();

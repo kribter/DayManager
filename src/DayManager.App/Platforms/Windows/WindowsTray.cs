@@ -234,6 +234,55 @@ public sealed class WindowsTray : IWindowShell, IDisposable
     /// <inheritdoc />
     public void SetCloseToTray(bool enabled) => _closeToTray = enabled;
 
+    /// <inheritdoc />
+    public void SetStatusHint(string? hint)
+    {
+        // 【为什么同样的文字不要重复发】
+        // 定时器每分钟叫一次，而大多数时候没有任务在计时。
+        // 每次都 Shell_NotifyIcon(NimModify) 一遍，等于每分钟给 explorer 发一条消息，
+        // 而结果一个字都没变。
+        var title = string.IsNullOrWhiteSpace(hint) ? DefaultWindowTitle : hint;
+        var tip = string.IsNullOrWhiteSpace(hint) ? DefaultTrayTip : hint;
+
+        try
+        {
+            if (title != _windowTitle)
+            {
+                _windowTitle = title;
+
+                if (_appWindow is not null)
+                {
+                    _appWindow.Title = title;
+                }
+            }
+
+            if (tip != _trayTip && _iconAdded && _hostWindow != IntPtr.Zero)
+            {
+                _trayTip = tip;
+
+                var data = CreateIconData(string.Empty);
+                data.szTip = tip;
+                data.uFlags = NifTip;
+                NativeMethods.Shell_NotifyIcon(NimModify, ref data);
+            }
+        }
+        catch (Exception ex)
+        {
+            // 改个提示失败不影响任何功能，但原因要留下：
+            // 表现是"计时中的任务在托盘上看不出来"，很像是功能没做。
+            Services.CrashLogger.Write("更新托盘提示", ex);
+        }
+    }
+
+    /// <summary>没在计时时窗口标题写什么。</summary>
+    private const string DefaultWindowTitle = "DayManager";
+
+    /// <summary>没在计时时托盘提示写什么。</summary>
+    private const string DefaultTrayTip = "DayManager（后台记录中）";
+
+    private string _windowTitle = DefaultWindowTitle;
+    private string _trayTip = DefaultTrayTip;
+
     // ================= 托盘本身 =================
 
     /// <summary>建立隐形宿主窗口 + 加托盘图标。任何一步失败都要记日志，但不许让程序起不来。</summary>

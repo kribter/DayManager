@@ -193,6 +193,28 @@ public class UsageRepository
     }
 
     /// <summary>
+    /// 最后一次"他人在电脑前"的时刻。忘停保护拿它当独立证据。
+    ///
+    /// 【为什么这个数能代表"人在"】
+    /// EndAt 只在**真的给他记了时间**的时候才往后推（空闲超过阈值就不再推，
+    /// 见 WindowsUsageTracker 的采样逻辑）。所以这一列的最大值
+    /// 就是"他最后一次确实在用这台电脑"的时刻，而不是"最后一次开机"。
+    ///
+    /// 【为什么返回可空】
+    /// 新库、采集关掉、平台不支持时一条数据都没有。这种情况下调用方
+    /// 不能把"没有数据"当成"人不在了"以外的结论。
+    /// </summary>
+    public async Task<DateTimeOffset?> GetLastActivityAtAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        return await db.UsageSessions
+            .OrderByDescending(x => x.EndAt)
+            .Select(x => (DateTimeOffset?)x.EndAt)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>
     /// 某一天里，每个应用各用了多久（秒）。按用得多的排前面。
     ///
     /// 【为什么直接转给 GetRangeAsync】
