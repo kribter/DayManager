@@ -2312,7 +2312,8 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
     Check("聊天链路有「查完再答」的循环", agent30.Contains("MaxQueryRounds")
         && agent30.Contains("RunQueriesAsync"));
     Check("query、search、weather、usage、promise 在交给执行器前都被剔掉（promise 单独走承诺账）",
-        agent30.Contains("!IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a) && !IsPromise(a)"));
+        agent30.Contains("!IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a)")
+        && agent30.Contains("!IsFulfillPromise(a)"));
     Check("执行器对漏进来的 query 有明确防御", tools30.Contains("case \"query\""));
     Check("动作模型带上了查询结束日", models30.Contains("DateTo"));
 
@@ -4442,6 +4443,12 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("promise 单独走承诺账（_promises.AddAsync）", as56.Contains("_promises.AddAsync"));
     Check("读的轮数上限放宽到 2 轮", as56.Contains("MaxQueryRounds = 2"));
     Check("提示词有「他此刻在干什么」段", pb56.Contains("他此刻在干什么"));
+
+    // 兑现由 AI 自己判：他说"办好了"就该销账，否则同一件事永远挂在账上。
+    var ash56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    Check("有 IsFulfillPromise 判断", ash56.Contains("IsFulfillPromise"));
+    Check("兑现写回承诺账（MarkDoneAsync）", as56.Contains("MarkDoneAsync"));
+    Check("提示词给了 fulfill_promise 工具", pb56.Contains("fulfill_promise"));
 
     var ur56 = Read56(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
     Check("UsageRepository 有 GetCurrentAsync", ur56.Contains("GetCurrentAsync"));

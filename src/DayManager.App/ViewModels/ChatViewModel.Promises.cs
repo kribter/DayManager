@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,6 +8,7 @@ using DayManager.App.Drawables;
 using DayManager.App.Services;
 using DayManager.Core.Ai;
 using DayManager.Core.Entities;
+using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using DayManager.Data.Repositories;
 
@@ -71,7 +72,9 @@ public partial class ChatViewModel
         var list = await _promises.GetRecentAsync(50);
 
         Promises.Clear();
-        foreach (var p in list)
+        // 只列还挂着的。兑现 / 作废 / 过期的那几条已经在账上结清了，
+        // 留在列表里等于把"我答应过的事"变成一份历史记录——那就没人看了。
+        foreach (var p in list.Where(x => x.Status == PromiseStatus.Pending))
         {
             Promises.Add(p);
         }

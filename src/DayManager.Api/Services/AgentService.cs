@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
@@ -366,8 +366,10 @@ public sealed partial class AgentService
         // 承诺操作单独处理：写进承诺账（promises 表），不进 items、不进撤销批次。
         var promises = reply!.Actions.Where(IsPromise).ToList();
         var cancels = reply!.Actions.Where(IsCancelPromise).ToList();
+        var fulfilled = reply!.Actions.Where(IsFulfillPromise).ToList();
         var actions = reply!.Actions
-            .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a) && !IsPromise(a) && !IsCancelPromise(a))
+            .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a)
+                        && !IsPromise(a) && !IsCancelPromise(a) && !IsFulfillPromise(a))
             .ToList();
 
         var outcomes = new List<ActionOutcome>();
@@ -385,6 +387,16 @@ public sealed partial class AgentService
             outcomes.Add(ok
                 ? new ActionOutcome { Op = "cancel_promise", Ok = true, Detail = "已作废这条承诺", Id = c.Id }
                 : new ActionOutcome { Op = "cancel_promise", Ok = false, Detail = "没找到这条承诺，没法作废" });
+        }
+
+        // 兑现也是 AI 自己判的：他说过「弄好了 / 已经提醒你了」，就该销账，
+        // 免得同一件事在账上挂着、每天都被当成"还没兑现"重新提一遍。
+        foreach (var f in fulfilled)
+        {
+            var ok = f.Id is { } fid && await _promises.MarkDoneAsync(fid, ct);
+            outcomes.Add(ok
+                ? new ActionOutcome { Op = "fulfill_promise", Ok = true, Detail = "已兑现这条承诺", Id = f.Id }
+                : new ActionOutcome { Op = "fulfill_promise", Ok = false, Detail = "没找到这条承诺，没法兑现" });
         }
 
         if (actions.Count > 0)

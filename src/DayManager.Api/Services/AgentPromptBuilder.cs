@@ -265,6 +265,7 @@ public sealed class AgentPromptBuilder
             "- rename     改标题。参数：id（必填）、title（必填）",
             "- delete     删除。参数：id（必填）",
             "- promise    记一条承诺（不进清单的账）。参数：title（必填，承诺内容）、date（可空，兑现时间 yyyy-MM-dd）。",
+            "- fulfill_promise 兑现一条承诺（你做完了答应的事）。参数：id（必填，承诺账里那条的 id）。",
             "- cancel_promise 作废一条承诺。参数：id（必填，承诺账里那条的 id）。",
             "",
             "【先判断：这是一件事，还是一条日程】",
@@ -384,6 +385,8 @@ public sealed class AgentPromptBuilder
         return "【承诺账】这些是你之前亲口答应、记在账上的承诺，一直有效：\n"
             + string.Join('\n', lines)
             + "\n- 到期的：开口先兑现（提醒他 / 做你答应的动作），没兑现要交代。"
+            + "\n- 还完就销账：答应他的事已经办了（提醒过他了、话带到了），发 fulfill_promise（id=那条的 id）。"
+            + "\n  销了账它就从承诺账上消失，不会再被当成「还没兑现」提一遍；别让它一直挂着。"
             + "\n- 还没到的：心里有数就行，别把同一件事再记一条。"
             + "\n- 他说「不用了 / 那条算了」：发 cancel_promise（id=那条的 id）作废。";
     }

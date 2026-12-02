@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
@@ -117,6 +117,9 @@ public partial class AgentService
 
     private static bool IsCancelPromise(AiAction action) =>
         string.Equals(action.Op?.Trim(), "cancel_promise", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsFulfillPromise(AiAction action) =>
+        string.Equals(action.Op?.Trim(), "fulfill_promise", StringComparison.OrdinalIgnoreCase);
 
     private static DateTimeOffset? ParsePromiseDue(string? date)
     {
