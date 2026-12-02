@@ -122,6 +122,26 @@
     <Color x:Key="DoneGreenDark">#4CAF7D</Color>
     <Color x:Key="ProgressOrangeDark">#E5A63C</Color>
     <Color x:Key="WarnOrangeDark">#E08A20</Color>
+
+    <!--
+      暂停态的三个色：底 / 边 / 字。
+      【为什么暂停要单独一套，而不是直接拿 ProgressOrange 调浅】
+      "进行中"和"暂停"在数据上是同一个状态（都是 InProgress），
+      只差表在不在走。共用一个橙色的话，这两行在清单上长得一样——
+      而它们要做的事完全相反：一个是"别动它，正走着"，
+      另一个是"它停在那儿了，要不要继续"。状态色就是用来一眼分开这两种的。
+      所以暂停走暖褐：比进行中的橙暗、去饱和，读起来是"静下来了"，不是"正在烧"。
+      【为什么底和字都要给】只在徽章上换色不够——卡片大字还是黑体，
+      扫视时那 10px 的小徽章是被略过的。底和边一起换，整行才真的"变安静"。
+      对比度：字 #8A5420 对白底 6.23:1、对暂停底 5.63:1，都过 AA。
+    -->
+    <Color x:Key="PausedBgLight">#FBF2E8</Color>
+    <Color x:Key="PausedBorderLight">#F0C99A</Color>
+    <Color x:Key="PausedTextLight">#8A5420</Color>
+    <!-- 深色下不是把浅色照搬：底压到"比页面亮一点"，字提亮到能读。 -->
+    <Color x:Key="PausedBgDark">#2B241C</Color>
+    <Color x:Key="PausedBorderDark">#6E5333</Color>
+    <Color x:Key="PausedTextDark">#E5B77E</Color>
     <Color x:Key="DangerLight">#C0392B</Color>
     <Color x:Key="DangerDark">#E0685C</Color>
 

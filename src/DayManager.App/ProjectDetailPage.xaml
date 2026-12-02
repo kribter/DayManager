@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -196,10 +196,11 @@
                                 <Border Padding="5,1"
                                         Stroke="{Binding StatusBrush}"
                                         StrokeThickness="1"
+                                        BackgroundColor="{Binding StatusBadgeBackground}"
                                         VerticalOptions="Center"
                                         IsVisible="{Binding HasStatusBadge}">
                                     <Border.StrokeShape>
-                                        <RoundRectangle CornerRadius="4" />
+                                        <RoundRectangle CornerRadius="9" />
                                     </Border.StrokeShape>
                                     <Label Text="{Binding StatusText}"
                                            TextColor="{Binding StatusColor}"

@@ -87,6 +87,32 @@ public static class AppColors
 
     public static Color Warn => Pick("WarnOrange", "WarnOrangeDark", Colors.DarkOrange, Colors.Orange);
 
+    /// <summary>
+    /// 暂停态的底 / 边 / 字。
+    ///
+    /// 【为什么这三个要进 C#】
+    /// 暂停不是数据库里的一个状态，而是"进行中 + 表停了"算出来的，
+    /// 所以它没有机会在 XAML 里写死一个 <c>AppThemeBinding</c>——
+    /// 得在 ItemViewModel 里按当前状态现挑颜色，跟 StatusColor 走同一条路。
+    /// </summary>
+    public static Color PausedBg =>
+        Pick("PausedBgLight", "PausedBgDark", Color.FromArgb("#FBF2E8"), Color.FromArgb("#2B241C"));
+
+    public static Color PausedBorder =>
+        Pick("PausedBorderLight", "PausedBorderDark", Color.FromArgb("#F0C99A"), Color.FromArgb("#6E5333"));
+
+    public static Color PausedText =>
+        Pick("PausedTextLight", "PausedTextDark", Color.FromArgb("#8A5420"), Color.FromArgb("#E5B77E"));
+
+    /// <summary>
+    /// 卡片平时的底色。
+    ///
+    /// 【为什么需要它】暂停态要换卡片底色，换完就再也回不到"样式里那个值"了：
+    /// 绑定一旦生效就压过 Style 的 Setter，必须自己把默认值给回去。
+    /// </summary>
+    public static Color CardBg =>
+        Pick("CardBgLight", "CardBgDark", Color.FromArgb("#F6F8FA"), Color.FromArgb("#262626"));
+
     public static Color Danger => Pick("DangerLight", "DangerDark", Colors.Firebrick, Colors.Salmon);
 
     /// <summary>自己说的气泡。</summary>

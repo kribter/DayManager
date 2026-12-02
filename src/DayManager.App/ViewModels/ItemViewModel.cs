@@ -200,6 +200,25 @@ public partial class ItemViewModel : ObservableObject
     partial void OnStatusColorChanged(Color value) => StatusBrush = new SolidColorBrush(value);
 
     /// <summary>
+    /// 暂停时整张卡片换的底色。
+    ///
+    /// 【为什么连卡片底都要换，不只换徽章】
+    /// 徽章只有 10px，扫清单的时候眼睛是跳过它的——靠它区分"进行中/暂停"
+    /// 等于没有区分。底和边一起换，那一条才会在整列里"安静下来"，
+    /// 不需要读字就知道"这些停着"。
+    ///
+    /// 【为什么默认值必须显式给】
+    /// 一旦这里有绑定，Style 里 CardStyle 的 Setter 就被压过去了，
+    /// 不再是"没设就跟着样式走"。所以平时要自己填回卡片本来那个底色。
+    /// </summary>
+    [ObservableProperty]
+    public partial Color StatusCardBackground { get; set; } = AppColors.CardBg;
+
+    /// <summary>暂停止色（能透出卡片底）。其余状态透明，徽章只有描边和字。</summary>
+    [ObservableProperty]
+    public partial Color StatusBadgeBackground { get; set; } = Colors.Transparent;
+
+    /// <summary>
     /// 标题的删除线。
     ///
     /// 【为什么完成和放弃都要划掉，而只靠变灰不够】
@@ -420,6 +439,12 @@ public partial class ItemViewModel : ObservableObject
         // 清回默认灰，再让各分支按需覆盖——否则「进行中 → 待办」会残留橙色边框。
         StatusColor = AppColors.Muted;
 
+        // 【下面这两个是"暂停"才用的】跟 StatusColor 一样每轮先清回默认：
+        // 不清的话，暂停过的那条一旦变成别的状态（比如点了完成），
+        // 卡片还会留着那块暖色底，像没保存成功。
+        StatusCardBackground = AppColors.CardBg;
+        StatusBadgeBackground = Colors.Transparent;
+
         Title = _item.Title;
         IsDone = _item.Status == ItemStatus.Done;
 
@@ -436,11 +461,33 @@ public partial class ItemViewModel : ObservableObject
                 break;
 
             case ItemStatus.InProgress:
-                StatusText = "进行中";
-                HasStatusBadge = true;
-                StatusColor = AppColors.Progress;
-                TitleColor = PrimaryTextColor;
-                CheckColor = AppColors.Progress;
+                // 【这里分两支：表在走 = "进行中"，表停着 = "暂停"】
+                // 数据层只有 InProgress 一个状态，暂停是用"清空 StartedAt"表示的
+                // （见 ItemRepository.ToggleStartPauseAsync）。所以卡片必须自己分，
+                // 否则两件不同的事会顶着同一个橙色徽章，用户看见"进行中"却找不到人，
+                // 只有心里知道"我好像停过"——状态显示就白设了。
+                if (IsPaused)
+                {
+                    StatusText = "暂停";
+                    HasStatusBadge = true;
+                    // 字和边不是一个色：边走浅一号的 #F0C99A，字走 #8A5420。
+                    // StatusBrush 平时是从 StatusColor 推出来的，这里得手动改，
+                    // 否则边框会跟着字一起变成深褐，卡片就"重"回去了，不再是暂停的静。
+                    StatusColor = AppColors.PausedText;
+                    StatusBrush = new SolidColorBrush(AppColors.PausedBorder);
+                    StatusCardBackground = AppColors.PausedBg;
+                    StatusBadgeBackground = AppColors.PausedBg;
+                    TitleColor = AppColors.PausedText;
+                    CheckColor = AppColors.PausedText;
+                }
+                else
+                {
+                    StatusText = "进行中";
+                    HasStatusBadge = true;
+                    StatusColor = AppColors.Progress;
+                    TitleColor = PrimaryTextColor;
+                    CheckColor = AppColors.Progress;
+                }
                 break;
 
             case ItemStatus.Done:
@@ -612,8 +659,10 @@ public partial class ItemViewModel : ObservableObject
             else
             {
                 // 暂停态：表停了，但之前各段都还在。
-                // 只写"已暂停"会让人以为前面那段白做了，所以把累计也带上。
-                parts.Add(elapsed > 0 ? $"已暂停 · 累计 {elapsed} 分钟" : "已暂停");
+                // 【"已暂停"这三个字这里不再写】12-02 起卡片上有了暂停徽章，
+                // 副标题再写一遍就是同一句话说两次；这里只留"累计多少"——
+                // 那才是暂停时唯一想知道的事（前面那段没白做）。
+                parts.Add(elapsed > 0 ? $"累计 {elapsed} 分钟" : "还没计时");
             }
         }
 

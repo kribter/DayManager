@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -53,7 +53,8 @@
               扫视时相邻两条的说明文字容易看成同一条的。
               这个软件的清单是要"扫一眼就知道还剩什么"的，行距是功能不是装饰。
             -->
-            <Border Style="{StaticResource CardStyle}" Padding="10,8" Stroke="{Binding StatusBrush}">
+            <Border Style="{StaticResource CardStyle}" Padding="10,8" Stroke="{Binding StatusBrush}"
+                    BackgroundColor="{Binding StatusCardBackground}">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="10" />
                     </Border.StrokeShape>
@@ -95,10 +96,11 @@
                         <Border Padding="5,1"
                                 Stroke="{Binding StatusBrush}"
                                 StrokeThickness="1"
+                                BackgroundColor="{Binding StatusBadgeBackground}"
                                 VerticalOptions="Center"
                                 IsVisible="{Binding HasStatusBadge}">
                             <Border.StrokeShape>
-                                <RoundRectangle CornerRadius="4" />
+                                <RoundRectangle CornerRadius="9" />
                             </Border.StrokeShape>
                             <Label Text="{Binding StatusText}"
                                    TextColor="{Binding StatusColor}"
@@ -476,6 +478,7 @@
                                                         <Border IsVisible="{Binding IsLeaf}"
                                                                 Style="{StaticResource CardStyle}"
                                                                 Padding="8,8,10,8" Stroke="{Binding StatusBrush}"
+                                                                BackgroundColor="{Binding StatusCardBackground}"
                                                                 Margin="{Binding RowPadding}">
                                                             <Border.GestureRecognizers>
                                                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
