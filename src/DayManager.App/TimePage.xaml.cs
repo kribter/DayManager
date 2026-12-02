@@ -49,11 +49,33 @@ public partial class TimePage : ContentPage
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // 中心那行字跟着总时长变，环跟着分段变。两个都要管：
+        // 只等分段变化的话，"数字在涨、环不动"会持续到分段真的变了为止。
+        if (e.PropertyName == nameof(TimeViewModel.TotalText))
+        {
+            RedrawDonut();
+            return;
+        }
+
         if (e.PropertyName != nameof(TimeViewModel.DonutSegments))
         {
             return;
         }
 
+        RedrawDonut();
+    }
+
+    /// <summary>
+    /// 把环图数据塞进画刷并强制重画。
+    ///
+    /// 【为什么不能只调 Invalidate()】
+    /// WinUI 上实测：数据变了、Invalidate 也调了，图还是旧的那张——
+    /// 看起来像"环图不跟着标签变"。改成把 Drawable 摘掉再挂回去，
+    /// 等于告诉控件"这是一张新图，重新画"，实测立刻生效。
+    /// 代价只是一次引用赋值。
+    /// </summary>
+    private void RedrawDonut()
+    {
         var list = new List<(Color, float)>();
         foreach (var s in _viewModel.DonutSegments)
         {
@@ -62,6 +84,12 @@ public partial class TimePage : ContentPage
 
         _donut.Segments = list;
         _donut.CenterText = string.IsNullOrEmpty(_viewModel.TotalText) ? "0" : _viewModel.TotalText;
-        DonutChart.Invalidate();
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            DonutChart.Drawable = null;
+            DonutChart.Drawable = _donut;
+            DonutChart.Invalidate();
+        });
     }
 }
