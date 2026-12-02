@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -78,6 +78,8 @@ public partial class MainViewModel : ObservableObject
     private const string KeyFloatingExpanded = "ui.floatingExpanded";
     private const string KeyDoneExpanded = "ui.doneExpanded";
 
+    private const string KeySkippedExpanded = "ui.skippedExpanded";
+
     public MainViewModel(
         ItemRepository itemRepository,
         ItemActionService actions,
@@ -92,6 +94,7 @@ public partial class MainViewModel : ObservableObject
         // 折叠状态记住用户上次的选择（默认展开）。
         IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
         IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, true);
+        IsSkippedExpanded = Preferences.Default.Get(KeySkippedExpanded, true);
 
         // 多会话后，界面直接绑 FocusSession 的 ObservableProperty（每条会话自己通知自身变化），
         // 这里不再需要把 FocusSessionService 的状态转发成 MainViewModel 的属性。
@@ -205,6 +208,32 @@ public partial class MainViewModel : ObservableObject
     public bool ShowDoneSection => DoneItems.Count > 0;
 
     /// <summary>
+    /// 「今天跳过的事」。
+    ///
+    /// 【为什么它必须单独列一段】
+    /// 跳过靠"藏起来"实现：点完跳过，那行当场从今日清单里消失。
+    /// 于是跳过的结果在界面上是**不可见**的——用户看不到自己跳过什么，
+    /// 也没法反悔（那一行根本点不着）。
+    /// 单独列出来之后，"今天跳过的事"才是一个能被看见、被推翻的决定。
+    ///
+    /// 【为什么它不算完成率】
+    /// 跳过 = 今天明确不做了，不该进分母（那是"放弃"才有的事）。
+    /// 这段只负责显示，不参与任何统计。
+    /// </summary>
+    public ObservableCollection<ItemViewModel> SkippedItems { get; } = new();
+
+    public bool ShowSkippedSection => SkippedItems.Count > 0;
+
+    /// <summary>这一段是不是展开的。默认展开：藏起来就又看不见了。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SkippedToggleText))]
+    public partial bool IsSkippedExpanded { get; set; } = true;
+
+    public string SkippedSectionTitle => $"今天跳过的事 · {SkippedItems.Count} 件";
+
+    public string SkippedToggleText => IsSkippedExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
+
+    /// <summary>
     /// 整张清单真的空了才提示"还没有安排"。
     ///
     /// 【为什么要单独判一次】
@@ -245,6 +274,13 @@ public partial class MainViewModel : ObservableObject
     {
         IsDoneExpanded = !IsDoneExpanded;
         Preferences.Default.Set(KeyDoneExpanded, IsDoneExpanded);
+    }
+
+    [RelayCommand]
+    private void ToggleSkippedExpanded()
+    {
+        IsSkippedExpanded = !IsSkippedExpanded;
+        Preferences.Default.Set(KeySkippedExpanded, IsSkippedExpanded);
     }
 
     // ================= 搜索 =================
@@ -616,6 +652,17 @@ public partial class MainViewModel : ObservableObject
                 }
             }
 
+            // 今天跳过的（只对"今天"有意义：昨天跳过的那堆不算今天的事了）
+            var skipped = SelectedDay == DateOnly.FromDateTime(DateTime.Today)
+                ? await _itemRepository.GetSkippedOnAsync(SelectedDay)
+                : new List<Core.Entities.Item>();
+
+            SkippedItems.Clear();
+            foreach (var item in skipped)
+            {
+                SkippedItems.Add(new ItemViewModel(item, listDay: SelectedDay, isSkippedToday: true));
+            }
+
             // 常驻带锚定「真实今天」，不跟 SelectedDay 走：它表达的是
             // 「从现在到截止日这一整段」，跟用户翻到哪一天无关。
             // 翻页时 ShowFloatingBand 会因为 IsViewingToday 变假而收起这一带。
@@ -657,6 +704,8 @@ public partial class MainViewModel : ObservableObject
             // 以及"今天还没有安排"在该出现/该消失的时候没有动。
             OnPropertyChanged(nameof(ShowFloatingBand));
             OnPropertyChanged(nameof(ShowDoneSection));
+            OnPropertyChanged(nameof(ShowSkippedSection));
+            OnPropertyChanged(nameof(SkippedSectionTitle));
             OnPropertyChanged(nameof(ShowEmptyHint));
         }
         catch (Exception ex)

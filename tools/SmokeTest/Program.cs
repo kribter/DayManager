@@ -1,4 +1,4 @@
-// 临时冒烟测试：验证 ItemRepository 的核心逻辑是否按预期工作。
+﻿// 临时冒烟测试：验证 ItemRepository 的核心逻辑是否按预期工作。
 // 刻意用一个独立的临时数据库文件，不碰用户真实的数据。
 
 using DayManager.Core.Ai;
@@ -3423,10 +3423,11 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding DoneItems}\"")
         && page40.Contains("右：以后"));
 
+    // 4 处 → 5 处（12-02 加了「今天跳过的事」那一段，同样用这份模板）
     Check("多处共用同一份行模板（各抄一份迟早有一处忘改）",
         page40.Contains("x:Key=\"ItemRowTemplate\"")
         && System.Text.RegularExpressions.Regex.Matches(
-               page40, "StaticResource ItemRowTemplate").Count == 4);
+               page40, "StaticResource ItemRowTemplate").Count == 5);
 
     Check("底部标题跟着翻页变，翻到过去不写「今天」",
         mainVm40.Contains("DoneSectionTitle => IsViewingToday")

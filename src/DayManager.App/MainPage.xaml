@@ -431,6 +431,31 @@
                         BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
                 </VerticalStackLayout>
 
+                <!-- ⑤ 今天跳过的事
+                     跳过在数据层是"藏起来"：点完跳过，那行就从今日清单消失。
+                     于是"我到底跳过了什么"在界面上是不可见的，也没法反悔。
+                     这一段把它捞回来——不计完成率，只负责让决定看得见。 -->
+                <VerticalStackLayout Spacing="2"
+                                     Margin="12,14,0,0"
+                                     IsVisible="{Binding ShowSkippedSection}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding SkippedSectionTitle}"
+                               Style="{StaticResource CardTitle}"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding SkippedToggleText}"
+                                FontFamily="Segoe MDL2 Assets"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding ToggleSkippedExpandedCommand}" />
+                    </Grid>
+
+                    <VerticalStackLayout Spacing="8"
+                        IsVisible="{Binding IsSkippedExpanded}"
+                        BindableLayout.ItemsSource="{Binding SkippedItems}"
+                        BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
+                </VerticalStackLayout>
+
             </VerticalStackLayout>
             </ScrollView>
                 <!-- 分栏竖线 -->

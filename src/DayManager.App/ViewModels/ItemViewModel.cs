@@ -74,14 +74,25 @@ public partial class ItemViewModel : ObservableObject
         Refresh();
     }
 
-    public ItemViewModel(Item item, bool isFloating = false, DateOnly? listDay = null)
+    public ItemViewModel(Item item, bool isFloating = false, DateOnly? listDay = null, bool isSkippedToday = false)
     {
         _item = item;
         _isFloating = isFloating;
+        _isSkippedToday = isSkippedToday;
         // 不传 = 真实今天。常驻带和详情页走这条，行为不变。
         _listDay = listDay ?? DateOnly.FromDateTime(DateTime.Now);
         Refresh();
     }
+
+    /// <summary>
+    /// 这一行是「今天跳过的事」那一段里的，不是今日清单里的。
+    ///
+    /// 【为什么要这个标记】同一个 Skipped 状态有两种出现场合，意思完全不同：
+    ///   今日清单里的 Skipped —— 昨天跳的、今天回来了，它就是今天该做的事（标"待办"）；
+    ///   跳过那一段里的 Skipped —— 今天刚跳过的，它就是"今天不做了"（标"已跳过"）。
+    /// 同一个数据、两种话，只能靠"它在哪一段"来分。
+    /// </summary>
+    private readonly bool _isSkippedToday;
 
     /// <summary>底层数据。ViewModel 不隐藏它，方便必要时直接读原始字段。</summary>
     public Item Item => _item;
@@ -556,14 +567,25 @@ public partial class ItemViewModel : ObservableObject
                 //   对 AI——反复跳过是"启动成本远高于预估"的最强线索，
                 //          后面要靠它来主动提出"是不是该拆小一点"。
                 // 隐藏它的代价是：这个线索只有数据库知道，界面和 AI 都不知道。
-                HasStatusBadge = _item.SkipCount > 1;
-                StatusColor = AppColors.Muted;
                 AccentColor = AppColors.AccentSkipped;
+                StatusColor = AppColors.Muted;
+                CheckColor = AppColors.Muted;
+
+                if (_isSkippedToday)
+                {
+                    // 「今天跳过的事」那一段：它就是"今天不做"，
+                    // 所以写"已跳过"，整行压成灰，跟没做的白卡分开。
+                    StatusText = "已跳过";
+                    HasStatusBadge = true;
+                    TitleColor = AppColors.Muted;
+                    break;
+                }
+
+                HasStatusBadge = _item.SkipCount > 1;
                 StatusText = _item.SkipCount > 1
                     ? $"跳过过 {_item.SkipCount} 次"
                     : "待办";
                 TitleColor = PrimaryTextColor;
-                CheckColor = AppColors.Muted;
                 break;
         }
 
@@ -671,6 +693,13 @@ public partial class ItemViewModel : ObservableObject
             {
                 parts.Add($"完成于 {completedLocal.Value:HH:mm}");
             }
+        }
+        else if (_item.Status == ItemStatus.Skipped && _isSkippedToday)
+        {
+            // 设计稿的就地说明：「已跳过 · 明天回来」。
+            // 只说"已跳过"会让人以为今天没救了；补上"明天回来"，
+            // 他才不会为了"别让它欠着"硬着头皮去做一件今天已经决定不做的事。
+            parts.Add("明天回来");
         }
         else if (_item.Status == ItemStatus.InProgress)
         {

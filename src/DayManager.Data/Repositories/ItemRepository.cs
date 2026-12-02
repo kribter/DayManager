@@ -1,4 +1,4 @@
-using DayManager.Core.Entities;
+﻿using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -263,6 +263,36 @@ public class ItemRepository
             .OrderBy(x => x.StartAt ?? x.CompletedAt ?? x.CreatedAt)
             .ThenBy(x => x.SortOrder)
             .ToList();
+    }
+
+    /// <summary>
+    /// 这一天被跳过的事。
+    ///
+    /// 【为什么要有这个查询——跳过的行以前在界面上是彻底消失的】
+    /// 跳过靠"藏起来"实现（见 IsHiddenOn）：那天它不在今日清单里。
+    /// 于是用户点完"跳过"，那一行当场消失，之后再也找不到——
+    /// 既看不到自己跳过什么了，也没法反悔（想点回来都点不到）。
+    /// 单独列一段"今天跳过的事"，跳过的结果才看得见。
+    ///
+    /// 【为什么按 SkippedAt 落在这一天来查，而不是按 Status】
+    /// 状态只有一个值，昨天跳过的到今天仍然是 Skipped；
+    /// 只有 SkippedAt 能回答"这是哪一天跳过的"。这也是 IsHiddenOn 的同一套口径。
+    /// </summary>
+    public async Task<List<Item>> GetSkippedOnAsync(DateOnly day, CancellationToken ct = default)
+    {
+        var dayStart = DateHelper.StartOfDay(day);
+        var dayEnd = dayStart.AddDays(1);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        return await db.Items
+            .Where(x =>
+                x.Status == ItemStatus.Skipped
+                && x.SkippedAt != null
+                && x.SkippedAt >= dayStart
+                && x.SkippedAt < dayEnd)
+            .OrderBy(x => x.SkippedAt)
+            .ToListAsync(ct);
     }
 
     /// <summary>
