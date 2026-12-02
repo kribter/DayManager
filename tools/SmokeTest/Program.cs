@@ -2062,15 +2062,13 @@ Console.WriteLine("=== 28. 自动重发（重试不能产生第二条消息 / �
 
 {
     var srcRoot = FindSrcRoot();
-    var vmPath = srcRoot is null
-        ? null
-        : Path.Combine(srcRoot, "DayManager.App", "ViewModels", "ChatViewModel.cs");
+    var vmCode = srcRoot is null ? "" : ReadSource(srcRoot, Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.cs"));
 
-    Check("找得到 ChatViewModel.cs", vmPath is not null && File.Exists(vmPath), vmPath);
+    Check("找得到 ChatViewModel.cs", !string.IsNullOrEmpty(vmCode));
 
-    if (vmPath is not null && File.Exists(vmPath))
+    if (!string.IsNullOrEmpty(vmCode))
     {
-        var code = File.ReadAllText(vmPath);
+        var code = vmCode;
 
         // 只截"重试循环"这一段：从 for 起到"最终失败"判断之前。
         var loopStart = code.IndexOf("for (var attempt = 0", StringComparison.Ordinal);
@@ -2159,8 +2157,7 @@ Console.WriteLine("=== 29. 时间观念：历史带时间标注 + 时间坐标�
 
     // ⑥ 源码扫描：两条链路都得真的用上同一份 ChatTime，不能只改了一边。
     var srcRoot = FindSrcRoot();
-    string Read(string rel) => srcRoot is null ? "" :
-        File.ReadAllText(Path.Combine(srcRoot, rel));
+    string Read(string rel) => srcRoot is null ? "" : ReadSource(srcRoot, rel);
 
     var agentCode = Read(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
     var proactiveCode = Read(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
