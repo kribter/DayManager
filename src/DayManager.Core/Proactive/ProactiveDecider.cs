@@ -175,20 +175,19 @@ public static class ProactiveDecider
             return ProactiveDecision.Skip(ProactiveSkipReason.Disabled);
         }
 
-        // 冷却：刚说过就别再说。
-        //
-        // 【为什么冷却不区分场合】
-        // 区分了就等于允许"早晨刚说完、日程前提醒接着来"，
-        // 而这正是最招人烦的那种连续弹出。一条冷却管住全部。
-        if (ctx.LastFiredAt is { } last &&
-            ctx.Now - last < TimeSpan.FromMinutes(CooldownMinutes))
-        {
-            return ProactiveDecision.Skip(ProactiveSkipReason.CoolingDown);
-        }
-
         var fired = ctx.FiredToday;
 
-        // ① 日程前提醒：有时效性，最先判。
+        // ① 日程前提醒：有时效性，最先判，而且**不受冷却管**。
+        //
+        // 【为什么它要跑在冷却前面】
+        // 冷却本来是为了防"早晨说完了日程前提醒接着说"，
+        // 但日程前提醒只在一个很窄的窗口里成立：提前 10 分钟之内。
+        // 一旦被冷却挡掉，等冷却结束（60 分钟）窗口早就过去了，
+        // 这条提醒**永远不会再响**——它不是"晚点说"，是"没了"。
+        // 两条日程挨着开始时（9:00 和 9:30）就正好踩中这个坑。
+        //
+        // 它不需要冷却来限流：每条日程只提醒一次（见 BeforeKey），
+        // 天然的上限就是"今天有几条带时刻的日程"。
         if (!fired.Contains(ProactiveKind.Before))
         {
             var due = ctx.Upcoming
@@ -201,6 +200,13 @@ public static class ProactiveDecider
             {
                 return new ProactiveDecision(ProactiveKind.Before, due.ItemId, ProactiveSkipReason.None);
             }
+        }
+
+        // 冷却：刚说过就别再说。只管剩下那几种"什么时候说都行"的场合。
+        if (ctx.LastFiredAt is { } last &&
+            ctx.Now - last < TimeSpan.FromMinutes(CooldownMinutes))
+        {
+            return ProactiveDecision.Skip(ProactiveSkipReason.CoolingDown);
         }
 
         var hour = ctx.Now.Hour;

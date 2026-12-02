@@ -1,4 +1,4 @@
-﻿// 临时冒烟测试：验证 ItemRepository 的核心逻辑是否按预期工作。
+// 临时冒烟测试：验证 ItemRepository 的核心逻辑是否按预期工作。
 // 刻意用一个独立的临时数据库文件，不碰用户真实的数据。
 
 using DayManager.Core.Ai;
@@ -1556,6 +1556,27 @@ Console.WriteLine("=== 22. AI 主动开口：什么时候该说话 ===");
     });
     Check("刚说过半小时内不再说（防止连着弹）",
         cooling.Reason == ProactiveSkipReason.CoolingDown, cooling.Reason.ToString());
+
+    // 日程前提醒必须绕过冷却：两条日程挨着开始时，第二条正好落在
+    // 第一条说完的冷却期里。被冷却挡掉不是"晚点说"，而是窗口一过就永远没了。
+    var beforeInCooldown = ProactiveDecider.Decide(new ProactiveContext
+    {
+        Now = At(9, 30),
+        LastFiredAt = At(9, 0),
+        Upcoming = new[] { new ProactiveUpcoming(itemId, "评审", null, At(9, 35)) }
+    });
+    Check("日程前提醒不受冷却影响（否则挨着的第二条永远不响）",
+        beforeInCooldown.Kind == ProactiveKind.Before, beforeInCooldown.Kind.ToString());
+
+    // 但早晨计划这种"什么时候说都行"的，冷却仍然要管住。
+    var morningInCooldown = ProactiveDecider.Decide(new ProactiveContext
+    {
+        Now = At(9, 30),
+        LastFiredAt = At(9, 0)
+    });
+    Check("早晨计划仍然受冷却管",
+        morningInCooldown.Reason == ProactiveSkipReason.CoolingDown,
+        morningInCooldown.Reason.ToString());
 
     Check("关掉总开关就一句都不说",
         ProactiveDecider.Decide(new ProactiveContext { Now = At(9, 0), Enabled = false })
