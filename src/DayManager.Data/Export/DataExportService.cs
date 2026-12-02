@@ -160,7 +160,8 @@ public sealed class DataExportService
         string dir,
         string fileName,
         IReadOnlyList<string> header,
-        IEnumerable<string[]> rows)
+        // 有些列本来就是可空的（备注、窗口标题），所以元素是 string? 而不是 string。
+        IEnumerable<string?[]> rows)
     {
         var path = Path.Combine(dir, fileName);
         var count = 0;
