@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Services;
@@ -579,6 +579,16 @@ public partial class TimeViewModel : ObservableObject
     /// 当前显示用的应用名单（「应用名单」浮层的内容）。
     /// </summary>
     public ObservableCollection<AppRuleRow> AppRules { get; } = new();
+
+    /// <summary>
+    /// 环图里有没有"其他"那一段。
+    ///
+    /// 【为什么要有这个标记】"其他"是最容易被误解的一格：
+    /// 用户会问"我这一小时三十八分的其他到底是什么"。有这一段时下面补一句说明，
+    /// 没有就别占位置。
+    /// </summary>
+    [ObservableProperty]
+    public partial bool HasOtherSegment { get; set; }
 
     /// <summary>「应用名单」浮层是否打开。</summary>
     [ObservableProperty]
@@ -1190,6 +1200,7 @@ public partial class TimeViewModel : ObservableObject
 
             HasApps = Apps.Count > 0;
             DonutSegments = BuildDonutSegments(range, _kindByApp);
+            HasOtherSegment = DonutSegments.Any(x => x.Label == "其他");
 
             Bars = Span == UsageSpan.Day
                 ? await BuildHourlyBarsAsync(from)
@@ -1570,13 +1581,16 @@ partial class TimeViewModel
             }
         }
 
-        // 三段严格拆 AccountedSeconds（"有记录的总时间"），加起来正好等于总计：
-        //   工作 = 任务计时（按下"开始"到"停"的那段）
-        //   娱乐 = 娱乐应用
-        //   其他 = 剩下没归类的
-        // 不叠加"工作应用时长"——设备时间与任务计时重叠时会被算两遍。
-        var work = range.WorkSeconds;
-        var entertainment = range.EntertainmentSeconds;
+        // 三段严格拆 AccountedSeconds（"有记录的总时间"），加起来正好等于总计。
+        //
+        // 【工作为什么要取 max(任务计时, 工作应用时长)】
+        // 以前只算任务计时（按下"开始"到"停"），于是出现一种很刺眼的结果：
+        // 明明四个工作应用挂了 80 分钟，"工作"那段却只有不到 1 分钟，
+        // 剩下 80 分钟全掉进"其他"——用户看到的是一大块说不清来历的灰。
+        // 但也不能直接相加：边开着编辑器边计时，同一分钟会被算两遍。
+        // 两段取大的那个，既不重复计，也不会把干活的时间藏进"其他"。
+        var work = Math.Max(range.WorkSeconds, workApps);
+        var entertainment = Math.Max(range.EntertainmentSeconds, entertainmentApps);
         var other = Math.Max(0, range.AccountedSeconds - work - entertainment);
 
         var list = new List<DonutSegment>();

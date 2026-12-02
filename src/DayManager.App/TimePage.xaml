@@ -223,14 +223,15 @@
                              中间那根竖线是分界——两边读的是同一份数据，
                              但回答的是两个问题（"大类怎么分" / "具体是谁"），
                              没有分隔线时两栏会连成一片，看着像一栏挤了三段。 -->
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="18">
+                        <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="18">
                             <GraphicsView Grid.Column="0"
                                           x:Name="DonutChart"
                                           WidthRequest="110"
                                           HeightRequest="110"
                                           VerticalOptions="Center" />
-                            <VerticalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center"
-                                                 BindableLayout.ItemsSource="{Binding DonutSegments}">
+                            <VerticalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                                <VerticalStackLayout Spacing="8"
+                                                     BindableLayout.ItemsSource="{Binding DonutSegments}">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="vm:DonutSegment">
                                         <HorizontalStackLayout Spacing="8">
@@ -240,6 +241,14 @@
                                         </HorizontalStackLayout>
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+
+                                <!-- "其他"是最容易被问"这到底是什么"的一格，就地解释一句。
+                                     没有这一格时不占位置。 -->
+                                <Label Text="其他 = 没标成工作/娱乐的应用（浏览器、系统窗口等）"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="11"
+                                       IsVisible="{Binding HasOtherSegment}" />
                             </VerticalStackLayout>
 
                             <BoxView Grid.Column="2"
