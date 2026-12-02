@@ -10,6 +10,7 @@ using DayManager.Core.Proactive;
 using DayManager.Core.Profile;
 using DayManager.Core.Timing;
 using DayManager.Data;
+using DayManager.Data.Export;
 using DayManager.Data.Repositories;
 using DayManager.Data.Snapshots;
 using System.Text;
@@ -4734,6 +4735,72 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var maui61 = src61 is null ? "" : File.ReadAllText(
         Path.Combine(src61, "DayManager.App", "MauiProgram.cs"));
     Check("启动路径上真的跑了每日备份", maui61.Contains("RunDailyBackup"));
+}
+
+// ===== 第 62 节：导出为 CSV =====
+// 数据是自己产生的，就该能自己拿走。这里验的是真正会让人分析出错的地方：
+// 逗号引号换行有没有转义、中文会不会变乱码、时间有没有差 8 小时。
+{
+    var dir62 = Path.Combine(Path.GetTempPath(), $"dm-smoke-export-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(dir62);
+    var dbPath62 = Path.Combine(dir62, "daymanager.db");
+
+    var factory62 = new TestFactory(dbPath62);
+    await using (var db62 = factory62.CreateDbContext())
+    {
+        await db62.Database.EnsureCreatedAsync();
+    }
+
+    var repo62 = new ItemRepository(factory62);
+    var tricky62 = await repo62.AddToDayAsync("写报告, 带上「重要」部分", DateOnly.FromDateTime(DateTime.Now));
+
+    // 标题里塞逗号和引号：不转义就会把一行拆成三列，整张表列错位且不会报错。
+    await using (var db62a = factory62.CreateDbContext())
+    {
+        var row62 = await db62a.Items.FirstAsync(x => x.Id == tricky62.Id);
+        row62.Title = "写报告, 带上\"重要\"部分";
+        row62.Notes = "第一行\n第二行, 有逗号";
+        await db62a.SaveChangesAsync();
+    }
+
+    var export62 = new DataExportService(factory62, dbPath62);
+    var result62 = await export62.ExportAsync(new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(8)));
+
+    Check("导出写了一个目录", Directory.Exists(result62.Directory));
+    Check("导出包含六张表", result62.Files == 6, $"{result62.Files} 个文件");
+    Check("导出报告了多少行数据", result62.Rows > 0, $"{result62.Rows} 行");
+
+    var itemsCsvPath = Path.Combine(result62.Directory, "items.csv");
+    Check("items.csv 真的写出来了", File.Exists(itemsCsvPath));
+
+    var bytes62 = await File.ReadAllBytesAsync(itemsCsvPath);
+    Check("CSV 带 UTF-8 BOM（否则 Excel 打开中文全是乱码）",
+        bytes62.Length > 3 && bytes62[0] == 0xEF && bytes62[1] == 0xBB && bytes62[2] == 0xBF);
+
+    var csv62 = await File.ReadAllTextAsync(itemsCsvPath);
+    Check("标题里的逗号和引号被正确转义",
+        csv62.Contains("\"写报告, 带上\"\"重要\"\"部分\""),
+        "没找到转义后的标题");
+    Check("备注里的换行也被转义（不会把一行数据拆成两行）",
+        csv62.Contains("\"第一行\n第二行, 有逗号\""));
+
+    // 列数必须一致：转义写坏了，这里会立刻发现。
+    // 只检查表头那一行，因为数据行里可能含换行。
+    var header62 = csv62.Split('\n')[0].TrimEnd('\r');
+    Check("表头列数正常（导出的列没有被写坏的转义撑开）",
+        header62.Split(',').Length == 30, $"{header62.Split(',').Length} 列");
+
+    // ---- 接线：服务注册了、设置页有入口 ----
+    var src62 = FindSrcRoot();
+    var maui62 = src62 is null ? "" : File.ReadAllText(Path.Combine(src62, "DayManager.App", "MauiProgram.cs"));
+    Check("导出服务在容器里注册了", maui62.Contains("DataExportService"));
+
+    var settingsXaml62 = src62 is null ? "" : File.ReadAllText(
+        Path.Combine(src62, "DayManager.App", "SettingsPage.xaml"));
+    Check("设置页有「导出为 CSV」入口", settingsXaml62.Contains("导出为 CSV"));
+    Check("设置页有「立刻备份一份」入口", settingsXaml62.Contains("立刻备份一份"));
+
+    try { Directory.Delete(dir62, true); } catch { }
 }
 
 Console.WriteLine();

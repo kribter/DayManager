@@ -99,6 +99,12 @@ public static class MauiProgram
 		// 没有服务器副本、没有同步、没有回收站，所以这条防护的成本效益最高。
 		builder.Services.AddSingleton(_ => new DayManager.Data.DbBackup.DatabaseBackupService(dbPath));
 
+		// 导出成 CSV：把"我这一年的数据"变成能直接丢进 Excel 的东西。
+		// 备份是给自己退回去用的，导出是给自己拿走的，两件事都要有。
+		builder.Services.AddSingleton(sp => new DayManager.Data.Export.DataExportService(
+			sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+			dbPath));
+
 		// ================= 业务服务注册 =================
 
 		// 【生命周期的三种选择：Singleton / Scoped / Transient】

@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Drawables;
 using DayManager.App.Services;
@@ -6,6 +6,8 @@ using DayManager.Core.Ai;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
 using DayManager.Core.Proactive;
+using DayManager.Data.DbBackup;
+using DayManager.Data.Export;
 using DayManager.Data.Repositories;
 
 namespace DayManager.App.ViewModels;
@@ -52,7 +54,9 @@ public partial class SettingsViewModel : ObservableObject
         IAutoStartService? autoStart = null,
         ThemeService? theme = null,
         InterventionService? intervention = null,
-        ProactiveNudgeService? proactive = null)
+        ProactiveNudgeService? proactive = null,
+        DataExportService? export = null,
+        DatabaseBackupService? backup = null)
     {
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
@@ -65,6 +69,8 @@ public partial class SettingsViewModel : ObservableObject
         _theme = theme ?? new ThemeService(policy);
         _intervention = intervention;
         _proactive = proactive;
+        _export = export;
+        _backup = backup;
 
         if (_proactive is not null)
         {

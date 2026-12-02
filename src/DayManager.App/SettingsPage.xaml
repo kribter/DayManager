@@ -224,6 +224,34 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- ================= 数据（备份 / 导出） ================= -->
+                <Border Style="{StaticResource CardStyle}"
+                        IsVisible="{Binding HasDataTools}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="我的数据"
+                               Style="{StaticResource CardTitle}" />
+
+                        <HorizontalStackLayout Spacing="8">
+                            <Button Text="导出为 CSV"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding ExportDataCommand}" />
+
+                            <Button Text="立刻备份一份"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding BackupNowCommand}" />
+                        </HorizontalStackLayout>
+
+                        <Label Text="{Binding DataText}"
+                               Style="{StaticResource Caption}" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <!-- ================= 后台与开机 ================= -->
                 <Border Style="{StaticResource CardStyle}"
                         IsVisible="{Binding HasShellControls}"
