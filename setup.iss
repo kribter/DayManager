@@ -1,4 +1,4 @@
-; Inno Setup script for DayManager.
+﻿; Inno Setup script for DayManager.
 ;
 ; Build:
 ;   "C:\Users\<you>\AppData\Local\Programs\Inno Setup 6\ISCC.exe" setup.iss
@@ -19,7 +19,7 @@
 ; ChineseSimplified.isl, so the wizard stays in English. It is three buttons.
 
 #define MyAppName "DayManager"
-#define MyAppVersion "1.1"
+#define MyAppVersion "1.0.0"
 #define MyAppExeName "DayManager.App.exe"
 
 [Setup]
