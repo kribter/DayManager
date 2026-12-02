@@ -4924,6 +4924,20 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var tray63 = Read63(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsTray.cs"));
     Check("托盘提示真的会更新（szTip + NimModify）",
         tray63.Contains("szTip = tip") && tray63.Contains("NimModify"));
+
+    // 【为什么图标也要换，而不是只有提示文字】
+    // 提示文字要鼠标停上去才有；而"任务正在计时"这件事应该扫一眼就有。
+    // 这个软件常态是藏在托盘里——窗口标题根本没人看得见（实测 mainWindowHandle=0）。
+    Check("托盘图标会换成'计时中'那张", tray63.Contains("LoadRunningIcon"));
+
+    var csproj63 = src63 is null ? "" : File.ReadAllText(
+        Path.Combine(src63, "DayManager.App", "DayManager.App.csproj"));
+    Check("计时中图标被拷到可执行文件旁边（Link + PreserveNewest）",
+        csproj63.Contains("tray-running.ico") && csproj63.Contains("<Link>tray-running.ico</Link>"));
+
+    var icon63 = src63 is null ? null : Path.Combine(
+        src63, "DayManager.App", "Resources", "Tray", "tray-running.ico");
+    Check("图标文件本身在仓库里", icon63 is not null && File.Exists(icon63));
     Check("窗口标题跟着显示在做什么", tray63.Contains("_appWindow.Title"));
 }
 

@@ -62,6 +62,24 @@
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 
+	<!--
+		托盘"计时中"的图标：直接拷到可执行文件旁边，按文件名加载（同 appicon.ico 的做法）。
+
+		【为什么要单独准备一张带橙点的图，而不是运行时画】
+		托盘图标是"他没在看我这个软件时唯一还能看见的东西"。
+		文字提示要鼠标停上去才有，而"任务在计时"这件事应该是**扫一眼就有**。
+		运行时用 GDI 画点再转成图标当然也行，但那是给一次性的资源生成写一套 P/Invoke；
+		一张预先做好的 .ico 只要一次构建拷贝，加载路径和现有 appicon.ico 完全一样。
+	-->
+	<ItemGroup>
+		<Content Include="Resources\Tray\tray-running.ico">
+			<!-- Link 是让它落在可执行文件旁边（而不是 Resources\Tray\ 子目录里）：
+			     加载用的是 AppContext.BaseDirectory + 文件名，和 appicon.ico 同一套。 -->
+			<Link>tray-running.ico</Link>
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+	</ItemGroup>
+
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />

@@ -241,12 +241,18 @@ public sealed class WindowsTray : IWindowShell, IDisposable
         // 定时器每分钟叫一次，而大多数时候没有任务在计时。
         // 每次都 Shell_NotifyIcon(NimModify) 一遍，等于每分钟给 explorer 发一条消息，
         // 而结果一个字都没变。
-        var title = string.IsNullOrWhiteSpace(hint) ? DefaultWindowTitle : hint;
-        var tip = string.IsNullOrWhiteSpace(hint) ? DefaultTrayTip : hint;
+        var hasTimer = !string.IsNullOrWhiteSpace(hint);
+
+        var title = hasTimer ? hint! : DefaultWindowTitle;
+        var tip = hasTimer ? hint! : DefaultTrayTip;
 
         try
         {
-            if (title != _windowTitle)
+            var titleChanged = title != _windowTitle;
+            var tipChanged = tip != _trayTip;
+            var iconChanged = hasTimer != _showingRunningIcon;
+
+            if (titleChanged)
             {
                 _windowTitle = title;
 
@@ -256,15 +262,37 @@ public sealed class WindowsTray : IWindowShell, IDisposable
                 }
             }
 
-            if (tip != _trayTip && _iconAdded && _hostWindow != IntPtr.Zero)
+            if (!tipChanged && !iconChanged)
             {
-                _trayTip = tip;
-
-                var data = CreateIconData(string.Empty);
-                data.szTip = tip;
-                data.uFlags = NifTip;
-                NativeMethods.Shell_NotifyIcon(NimModify, ref data);
+                return;
             }
+
+            _trayTip = tip;
+
+            if (!_iconAdded || _hostWindow == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var data = CreateIconData(string.Empty);
+            data.szTip = tip;
+            data.uFlags = NifTip;
+
+            if (iconChanged)
+            {
+                var target = hasTimer ? LoadRunningIcon() : _idleIcon;
+
+                if (target != IntPtr.Zero && target != _icon)
+                {
+                    _icon = target;
+                    data.hIcon = target;
+                    data.uFlags |= NifIcon;
+                }
+
+                _showingRunningIcon = hasTimer;
+            }
+
+            NativeMethods.Shell_NotifyIcon(NimModify, ref data);
         }
         catch (Exception ex)
         {
@@ -282,6 +310,15 @@ public sealed class WindowsTray : IWindowShell, IDisposable
 
     private string _windowTitle = DefaultWindowTitle;
     private string _trayTip = DefaultTrayTip;
+
+    /// <summary>平时那张图标（appicon.ico）。</summary>
+    private IntPtr _idleIcon;
+
+    /// <summary>"有任务在计时"那张（带橙点的 tray-running.ico）。</summary>
+    private IntPtr _runningIcon;
+
+    /// <summary>现在托盘上挂的是不是那张"计时中"的。只用来判断要不要换。</summary>
+    private bool _showingRunningIcon;
 
     // ================= 托盘本身 =================
 
@@ -329,7 +366,8 @@ public sealed class WindowsTray : IWindowShell, IDisposable
             return;
         }
 
-        _icon = LoadAppIcon();
+        _idleIcon = LoadAppIcon();
+        _icon = _idleIcon;
 
         var data = CreateIconData(string.Empty);
         data.uFlags = NifMessage | NifIcon | NifTip;
@@ -379,6 +417,41 @@ public sealed class WindowsTray : IWindowShell, IDisposable
         }
 
         return NativeMethods.LoadIcon(IntPtr.Zero, 32512); // IDI_APPLICATION
+    }
+
+    /// <summary>
+    /// "有任务在计时"那张图标（右下角一个橙点）。
+    ///
+    /// 【为什么加载失败就退回默认图标，而不是报错】
+    /// 图标文件缺了只该让"明显化"失效，不该影响提醒、日程、计时。
+    /// 而托盘提示里的文字仍然是对的，所以退回去也只是少了一眼就能看见的提示。
+    /// </summary>
+    private IntPtr LoadRunningIcon()
+    {
+        if (_runningIcon != IntPtr.Zero)
+        {
+            return _runningIcon;
+        }
+
+        var path = Path.Combine(AppContext.BaseDirectory, "tray-running.ico");
+
+        if (File.Exists(path))
+        {
+            var loaded = NativeMethods.LoadImage(
+                IntPtr.Zero, path, 1, 0, 0, NativeMethods.LoadFromFile | NativeMethods.LoadDefaultSize);
+
+            if (loaded != IntPtr.Zero)
+            {
+                _runningIcon = loaded;
+                return loaded;
+            }
+        }
+
+        Services.CrashLogger.Write(
+            "加载计时中图标",
+            new FileNotFoundException("找不到 tray-running.ico，退回默认图标", path));
+
+        return _idleIcon;
     }
 
     private void ShowBalloon(string title, string text)
@@ -542,6 +615,17 @@ public sealed class WindowsTray : IWindowShell, IDisposable
             NativeMethods.DestroyIcon(_icon);
             _icon = IntPtr.Zero;
         }
+
+        // 两张图标各自要销毁：_icon 只指向当前挂着的那一张，
+        // 另一张（切换前使用的）不销毁就漏一个 HICON。
+        // 数量很少（一张），但这是进程级资源，能省就省。
+        if (_runningIcon != IntPtr.Zero)
+        {
+            NativeMethods.DestroyIcon(_runningIcon);
+            _runningIcon = IntPtr.Zero;
+        }
+
+        _idleIcon = IntPtr.Zero;
 
         if (_hostWindow != IntPtr.Zero)
         {
