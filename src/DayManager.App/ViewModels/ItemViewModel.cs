@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
@@ -212,11 +212,26 @@ public partial class ItemViewModel : ObservableObject
     /// 不再是"没设就跟着样式走"。所以平时要自己填回卡片本来那个底色。
     /// </summary>
     [ObservableProperty]
-    public partial Color StatusCardBackground { get; set; } = AppColors.CardBg;
+    public partial Color StatusCardBackground { get; set; } = AppColors.CardPending;
 
     /// <summary>暂停止色（能透出卡片底）。其余状态透明，徽章只有描边和字。</summary>
     [ObservableProperty]
     public partial Color StatusBadgeBackground { get; set; } = Colors.Transparent;
+
+    /// <summary>
+    /// 卡片左边那道竖条的颜色 —— 一个状态最先被看见的地方。
+    ///
+    /// 【为什么条比底色更早被看见】底色是大面积、低对比的，它决定"这条给人的整体温度"；
+    /// 竖条只有 3px，但它是饱和色，扫视时先落到它上面。两者一起换，一条才有"状态"。
+    /// </summary>
+    [ObservableProperty]
+    public partial Color AccentColor { get; set; } = AppColors.AccentPending;
+
+    partial void OnAccentColorChanged(Color value) => AccentBrush = new SolidColorBrush(value);
+
+    /// <summary>竖条的画刷（Stroke/Color 参数类型不同，见 StatusBrush 那段说明）。</summary>
+    [ObservableProperty]
+    public partial Brush AccentBrush { get; set; } = new SolidColorBrush(AppColors.AccentPending);
 
     /// <summary>
     /// 标题的删除线。
@@ -439,11 +454,12 @@ public partial class ItemViewModel : ObservableObject
         // 清回默认灰，再让各分支按需覆盖——否则「进行中 → 待办」会残留橙色边框。
         StatusColor = AppColors.Muted;
 
-        // 【下面这两个是"暂停"才用的】跟 StatusColor 一样每轮先清回默认：
+        // 【卡片皮肤也每轮先清回"未开始"那一套】
         // 不清的话，暂停过的那条一旦变成别的状态（比如点了完成），
-        // 卡片还会留着那块暖色底，像没保存成功。
-        StatusCardBackground = AppColors.CardBg;
+        // 卡片还会留着那块暖色底，像没保存成功。橙条同理。
+        StatusCardBackground = AppColors.CardPending;
         StatusBadgeBackground = Colors.Transparent;
+        AccentColor = AppColors.AccentPending;
 
         Title = _item.Title;
         IsDone = _item.Status == ItemStatus.Done;
@@ -454,6 +470,8 @@ public partial class ItemViewModel : ObservableObject
         switch (_item.Status)
         {
             case ItemStatus.Pending:
+                // 白底 + 灰条：清单上大多数行都是它，不能给底色——
+                // 每行都有颜色的话，"特别的那几条"就不特别了。
                 StatusText = "待办";
                 HasStatusBadge = false;
                 TitleColor = PrimaryTextColor;
@@ -472,33 +490,42 @@ public partial class ItemViewModel : ObservableObject
                     HasStatusBadge = true;
                     // 字和边不是一个色：边走浅一号的 #F0C99A，字走 #8A5420。
                     // StatusBrush 平时是从 StatusColor 推出来的，这里得手动改，
-                    // 否则边框会跟着字一起变成深褐，卡片就"重"回去了，不再是暂停的静。
-                    StatusColor = AppColors.PausedText;
-                    StatusBrush = new SolidColorBrush(AppColors.PausedBorder);
-                    StatusCardBackground = AppColors.PausedBg;
-                    StatusBadgeBackground = AppColors.PausedBg;
-                    TitleColor = AppColors.PausedText;
-                    CheckColor = AppColors.PausedText;
+                    // 否则徽章边框会跟着字一起变成深褐，卡片就"重"回去了，不再是暂停的静。
+                    StatusColor = AppColors.BadgePausedText;
+                    StatusBrush = new SolidColorBrush(AppColors.BadgePausedBorder);
+                    StatusCardBackground = AppColors.CardPaused;
+                    StatusBadgeBackground = AppColors.BadgePausedBg;
+                    AccentColor = AppColors.AccentPaused;
+                    TitleColor = AppColors.BadgePausedText;
+                    CheckColor = AppColors.BadgePausedText;
                 }
                 else
                 {
                     StatusText = "进行中";
                     HasStatusBadge = true;
-                    StatusColor = AppColors.Progress;
+                    StatusColor = AppColors.BadgeProgressText;
+                    StatusBrush = new SolidColorBrush(AppColors.BadgeProgressBorder);
+                    StatusCardBackground = AppColors.CardProgress;
+                    StatusBadgeBackground = AppColors.BadgeProgressBg;
+                    AccentColor = AppColors.AccentProgress;
                     TitleColor = PrimaryTextColor;
-                    CheckColor = AppColors.Progress;
+                    CheckColor = AppColors.AccentProgress;
                 }
                 break;
 
             case ItemStatus.Done:
                 StatusText = "完成";
                 HasStatusBadge = true;
-                StatusColor = AppColors.Done;
+                StatusColor = AppColors.BadgeDoneText;
+                StatusBrush = new SolidColorBrush(AppColors.BadgeDoneBorder);
+                StatusCardBackground = AppColors.CardDone;
+                StatusBadgeBackground = AppColors.BadgeDoneBg;
+                AccentColor = AppColors.AccentDone;
                 // 完成的事项降低视觉权重，让视线自然落到还剩下的事情上。
                 // 用 AppColors.Faint 而不是 Colors.Gray：深色模式下的灰太亮，
                 // 划掉的和没划的看着差不多，等于没划。
                 TitleColor = AppColors.Faint;
-                CheckColor = AppColors.Done;
+                CheckColor = AppColors.AccentDone;
                 TitleDecorations = TextDecorations.Strikethrough;
                 break;
 
@@ -531,6 +558,7 @@ public partial class ItemViewModel : ObservableObject
                 // 隐藏它的代价是：这个线索只有数据库知道，界面和 AI 都不知道。
                 HasStatusBadge = _item.SkipCount > 1;
                 StatusColor = AppColors.Muted;
+                AccentColor = AppColors.AccentSkipped;
                 StatusText = _item.SkipCount > 1
                     ? $"跳过过 {_item.SkipCount} 次"
                     : "待办";

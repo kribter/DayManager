@@ -87,22 +87,68 @@ public static class AppColors
 
     public static Color Warn => Pick("WarnOrange", "WarnOrangeDark", Colors.DarkOrange, Colors.Orange);
 
-    /// <summary>
-    /// 暂停态的底 / 边 / 字。
-    ///
-    /// 【为什么这三个要进 C#】
-    /// 暂停不是数据库里的一个状态，而是"进行中 + 表停了"算出来的，
-    /// 所以它没有机会在 XAML 里写死一个 <c>AppThemeBinding</c>——
-    /// 得在 ItemViewModel 里按当前状态现挑颜色，跟 StatusColor 走同一条路。
-    /// </summary>
-    public static Color PausedBg =>
-        Pick("PausedBgLight", "PausedBgDark", Color.FromArgb("#FBF2E8"), Color.FromArgb("#2B241C"));
+    // ================= 日程卡片的状态皮肤 =================
+    // 一行一态：左边框 / 卡片底 / 徽章底 / 徽章边 / 徽章字。
+    // 具体色值和"为什么整张卡都要换色"写在 Colors.xaml 那段注释里。
 
-    public static Color PausedBorder =>
-        Pick("PausedBorderLight", "PausedBorderDark", Color.FromArgb("#F0C99A"), Color.FromArgb("#6E5333"));
+    /// <summary>未开始：灰条 + 纯白卡（白 = 没有状态，清单上大多数行都是它）。</summary>
+    public static Color AccentPending =>
+        Pick("AccentPendingLight", "AccentPendingDark", Color.FromArgb("#9AA3AF"), Color.FromArgb("#6E7276"));
 
-    public static Color PausedText =>
-        Pick("PausedTextLight", "PausedTextDark", Color.FromArgb("#8A5420"), Color.FromArgb("#E5B77E"));
+    public static Color CardPending =>
+        Pick("CardPendingLight", "CardPendingDark", Colors.White, Color.FromArgb("#1F1F1F"));
+
+    /// <summary>跳过：中性线，不新色。</summary>
+    public static Color AccentSkipped =>
+        Pick("AccentSkippedLight", "AccentSkippedDark", Color.FromArgb("#DDE5EE"), Color.FromArgb("#303030"));
+
+    /// <summary>进行中：橙条、暖白卡、米色徽章。</summary>
+    public static Color AccentProgress =>
+        Pick("AccentProgressLight", "AccentProgressDark", Color.FromArgb("#E8912A"), Color.FromArgb("#E5A63C"));
+
+    public static Color CardProgress =>
+        Pick("CardProgressLight", "CardProgressDark", Color.FromArgb("#FFFBF4"), Color.FromArgb("#2A2218"));
+
+    public static Color BadgeProgressBg =>
+        Pick("BadgeProgressBgLight", "BadgeProgressBgDark", Color.FromArgb("#FFF7EA"), Color.FromArgb("#33291A"));
+
+    public static Color BadgeProgressBorder =>
+        Pick("BadgeProgressBorderLight", "BadgeProgressBorderDark", Color.FromArgb("#F0D3AA"), Color.FromArgb("#7A5B33"));
+
+    public static Color BadgeProgressText =>
+        Pick("BadgeProgressTextLight", "BadgeProgressTextDark", Color.FromArgb("#A85E12"), Color.FromArgb("#E8A94E"));
+
+    /// <summary>已暂停：浅橙条、暖褐卡、同色徽章。</summary>
+    public static Color AccentPaused =>
+        Pick("AccentPausedLight", "AccentPausedDark", Color.FromArgb("#F0C99A"), Color.FromArgb("#6E5333"));
+
+    public static Color CardPaused =>
+        Pick("CardPausedLight", "CardPausedDark", Color.FromArgb("#FBF2E8"), Color.FromArgb("#2B241C"));
+
+    public static Color BadgePausedBg =>
+        Pick("BadgePausedBgLight", "BadgePausedBgDark", Color.FromArgb("#FBF2E8"), Color.FromArgb("#2B241C"));
+
+    public static Color BadgePausedBorder =>
+        Pick("BadgePausedBorderLight", "BadgePausedBorderDark", Color.FromArgb("#F0C99A"), Color.FromArgb("#6E5333"));
+
+    public static Color BadgePausedText =>
+        Pick("BadgePausedTextLight", "BadgePausedTextDark", Color.FromArgb("#8A5420"), Color.FromArgb("#E5B77E"));
+
+    /// <summary>完成：绿条、极浅绿卡、绿徽章。整行还要压暗 + 删除线（在 ItemViewModel 里）。</summary>
+    public static Color AccentDone =>
+        Pick("AccentDoneLight", "AccentDoneDark", Color.FromArgb("#3F9A6B"), Color.FromArgb("#4CAF7D"));
+
+    public static Color CardDone =>
+        Pick("CardDoneLight", "CardDoneDark", Color.FromArgb("#F7FBF9"), Color.FromArgb("#1E2A25"));
+
+    public static Color BadgeDoneBg =>
+        Pick("BadgeDoneBgLight", "BadgeDoneBgDark", Color.FromArgb("#F1FAF5"), Color.FromArgb("#23332C"));
+
+    public static Color BadgeDoneBorder =>
+        Pick("BadgeDoneBorderLight", "BadgeDoneBorderDark", Color.FromArgb("#BEE0CD"), Color.FromArgb("#3E6E57"));
+
+    public static Color BadgeDoneText =>
+        Pick("BadgeDoneTextLight", "BadgeDoneTextDark", Color.FromArgb("#2C7A54"), Color.FromArgb("#7BD2A8"));
 
     /// <summary>
     /// 卡片平时的底色。

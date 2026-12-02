@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <ResourceDictionary 
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
@@ -135,6 +135,64 @@
       扫视时那 10px 的小徽章是被略过的。底和边一起换，整行才真的"变安静"。
       对比度：字 #8A5420 对白底 6.23:1、对暂停底 5.63:1，都过 AA。
     -->
+    <!--
+      ============================================================
+      日程卡片的状态皮肤（12-02 定稿）。
+      一行一态，四件套齐全：左边框 / 卡片底 / 徽章底 / 徽章边 / 徽章字。
+
+      【为什么要给整张卡片上色，而不是只给徽章上色】
+      徽章只有 10px，扫清单的时候眼睛是跳过它的——
+      靠它区分"在做的 / 停着的 / 做完的"等于没区分。
+      底色 + 左边那道竖条一起变，那一条才会在整列里自己站出来：
+      橙的"正在烧"、暖褐的"停下来了"、绿的"这条完了"、白的"还没动"。
+      这是这一页唯一的"扫一眼就知道"的通道，所以颜色必须落到整行上。
+
+      【未开始为什么是纯白】
+      白 = 没有状态。清单上大多数行都是它，如果它也有底色，
+      整个页面会变成一片色块，"特别的那几条"就不特别了。
+      ============================================================
+    -->
+    <Color x:Key="AccentPendingLight">#9AA3AF</Color>
+    <Color x:Key="AccentPendingDark">#6E7276</Color>
+    <Color x:Key="AccentSkippedLight">#DDE5EE</Color>
+    <Color x:Key="AccentSkippedDark">#303030</Color>
+
+    <Color x:Key="AccentProgressLight">#E8912A</Color>
+    <Color x:Key="AccentProgressDark">#E5A63C</Color>
+    <Color x:Key="CardProgressLight">#FFFBF4</Color>
+    <Color x:Key="CardProgressDark">#2A2218</Color>
+    <Color x:Key="BadgeProgressBgLight">#FFF7EA</Color>
+    <Color x:Key="BadgeProgressBgDark">#33291A</Color>
+    <Color x:Key="BadgeProgressBorderLight">#F0D3AA</Color>
+    <Color x:Key="BadgeProgressBorderDark">#7A5B33</Color>
+    <Color x:Key="BadgeProgressTextLight">#A85E12</Color>
+    <Color x:Key="BadgeProgressTextDark">#E8A94E</Color>
+
+    <Color x:Key="AccentPausedLight">#F0C99A</Color>
+    <Color x:Key="AccentPausedDark">#6E5333</Color>
+    <Color x:Key="CardPausedLight">#FBF2E8</Color>
+    <Color x:Key="CardPausedDark">#2B241C</Color>
+    <Color x:Key="BadgePausedBgLight">#FBF2E8</Color>
+    <Color x:Key="BadgePausedBgDark">#2B241C</Color>
+    <Color x:Key="BadgePausedBorderLight">#F0C99A</Color>
+    <Color x:Key="BadgePausedBorderDark">#6E5333</Color>
+    <Color x:Key="BadgePausedTextLight">#8A5420</Color>
+    <Color x:Key="BadgePausedTextDark">#E5B77E</Color>
+
+    <Color x:Key="AccentDoneLight">#3F9A6B</Color>
+    <Color x:Key="AccentDoneDark">#4CAF7D</Color>
+    <Color x:Key="CardDoneLight">#F7FBF9</Color>
+    <Color x:Key="CardDoneDark">#1E2A25</Color>
+    <Color x:Key="BadgeDoneBgLight">#F1FAF5</Color>
+    <Color x:Key="BadgeDoneBgDark">#23332C</Color>
+    <Color x:Key="BadgeDoneBorderLight">#BEE0CD</Color>
+    <Color x:Key="BadgeDoneBorderDark">#3E6E57</Color>
+    <Color x:Key="BadgeDoneTextLight">#2C7A54</Color>
+    <Color x:Key="BadgeDoneTextDark">#7BD2A8</Color>
+
+    <Color x:Key="CardPendingLight">#FFFFFF</Color>
+    <Color x:Key="CardPendingDark">#1F1F1F</Color>
+
     <Color x:Key="PausedBgLight">#FBF2E8</Color>
     <Color x:Key="PausedBorderLight">#F0C99A</Color>
     <Color x:Key="PausedTextLight">#8A5420</Color>
