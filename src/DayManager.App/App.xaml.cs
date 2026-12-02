@@ -50,7 +50,7 @@ public partial class App : Application
 		{
 			try
 			{
-				var tracker = MauiProgram.Services.GetService<WindowsUsageTracker>();
+				var tracker = MauiProgram.Services.GetService<IUsageTracker>();
 				if (tracker is not null)
 				{
 					await tracker.StopAsync();

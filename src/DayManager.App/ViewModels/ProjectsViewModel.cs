@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 using DayManager.App.Services;
 using DayManager.Data.Repositories;
+using DayManager.App.Services.Data;
 
 namespace DayManager.App.ViewModels;
 
@@ -25,9 +26,9 @@ namespace DayManager.App.ViewModels;
 /// </summary>
 public partial class ProjectsViewModel : ObservableObject
 {
-    private readonly ProjectRepository _projects;
+    private readonly IProjectStore _projects;
 
-    public ProjectsViewModel(ProjectRepository projects)
+    public ProjectsViewModel(IProjectStore projects)
     {
         _projects = projects;
 

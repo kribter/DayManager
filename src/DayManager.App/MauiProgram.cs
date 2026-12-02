@@ -1,4 +1,4 @@
-using DayManager.App.Services;
+﻿using DayManager.App.Services;
 using DayManager.App.Controls;
 using DayManager.App.ViewModels;
 using DayManager.Core.Intervention;
@@ -106,6 +106,13 @@ public static class MauiProgram
 		//   MainViewModel 会保存一堆当前状态（今天列表、输入框内容）→ 用 Transient，
 		//     这样每次打开页面都是干净的，不会带着上一次的旧数据
 		builder.Services.AddSingleton<ItemRepository>();
+
+		// 界面只认 IItemStore 这个窄接口（Services/Data/IItemStore.cs）：
+		// 桌面版走本机库；等手机端/同步上来时，换一个 RemoteItemStore 就行，页面不用动。
+		builder.Services.AddSingleton<DayManager.App.Services.Data.IItemStore,
+			DayManager.App.Services.Data.LocalItemStore>();
+		builder.Services.AddSingleton<DayManager.App.Services.Data.IProjectStore,
+			DayManager.App.Services.Data.LocalProjectStore>();
 		builder.Services.AddSingleton<ProjectRepository>();
 
 		// 对话记录：关掉程序也要留着（见 ChatMessage 的说明）。
@@ -144,6 +151,11 @@ public static class MauiProgram
 		// 因为 WindowsUsageTracker 这个类型在 Android 上根本不存在，
 		// 运行时判断连编译都过不去。这是唯一必须用 #if 的场合。
 		builder.Services.AddSingleton<WindowsUsageTracker>();
+
+		// 上层只按接口取（App 启动 / 关窗收尾）。Android 上来时在这里换成
+		// UsageStatsManager 那份实现，上层的代码一行都不用动。
+		builder.Services.AddSingleton<IUsageTracker>(sp =>
+			sp.GetRequiredService<WindowsUsageTracker>());
 
 		// 采集器同时是"现在在用什么"的来源。注册成接口，
 		// 是为了让干预服务（共享代码）不必知道 Windows 这个类。
@@ -304,7 +316,7 @@ public static class MauiProgram
 	/// </summary>
 	private static void StartUsageTracking(IServiceProvider services)
 	{
-		var tracker = services.GetRequiredService<WindowsUsageTracker>();
+		var tracker = services.GetRequiredService<IUsageTracker>();
 
 		_ = Task.Run(async () =>
 		{

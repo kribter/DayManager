@@ -1,6 +1,7 @@
-using DayManager.Core.Entities;
+﻿using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Data.Repositories;
+using DayManager.App.Services.Data;
 
 namespace DayManager.App;
 
@@ -15,11 +16,11 @@ public partial class ItemEditPage : ContentPage
     private static readonly string[] MinuteOptions = BuildOptions(0, 55, 5);
     private static readonly string[] ShapeOptions = { "一次", "截止日", "每天" };
 
-    private readonly ItemRepository _items;
+    private readonly IItemStore _items;
     private readonly Guid? _itemId;
     private readonly Action _onSaved;
 
-    public ItemEditPage(Item? item, ItemRepository items, Action onSaved)
+    public ItemEditPage(Item? item, IItemStore items, Action onSaved)
     {
         InitializeComponent();
         _items = items;

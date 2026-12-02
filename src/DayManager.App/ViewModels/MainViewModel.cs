@@ -8,6 +8,7 @@ using DayManager.App.Services;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using DayManager.Data.Repositories;
+using DayManager.App.Services.Data;
 
 namespace DayManager.App.ViewModels;
 
@@ -57,7 +58,7 @@ public partial class MainViewModel : ObservableObject
     // 分部类不改调用点，只是为了「改哪一块就开哪个文件」。
 
 
-    private readonly ItemRepository _itemRepository;
+    private readonly IItemStore _itemRepository;
 
     /// <summary>
     /// "更多"菜单的实现。
@@ -80,7 +81,7 @@ public partial class MainViewModel : ObservableObject
     private readonly FocusSessionService? _focus;
 
     /// <summary>大任务（项目）仓库：给「以后」栏算"还没排日期的叶子"。</summary>
-    private readonly ProjectRepository _projects;
+    private readonly IProjectStore _projects;
 
     private const string KeyFloatingExpanded = "ui.floatingExpanded";
     private const string KeyDoneExpanded = "ui.doneExpanded";
@@ -90,9 +91,9 @@ public partial class MainViewModel : ObservableObject
     private const string KeyTodayExpanded = "ui.todayExpanded";
 
     public MainViewModel(
-        ItemRepository itemRepository,
+        IItemStore itemRepository,
         ItemActionService actions,
-        ProjectRepository projects,
+        IProjectStore projects,
         FocusSessionService? focus = null)
     {
         _itemRepository = itemRepository;

@@ -8,6 +8,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using DayManager.Data.Repositories;
+using DayManager.App.Services.Data;
 
 namespace DayManager.App.ViewModels;
 
@@ -26,15 +27,15 @@ namespace DayManager.App.ViewModels;
 /// </summary>
 public partial class ProjectDetailViewModel : ObservableObject
 {
-    private readonly ProjectRepository _projects;
-    private readonly ItemRepository _items;
+    private readonly IProjectStore _projects;
+    private readonly IItemStore _items;
     private readonly ItemActionService _actions;
 
     private Guid _projectId;
 
     public ProjectDetailViewModel(
-        ProjectRepository projects,
-        ItemRepository items,
+        IProjectStore projects,
+        IItemStore items,
         ItemActionService actions)
     {
         _projects = projects;

@@ -1,9 +1,10 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
 using DayManager.Data.Repositories;
+using DayManager.App.Services;
 
 namespace DayManager.App.Platforms.Windows;
 
@@ -22,7 +23,7 @@ namespace DayManager.App.Platforms.Windows;
 /// 误差最多 5 秒——判断"今天在 B 站待了多久"完全够用。
 /// 精确不是这里的目标，稳定不出错才是：这份数据是干预引擎的唯一输入。
 /// </summary>
-public sealed class WindowsUsageTracker : ICurrentUsageSource, IDisposable
+public sealed class WindowsUsageTracker : IUsageTracker, ICurrentUsageSource, IDisposable
 {
     /// <summary>采样间隔。5 秒：精度够用，一整天也就一万七千次，开销可忽略。</summary>
     private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(5);
