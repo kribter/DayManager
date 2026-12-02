@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -119,14 +119,9 @@
                                    TextColor="{Binding StatusColor}"
                                    FontSize="10" />
                         </Border>
-                        <Label Text="{Binding RunningText}"
-                               TextColor="{Binding AccentColor}"
-                               FontSize="12"
-                               IsVisible="{Binding IsCounting}"
-                               VerticalOptions="Center" />
                     </HorizontalStackLayout>
 
-                    <!-- 第 2 行：形态词 · 预计（或实际） -->
+                    <!-- 第 2 行：形态词 · 预计（或实际）/ 计时 -->
                     <Label Text="{Binding Subtitle}"
                            Style="{StaticResource Caption}" />
 

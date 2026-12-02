@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
@@ -284,8 +284,10 @@ public partial class ItemViewModel : ObservableObject
     /// <summary>是否进行中（不管此刻在不在计时）。卡片用它加"正在做"的视觉。</summary>
     public bool IsInProgress => _item.Status == ItemStatus.InProgress;
 
-    /// <summary>进行中的一句话计时：「进行 12 分钟」。</summary>
-    public string RunningText => IsCounting ? $"进行 {ElapsedMinutes} 分钟" : string.Empty;
+    // 【这里原来还有一个 RunningText：「进行 12 分钟」】
+    // 12-02 删掉：徽章右边写「进行 1 分钟」、下一行副标题又写「已进行 1 分钟」，
+    // 同一件事在一张卡上说了两遍，而且两个数还会因为刷新节奏不同差一分钟。
+    // 计时信息只保留副标题一处（它还顺带说了累计和"超时自动停"）。
 
     /// <summary>
     /// 启动按钮上写什么：启动 / 暂停 / 继续。
@@ -341,7 +343,6 @@ public partial class ItemViewModel : ObservableObject
         OnPropertyChanged(nameof(IsCounting));
         OnPropertyChanged(nameof(IsPaused));
         OnPropertyChanged(nameof(IsInProgress));
-        OnPropertyChanged(nameof(RunningText));
         OnPropertyChanged(nameof(StartButtonText));
         OnPropertyChanged(nameof(CanStartPause));
         OnPropertyChanged(nameof(ShowTimerButton));
