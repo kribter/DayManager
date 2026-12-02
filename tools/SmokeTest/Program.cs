@@ -11,6 +11,7 @@ using DayManager.Core.Profile;
 using DayManager.Data;
 using DayManager.Data.Repositories;
 using DayManager.Data.Snapshots;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,36 @@ string? FindSrcRoot()
     }
 
     return null;
+}
+
+/// <summary>
+/// 读一个类的源码，**包括它拆出去的那些 partial 文件**。
+///
+/// 【为什么不能只读那一个文件】
+/// 2026-12-02 把 ItemRepository / Program / 几个 ViewModel 拆成了分部类
+/// （ItemRepository.DayList.cs 之类）。原先这些"源码断言"只读 xxx.cs 一个文件，
+/// 拆完之后被移走的那段就看不见了，断言会莫名其妙地红——而代码其实好好的。
+/// 约定：拆出来的文件名叫 `<类名>.<部分>.cs`，这里按前缀把同族一起读。
+/// </summary>
+string ReadSource(string root, string rel)
+{
+    var full = Path.Combine(root, rel);
+    var dir = Path.GetDirectoryName(full);
+    var stem = Path.GetFileNameWithoutExtension(full);
+    var ext = Path.GetExtension(full);
+    if (dir is null || !Directory.Exists(dir)) return string.Empty;
+
+    var files = Directory.GetFiles(dir, stem + "*" + ext)
+        .OrderBy(x => x, StringComparer.Ordinal)
+        .ToArray();
+    if (files.Length == 0) return string.Empty;
+
+    var sb = new StringBuilder();
+    foreach (var f in files)
+    {
+        sb.AppendLine(File.ReadAllText(f));
+    }
+    return sb.ToString();
 }
 
 var now = DateTimeOffset.Now;
@@ -2243,8 +2274,7 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
 
     // ③ 源码扫描：确认真的接上了，而不只是文件里躺着一个新类。
     var srcRoot30 = FindSrcRoot();
-    string Read30(string rel) => srcRoot30 is null ? "" :
-        File.ReadAllText(Path.Combine(srcRoot30, rel));
+    string Read30(string rel) => srcRoot30 is null ? "" : ReadSource(srcRoot30, rel);
 
     var agent30 = Read30(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
         + Read30(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
@@ -2356,7 +2386,7 @@ Console.WriteLine("=== 31. 翻更早历史 + 按天分组的日期条 ===");
 
     // ④ 源码扫描：确认真的接上了，而不是文件里躺着几个新类。
     var src31 = FindSrcRoot();
-    string Read31(string rel) => src31 is null ? "" : File.ReadAllText(Path.Combine(src31, rel));
+    string Read31(string rel) => src31 is null ? "" : ReadSource(src31, rel);
 
     var time31 = Read31(Path.Combine("DayManager.Core", "Ai", "ChatTime.cs"));
     var repo31 = Read31(Path.Combine("DayManager.Data", "Repositories", "ChatRepository.cs"));
@@ -2525,7 +2555,7 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
 
     // ⑤ 源码扫描：确认真的接上了，不是躺着几个新类。
     var src32 = FindSrcRoot();
-    string Read32(string rel) => src32 is null ? "" : File.ReadAllText(Path.Combine(src32, rel));
+    string Read32(string rel) => src32 is null ? "" : ReadSource(src32, rel);
 
     var presence32 = Read32(Path.Combine("DayManager.Core", "Planning", "ItemPresence.cs"));
     var repo32Src = Read32(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.cs"));
@@ -2705,7 +2735,7 @@ Console.WriteLine("=== 33. 三根轴：形态 / 容器 / 完成方式 / 判成�
 
     // ⑦ 源码扫描：确认三根轴真的接进了各条链路，不是躺着几个新类。
     var src33 = FindSrcRoot();
-    string Read33(string rel) => src33 is null ? "" : File.ReadAllText(Path.Combine(src33, rel));
+    string Read33(string rel) => src33 is null ? "" : ReadSource(src33, rel);
     var enums33 = Read33(Path.Combine("DayManager.Core", "Enums.cs"));
     var axes33 = Read33(Path.Combine("DayManager.Core", "Planning", "ItemAxes.cs"));
     var item33 = Read33(Path.Combine("DayManager.Core", "Entities", "Item.cs"));
@@ -2779,7 +2809,7 @@ Console.WriteLine("=== 34. AI 能建「每次各算 / 不判成败」：只补�
 
 {
     var src34 = FindSrcRoot();
-    string Read34(string rel) => src34 is null ? "" : File.ReadAllText(Path.Combine(src34, rel));
+    string Read34(string rel) => src34 is null ? "" : ReadSource(src34, rel);
     var models34 = Read34(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
     var tools34 = Read34(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
     var agent34 = Read34(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
@@ -2853,7 +2883,7 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
 
 {
     var src35 = FindSrcRoot();
-    string Read35(string rel) => src35 is null ? "" : File.ReadAllText(Path.Combine(src35, rel));
+    string Read35(string rel) => src35 is null ? "" : ReadSource(src35, rel);
     var vm35 = Read35(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
     var page35 = Read35(Path.Combine("DayManager.App", "MainPage.xaml"));
     var tools35 = Read35(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
@@ -2974,7 +3004,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 
 {
     var src36 = FindSrcRoot();
-    string Read36(string rel) => src36 is null ? "" : File.ReadAllText(Path.Combine(src36, rel));
+    string Read36(string rel) => src36 is null ? "" : ReadSource(src36, rel);
     var tree36 = Read36(Path.Combine("DayManager.Core", "Planning", "ProjectTree.cs"));
     var axes36 = Read36(Path.Combine("DayManager.Core", "Planning", "ItemAxes.cs"));
     var enums36 = Read36(Path.Combine("DayManager.Core", "Enums.cs"));
@@ -3153,7 +3183,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 这节守的是「只补视野」：不加字段、不加迁移、不加动作、不改数据模型。
 {
     var src37 = FindSrcRoot();
-    string Read37(string rel) => src37 is null ? "" : File.ReadAllText(Path.Combine(src37, rel));
+    string Read37(string rel) => src37 is null ? "" : ReadSource(src37, rel);
     var agent37 = Read37(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
         + Read37(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
     var prog37 = Read37(Path.Combine("DayManager.Api", "Program.cs"));
@@ -3255,7 +3285,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // （项目下任务原先给 8 位短 id，模型拿去 delete，ItemTools 要完整 Guid → 找不到记录）。
 {
     var src38 = FindSrcRoot();
-    string Read38(string rel) => src38 is null ? "" : File.ReadAllText(Path.Combine(src38, rel));
+    string Read38(string rel) => src38 is null ? "" : ReadSource(src38, rel);
     var agent38 = Read38(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
         + Read38(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
     var tools38 = Read38(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
@@ -3297,7 +3327,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 这节守两件事：形态词只从声明读（完成方式优先于时间形态），以及界面真的用上了它。
 {
     var src39 = FindSrcRoot();
-    string Read39(string rel) => src39 is null ? "" : File.ReadAllText(Path.Combine(src39, rel));
+    string Read39(string rel) => src39 is null ? "" : ReadSource(src39, rel);
 
     // 【为什么不建临时库】形态词是纯函数（Core/Planning/ItemLabels），
     // 输入就是一条记录，落库口径在第 33 / 36 节已经测过。
@@ -3392,7 +3422,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 这节守三件事：有固定去处、完成率不被分组算错、全做完时不说"今天还没有安排"。
 {
     var src40 = FindSrcRoot();
-    string Read40(string rel) => src40 is null ? "" : File.ReadAllText(Path.Combine(src40, rel));
+    string Read40(string rel) => src40 is null ? "" : ReadSource(src40, rel);
     var mainVm40 = Read40(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
     var page40 = Read40(Path.Combine("DayManager.App", "MainPage.xaml"));
     var itemVm40 = Read40(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
@@ -3573,7 +3603,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 
     // ④ 界面结构：两件事要靠扫描守住
     var src42 = FindSrcRoot();
-    string Read42(string rel) => src42 is null ? "" : File.ReadAllText(Path.Combine(src42, rel));
+    string Read42(string rel) => src42 is null ? "" : ReadSource(src42, rel);
     var vm42 = Read42(Path.Combine("DayManager.App", "ViewModels", "ProjectsViewModel.cs"));
     var page42 = Read42(Path.Combine("DayManager.App", "ProjectsPage.xaml"));
 
@@ -3716,7 +3746,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 画像存数字、记忆存话——"管家记得你"的落点。日结时从对话提炼，拼进提示词。
 {
     var src45 = FindSrcRoot();
-    string Read45(string rel) => src45 is null ? "" : File.ReadAllText(Path.Combine(src45, rel));
+    string Read45(string rel) => src45 is null ? "" : ReadSource(src45, rel);
 
     var entity45 = Read45(Path.Combine("DayManager.Core", "Entities", "AiMemory.cs"));
     var repo45 = Read45(Path.Combine("DayManager.Data", "Repositories", "MemoryRepository.cs"));
@@ -3882,7 +3912,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 综合回答带出来、空结果和坏 JSON 都不炸（搜索是加分项，不能因为它坏了整轮对话）。
 {
     var src48 = FindSrcRoot();
-    string Read48(string rel) => src48 is null ? "" : File.ReadAllText(Path.Combine(src48, rel));
+    string Read48(string rel) => src48 is null ? "" : ReadSource(src48, rel);
 
     Check("动作模型里多了 search/weather 共用的查询词字段",
         Read48(Path.Combine("DayManager.Api", "Models", "AgentModels.cs")).Contains("public string? Query"));
@@ -3962,7 +3992,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 而症状只是一句"联网搜索没配 key"——没人会立刻想到是这里断的。
 {
     var src49 = FindSrcRoot();
-    string Read49(string rel) => src49 is null ? "" : File.ReadAllText(Path.Combine(src49, rel));
+    string Read49(string rel) => src49 is null ? "" : ReadSource(src49, rel);
 
     var search49 = Read49(Path.Combine("DayManager.Api", "Services", "WebSearchService.cs"));
     var agent49 = Read49(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
@@ -4063,7 +4093,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         ItemAxes.OverdueDays(deadline05, new DateOnly(2026, 12, 8)) == 3);
 
     var src50 = FindSrcRoot();
-    string Read50(string rel) => src50 is null ? "" : File.ReadAllText(Path.Combine(src50, rel));
+    string Read50(string rel) => src50 is null ? "" : ReadSource(src50, rel);
     // 注释里会讲这些坑，断言前先剥掉，否则讲解本身把断言喂饱了（11-02 缺字形那次的教训）。
     string Code50(string rel) => Regex.Replace(Read50(rel), @"//[^\n]*", "");
 
@@ -4383,7 +4413,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 说"我记着"落进 promise 账（不进清单），开口前翻账（到期的承诺喂进提示词）。
 {
     var src56 = FindSrcRoot();
-    string Read56(string rel) => src56 is null ? "" : File.ReadAllText(Path.Combine(src56, rel));
+    string Read56(string rel) => src56 is null ? "" : ReadSource(src56, rel);
 
     var pb56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
     Check("提示词有「承诺账」段（喂全部承诺 + 可作废）", pb56.Contains("【承诺账】") && pb56.Contains("cancel_promise"));
@@ -4432,7 +4462,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 // 读文件是"把资料喂给 AI"的一环。这里只守解析入口和关键逻辑存在（解析本身在 Api 层，冒烟不引用它）。
 {
     var src58 = FindSrcRoot();
-    string Read58(string rel) => src58 is null ? "" : File.ReadAllText(Path.Combine(src58, rel));
+    string Read58(string rel) => src58 is null ? "" : ReadSource(src58, rel);
 
     var doc58 = Read58(Path.Combine("DayManager.Api", "Services", "DocumentTextService.cs"));
     Check("DocumentTextService 有 Extract 方法", doc58.Contains("public static string Extract"));

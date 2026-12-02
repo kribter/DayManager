@@ -1,4 +1,5 @@
-using System.Text.Json;
+﻿using System.Text.Json;
+using DayManager.Api;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
 using DayManager.Api.Services;
@@ -10,9 +11,11 @@ using Microsoft.Extensions.Options;
 // ==================================================================
 // DayManager 后端
 //
-// 它目前只做两件事：
-//   1) 给客户端一个能探测的入口（健康检查）
-//   2) 代理 AI 请求
+// 它现在做四件事（各在哪，见文件末尾的「文件地图」）：
+//   1) 配置与依赖注入：数据库路径、AI/搜索配置、各仓储与服务的注册
+//   2) 认证中间件：没配 token 一律 503，其余请求必须带对 token
+//   3) 启动自检：跑迁移、补当天「每天」实例、离线补缺失日结
+//   4) 挂端点：健康检查 / AI / 日程 / 撤销 / 记忆 + 文档解析，按主题分组
 //
 // 【为什么 AI 请求不能让客户端直接发给供应商】
 // 调用 AI 需要 API key。MAUI 打出来的安装包是可以被反编译的，
@@ -28,10 +31,10 @@ using Microsoft.Extensions.Options;
 //   2. 手机和电脑要同步，也需要一个中心节点。
 // 三个需求指向同一个服务，那就只维护一个，而不是三个各搞一套。
 //
-// 【现在为什么先只写 AI 代理，不做同步】
-// 因为同步的正确性依赖后面几轮的真实数据验证，
-// 而 AI 代理是纯转发，逻辑简单、今天就能验证。
-// 先把它跑通，密钥一到位就能立刻用起来。
+// 【同步为什么还没做】
+// 同步的正确性依赖真实数据的多轮验证（冲突、离线、时钟偏差），
+// 不是"把接口写出来"就完事。字段（Version / UpdatedAt / DeletedAt / DeviceId）
+// 早就预留了，等真的要上手机端再动，免得现在写一版谁也用不上的协议。
 // ==================================================================
 
 var builder = WebApplication.CreateBuilder(args);
@@ -238,301 +241,13 @@ app.Use(async (context, next) =>
 // 配置文件后来改了它也不更新。而 AiProxy 用的是 IOptionsMonitor（会热更新），
 // 于是就出现了"AI 明明能用了，健康检查却说没配"这种自相矛盾的状态。
 // 教训：只要配置支持热更新，读取的每一处都必须用 IOptionsMonitor，不能有例外。
-app.MapGet("/api/health", (IOptionsMonitor<AiOptions> aiOptions) =>
-{
-    var opt = aiOptions.CurrentValue;
-
-    return Results.Ok(new
-    {
-        status = "ok",
-        serverTime = DateTimeOffset.UtcNow,
-
-        // 顺便告诉客户端 AI 是否已经配好。
-        // 【为什么放在健康检查里】
-        // 客户端启动时探测一次就能知道"AI 现在能不能用"，
-        // 从而在界面上给出准确状态，而不是等用户真的去点 AI 才发现没配。
-        aiReady = !string.IsNullOrWhiteSpace(opt.ApiKey),
-        aiProvider = opt.Provider,
-        aiModel = opt.Model
-    });
-});
-
-app.MapPost("/api/ai/chat", async Task<IResult> (
-    ChatRequest request,
-    AiProxy proxy,
-    CancellationToken cancellationToken) =>
-{
-    if (request.Messages is null || request.Messages.Count == 0)
-    {
-        return Results.BadRequest(new { error = "messages 不能为空" });
-    }
-
-    var result = await proxy.ChatAsync(request, cancellationToken);
-
-    // 原样透传上游的状态码和内容类型。
-    // 【为什么要透传状态码而不是统一转 500】
-    // 上游的 400（请求格式错）、401（key 无效）、429（限额到了）
-    // 含义完全不同，客户端需要根据它们给出不同的提示。
-    // 统一成 500 之后，用户看到的就只有一句"服务器错误"，无从下手。
-    return result.Success
-        ? Results.Content(result.Body, "application/json")
-        : Results.Content(result.Body, "application/json", statusCode: result.StatusCode);
-});
-
-// ------------------------------------------------------------------
-// 会动手的 AI：说完话，顺便把该改的改了
-// ------------------------------------------------------------------
-app.MapPost("/api/ai/agent", async Task<IResult> (
-    AgentChatRequest request,
-    AgentService agent,
-    CancellationToken cancellationToken) =>
-{
-    if (request.Messages is null || request.Messages.Count == 0)
-    {
-        return Results.BadRequest(new { error = "messages 不能为空" });
-    }
-
-    var result = await agent.ChatAsync(request.Messages, request.Today, request.Ai, cancellationToken);
-
-    // 【为什么失败也返回 200】
-    // 这一轮的失败（模型输出不合法、某个动作没执行成）大部分是可以重试的，
-    // 而且 reply 里往往已经说了有意义的话。
-    // 用 HTTP 错误码的话，客户端会把它当网络故障处理，
-    // 用户看到的是"连不上服务器"，而不是真正的原因。
-    // 真正的网络/认证问题早在前置环节就返回 4xx/5xx 了。
-    return Results.Ok(result);
-});
-
-// ------------------------------------------------------------------
-// 主动开口：没有人提问，AI 自己找话说
-//
-// 【为什么触发判断不在后端】
-// 后端不知道客户端还活着没有，也没有通知能力（它是个控制台进程，
-// 弹不出 toast）。所以"该不该说"由客户端判断，"说什么"才交给这里。
-// 后端要做的只是把话说好——它需要的数据全在库里，自己查得到。
-// ------------------------------------------------------------------
-app.MapPost("/api/ai/proactive", async Task<IResult> (
-    ProactiveRequest request,
-    ProactiveService proactive,
-    CancellationToken cancellationToken) =>
-{
-    if (!Enum.TryParse<DayManager.Core.Proactive.ProactiveKind>(
-            request.Kind, ignoreCase: true, out var kind) || kind == DayManager.Core.Proactive.ProactiveKind.None)
-    {
-        return Results.BadRequest(new { error = $"kind 不认识：{request.Kind}" });
-    }
-
-    var today = request.Today ?? DateOnly.FromDateTime(DateTime.Now);
-
-    // nudge（娱乐干预）才需要现场信息；其余四种场合传 null，
-    // 让 SpeakAsync 里的分支自己空着，省得这里替它判断。
-    var nudge = kind == DayManager.Core.Proactive.ProactiveKind.Nudge
-        ? new DayManager.Core.Proactive.NudgeRequest(
-            request.AppName ?? string.Empty,
-            request.ContinuousMinutes ?? 0)
-        : null;
-
-    // focus（专注到点）同理：只有"他在做哪一件"是后端查不出来的。
-    var focus = kind == DayManager.Core.Proactive.ProactiveKind.Focus
-        ? new DayManager.Core.Proactive.FocusFinishRequest(
-            request.FocusTitle ?? string.Empty,
-            request.FocusMinutes ?? 0)
-        : null;
-
-    var result = await proactive.SpeakAsync(kind, request.ItemId, today, request.Ai, nudge, focus, cancellationToken);
-
-    // 【为什么失败也返回 200】
-    // 和 /api/ai/agent 同一个道理：说不出话是"这次没说"，不是网络故障。
-    // 客户端拿到 ok=false 安静跳过就行，没必要弹一个错误给用户——
-    // 他根本没主动请求过这句话，凭什么给他看一个报错。
-    return Results.Ok(new { ok = result.Ok, title = result.Title, text = result.Text,
-        itemId = result.ItemId, error = result.Error });
-});
-
-// ------------------------------------------------------------------
-// 撤销：AI 改错了，一键撤回来（决策 D4）
-//
-// 【为什么入口在接口层而不在对话里】
-// 发现 AI 改错了的那一刻，最不想做的事就是再跟它聊一轮。
-// ------------------------------------------------------------------
-app.MapGet("/api/undo", async (DayManager.Data.Repositories.ActionLogRepository logs,
-    CancellationToken ct) =>
-{
-    return Results.Ok(await logs.GetUndoableBatchesAsync(20, ct));
-});
-
-app.MapPost("/api/undo/{batchId:guid}", async (
-    Guid batchId,
-    bool? force,
-    DayManager.Data.Repositories.ActionLogRepository logs,
-    CancellationToken ct) =>
-{
-    var result = await logs.UndoBatchAsync(batchId, force ?? false, ct);
-    return Results.Ok(result);
-});
-
-// ------------------------------------------------------------------
-// 日程数据接口
-//
-// 一期只给客户端够用的最小集。它们的存在不是为了"做个 REST API"，
-// 而是为了让手机端接入时不用重写一遍：接口在这里，谁都能调。
-// ------------------------------------------------------------------
-app.MapGet("/api/items", async (
-    string? date,
-    DayManager.Data.Repositories.ItemRepository items,
-    CancellationToken ct) =>
-{
-    var day = DateTime.TryParse(date, out var parsed)
-        ? DateOnly.FromDateTime(parsed)
-        : DateOnly.FromDateTime(DateTime.Now);
-
-    var list = await items.GetDayListAsync(day, ct);
-    var stats = await items.GetDayStatsAsync(day, ct);
-
-    return Results.Ok(new { date = day, items = list, stats });
-});
-
-app.MapPost("/api/items", async (
-    CreateItemRequest request,
-    DayManager.Data.Repositories.ItemRepository items,
-    CancellationToken ct) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Title))
-    {
-        return Results.BadRequest(new { error = "标题不能为空" });
-    }
-
-    var day = DateTime.TryParse(request.Date, out var parsed)
-        ? DateOnly.FromDateTime(parsed)
-        : DateOnly.FromDateTime(DateTime.Now);
-
-    TimeSpan? time = TimeSpan.TryParse(request.Time, out var t) ? t : null;
-
-    var item = await items.AddToDayAsync(request.Title.Trim(), day, time, ct: ct);
-    return Results.Ok(item);
-});
-
-// 手动补「每天」的实例。
-//
-// 【为什么除了自动补，还要留一个接口】
-// 自动补只在"打开软件"和"后端启动"两个时机跑，想当场确认效果就得等一天。
-// 留一个入口：既能立刻验证，将来手机端只走 HTTP 时也是同一条路。
-// date 可以指定要补到哪一天，不给就是今天。
-app.MapPost("/api/items/ensure-daily", async (
-    string? date,
-    DayManager.Data.Repositories.ItemRepository items,
-    CancellationToken ct) =>
-{
-    var day = DateTime.TryParse(date, out var parsed)
-        ? DateOnly.FromDateTime(parsed)
-        : DateOnly.FromDateTime(DateTime.Now);
-
-    var created = await items.EnsureDailyInstancesAsync(day, ct);
-    return Results.Ok(new { date = day, created });
-});
-
-// 改「每天 / 只做一次」。
-//
-// 【为什么界面能改，还要留这个接口】
-// 一是手机端接进来时走同一条路；
-// 二是它能被脚本直接调用——把一批按天摊出来的残渣收成一条每天的事，
-// 不用在界面上一条条点（真实库里有 5 组共 29 条就是这么来的）。
-// 改形态时会顺手清掉"同名、更早、没做完"的旧账，返回清掉的条数。
-app.MapPost("/api/items/{id:guid}/daily", async (
-    Guid id,
-    bool? daily,
-    DayManager.Data.Repositories.ItemRepository items,
-    CancellationToken ct) =>
-{
-    var cleared = await items.SetDailyAsync(id, daily ?? true, ct: ct);
-    return Results.Ok(new { id, daily = daily ?? true, cleared });
-});
-
-app.MapPost("/api/items/{id:guid}/status", async (
-    Guid id,
-    SetStatusRequest request,
-    DayManager.Data.Repositories.ItemRepository items,
-    CancellationToken ct) =>
-{
-    var parsed = ParseStatus(request.Status);
-    if (parsed is null)
-    {
-        return Results.BadRequest(new { error = $"状态「{request.Status}」不认识" });
-    }
-
-    var updated = await items.SetStatusAsync(id, parsed.Value, request.Reason, ct);
-    return updated is null ? Results.NotFound(new { error = "找不到这条记录" }) : Results.Ok(updated);
-});
-
-app.MapDelete("/api/items/{id:guid}", async (
-    Guid id,
-    DayManager.Data.Repositories.ItemRepository items,
-    CancellationToken ct) =>
-{
-    await items.SoftDeleteAsync(id, ct);
-    return Results.Ok(new { ok = true });
-});
-
-// ------------------------------------------------------------------
-// AI 记忆接口：可看、可改、可删（"管家记得你"的那份账）
-// ------------------------------------------------------------------
-app.MapGet("/api/memories", async (
-    DayManager.Data.Repositories.MemoryRepository memories,
-    CancellationToken ct) =>
-{
-    return Results.Ok(await memories.GetAllAsync(ct));
-});
-
-app.MapPut("/api/memories/{id:guid}", async (
-    Guid id,
-    UpdateMemoryRequest request,
-    DayManager.Data.Repositories.MemoryRepository memories,
-    CancellationToken ct) =>
-{
-    var ok = await memories.UpdateAsync(id, request.Content ?? string.Empty, request.Reason ?? string.Empty, ct);
-    return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "找不到这条记忆" });
-});
-
-app.MapDelete("/api/memories/{id:guid}", async (
-    Guid id,
-    DayManager.Data.Repositories.MemoryRepository memories,
-    CancellationToken ct) =>
-{
-    var ok = await memories.DeleteAsync(id, ct);
-    return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "找不到这条记忆" });
-});
-
-// 手动触发一次提炼（筛最近 N 天的对话）。平时靠晚间总结自动触发，这里给"想立刻看到效果"用。
-app.MapPost("/api/memories/distill", async (
-    DistillRequest request,
-    MemoryService memoryService,
-    CancellationToken ct) =>
-{
-    var count = Math.Clamp(request.Days ?? 1, 1, 7);
-    var today = DateOnly.FromDateTime(DateTime.Now);
-    var total = 0;
-    for (var i = 1; i <= count; i++)
-    {
-        total += await memoryService.DistillAsync(today.AddDays(-i), request.Ai, ct);
-    }
-
-    return Results.Ok(new { added = total });
-});
-
-// 读文件：接收 pdf / docx / 纯文本，解析成纯文本返回，交给客户端喂给 AI 拆任务。
-app.MapPost("/api/documents/extract-text", async (IFormFile file, CancellationToken ct) =>
-{
-    if (file is null || file.Length == 0)
-    {
-        return Results.BadRequest(new { error = "没有收到文件" });
-    }
-
-    var extension = Path.GetExtension(file.FileName);
-    await using var stream = file.OpenReadStream();
-    var text = DocumentTextService.Extract(stream, extension);
-
-    return Results.Ok(new { text });
-}).DisableAntiforgery();
+// 端点按主题分组，各自一个文件（Program.Endpoints.*.cs）：
+// 「改哪一块就开哪个文件」，这里只留组合顺序。
+app.MapHealthEndpoints();
+app.MapAiEndpoints();
+app.MapItemEndpoints();
+app.MapUndoEndpoints();
+app.MapMemoryEndpoints();
 
 app.Run();
 
@@ -561,12 +276,16 @@ static string ResolveDbPath(IConfiguration configuration)
     return Path.Combine(localAppData, "DayManager", "daymanager.db");
 }
 
-static DayManager.Core.Enums.ItemStatus? ParseStatus(string? text) => text?.Trim().ToLowerInvariant() switch
-{
-    "pending" => DayManager.Core.Enums.ItemStatus.Pending,
-    "in_progress" => DayManager.Core.Enums.ItemStatus.InProgress,
-    "done" => DayManager.Core.Enums.ItemStatus.Done,
-    "skipped" => DayManager.Core.Enums.ItemStatus.Skipped,
-    "abandoned" => DayManager.Core.Enums.ItemStatus.Abandoned,
-    _ => null
-};
+// ==================================================================
+// 文件地图（2026-12-02 拆分）
+//
+// 本文件           —— 建 app、配服务、挂中间件、启动自检、调下面几个 Map*
+// Program.Endpoints.Health.cs    —— /api/health
+// Program.Endpoints.Ai.cs        —— /api/ai/chat、/api/ai/agent、/api/ai/proactive
+// Program.Endpoints.Items.cs     —— /api/items*（给未来的手机端预留；App 目前直接读库）
+// Program.Endpoints.Undo.cs      —— /api/undo*（AI 批次撤销）
+// Program.Endpoints.Memory.cs    —— /api/memories*、/api/documents/extract-text
+// Program.Helpers.cs             —— 请求文本 → 枚举这类翻译函数
+//
+// 以前十七个端点全堆在本文件里，改一个接口要在一堆别的接口中间找。
+// ==================================================================

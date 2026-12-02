@@ -1,0 +1,230 @@
+﻿using DayManager.Core.Entities;
+using DayManager.Core.Enums;
+using DayManager.Core.Planning;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayManager.Data.Repositories;
+
+/// <summary>
+/// ItemRepository 的一部分（ItemRepository.Misc.cs）。
+///
+/// 【为什么拆】2026-12-02 把大文件按职责切开：一个类上千行之后，
+/// 改一处要先把整个文件读一遍。分部类不改任何调用点，只换文件位置。
+/// </summary>
+public partial class ItemRepository
+{
+    /// <summary>搜标题 + note，跨日期（所有未删的），按创建时间倒序。搜索功能用。</summary>
+    public async Task<List<Item>> SearchAsync(string query, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var q = query.Trim();
+        if (q.Length == 0)
+        {
+            return new List<Item>();
+        }
+
+        return await db.Items
+            .Where(x => x.Title.Contains(q) || (x.Notes != null && x.Notes.Contains(q)))
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(50)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// 改「最小启动步骤」——两分钟能做完的第一步。
+    ///
+    /// 【为什么值得单独开一个方法，而不是让调用方自己改字段】
+    /// 跟改标题一个道理：真正的规则是"空白就当成没有"和"不能超长"，
+    /// 写在外面迟早有一处忘了去空白，存进去一个空格，
+    /// 界面上就多出一行空的「第一步：」。
+    ///
+    /// 【为什么允许传 null 把它清掉】
+    /// AI 拆解时给每条都填了第一步，但填得不好的情况也有
+    /// （比如 AI 给的"第一步"其实还是整件事）。
+    /// 那时用户要能把它去掉，而不是被迫天天看一句没用的话。
+    /// </summary>
+    public async Task<Item?> SetMinimalStepAsync(Guid id, string? value,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        var trimmed = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        item.MinimalStep = trimmed is { Length: > MaxMinimalStepLength }
+            ? trimmed[..MaxMinimalStepLength]
+            : trimmed;
+
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    /// <summary>「最小启动步骤」的长度上限，与 AppDbContext 里的 HasMaxLength 保持一致。</summary>
+    private const int MaxMinimalStepLength = 500;
+
+    /// <summary>
+    /// 软删除。
+    ///
+    /// 【为什么不是真的 Remove】
+    /// 见 SyncEntityBase.DeletedAt 的说明：真删掉的话，将来手机和电脑同步时，
+    /// 另一台设备根本不知道"这条被删了"，会把它当成从来没存在过，于是又同步回来。
+    /// 留下墓碑，删除这个动作才能被传播。
+    /// </summary>
+    public async Task SoftDeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        // 和 EnsureDailyInstancesAsync 一样取写锁：删链尾和补实例并发时，
+        // 两边都读旧快照会竞态（删了模板却补出新实例、或反之）。
+        // 关掉 EF 的自动事务，否则 SaveChanges 遇到多条 UPDATE 会再开一个事务，
+        // 和手写 BEGIN IMMEDIATE 冲突（cannot start a transaction within a transaction）。
+        db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Never;
+        await db.Database.ExecuteSqlRawAsync("BEGIN IMMEDIATE;", ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
+            return;
+        }
+
+        var now = DateTimeOffset.Now;
+
+        // 【「每天」删的是整件事，不是这一天】——11-28 用户报「每日任务删不掉，重启又出现」
+        // 只软删今天这一条的话，链上昨天那条仍是 PerOccurrence，
+        // 下次启动 EnsureDailyInstancesAsync 会当它是模板再补一条（判据那边已修，这里是第二道闸）。
+        // 同时把链上更早没做完的那些一起收掉，否则它们会以"历史欠账"的身份继续挂在过去的页面里。
+        // 已完成 / 已放弃的保留：它们是发生过的事实，删掉会让时间页的统计凭空变少。
+        var isChained = item.CompletionMode == CompletionMode.PerOccurrence
+                        || item.RecurrenceParentId is not null;
+
+        // 【只有删「最新那一环」才算结束这件事】
+        // 删链尾（通常就是今天这条）= 不要这个每日任务了，连带把链上没做完的旧账一起收掉，
+        // 免得用户翻历史页还看到一串「背单词 未完成」。
+        // 删中间某天（它还有后代）= 只清理那一天，今天/明天照常延续——
+        // 否则用户只想去掉上周三漏做的那一条，结果整个每天任务都没了。
+        // 已完成的即使是链尾也不连带：那是在清理一条事实记录，不该因此停掉整件事。
+        if (isChained && item.Status is not (ItemStatus.Done or ItemStatus.Abandoned))
+        {
+            // 墓碑也算后代：之前删过下一天，说明这条已经"交过棒"了，不是链尾。
+            var hasSuccessor = await db.Items.IgnoreQueryFilters()
+                .AnyAsync(x => x.RecurrenceParentId == item.Id, ct);
+
+            if (!hasSuccessor)
+            {
+                var chainIds = await LoadDailyChainIdsAsync(db, id, ct);
+                var open = await db.Items
+                    .Where(x => chainIds.Contains(x.Id)
+                                && x.DeletedAt == null
+                                && x.Status != ItemStatus.Done
+                                && x.Status != ItemStatus.Abandoned)
+                    .ToListAsync(ct);
+
+                foreach (var entry in open)
+                {
+                    entry.DeletedAt = now;
+                }
+            }
+        }
+
+        // 【删 Done/Abandoned 的链尾要摘掉父指针】
+        // 墓碑还留着 RecurrenceParentId 的话，EnsureDaily 会以为 parent"已经有后继"、
+        // 明天不再生成实例 → 整个每天任务停摆。只有"无后继的链尾"才摘（链中间保留链）。
+        if (isChained
+            && item.Status is ItemStatus.Done or ItemStatus.Abandoned
+            && item.RecurrenceParentId is not null)
+        {
+            var hasSuccessor = await db.Items.IgnoreQueryFilters()
+                .AnyAsync(x => x.RecurrenceParentId == item.Id, ct);
+
+            if (!hasSuccessor)
+            {
+                item.RecurrenceParentId = null;
+            }
+        }
+
+        // 当前这条无论什么状态都要消失——用户点的就是它。
+        item.DeletedAt ??= now;
+
+        await db.SaveChangesAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
+    }
+
+    /// <summary>
+    /// 沿 RecurrenceParentId 把同一条「每天」链上的记录全找出来（先向上找根，再向下收全体）。
+    ///
+    /// 【为什么要整条链】
+    /// 每天一条、串成链：只删今天这条，昨天那条仍是 PerOccurrence，会被当成模板再补一条。
+    /// 而删的若是中间某天，只往下收会漏掉更早的欠账，所以先找到根再往下走。
+    /// </summary>
+    private static async Task<List<Guid>> LoadDailyChainIdsAsync(
+        AppDbContext db, Guid seedId, CancellationToken ct)
+    {
+        // 这个量级（几百条）一次拉 (Id, ParentId) 在内存里走图最省事；
+        // 递归 CTE 要手写 SQL、还要自己防环，不值得为这点数据量上。
+        // 【必须 IgnoreQueryFilters】链里若有墓碑（中间某天被删过），
+        // 全局软删过滤器会把它从图里滤掉，向上找根/向下 BFS 都在断点停住，
+        // 根（模板）和更早的未完成实例收不进来——删链尾就删不干净。
+        var pairs = await db.Items
+            .IgnoreQueryFilters()
+            .Select(x => new { x.Id, x.RecurrenceParentId })
+            .ToListAsync(ct);
+
+        var byId = pairs.ToDictionary(x => x.Id);
+        var children = pairs
+            .Where(x => x.RecurrenceParentId is not null)
+            .GroupBy(x => x.RecurrenceParentId!.Value)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Id).ToList());
+
+        // 向上找根：防环兜一手，理论上不该出现（每天只往后长一条）。
+        var root = seedId;
+        var guard = 0;
+        while (byId.TryGetValue(root, out var node)
+               && node.RecurrenceParentId is { } parent
+               && guard++ < 1000)
+        {
+            root = parent;
+        }
+
+        // 从根向下 BFS 收全体。
+        var ids = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        var queue = new Queue<Guid>();
+        queue.Enqueue(root);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!seen.Add(current))
+            {
+                continue;
+            }
+
+            ids.Add(current);
+
+            if (children.TryGetValue(current, out var kids))
+            {
+                foreach (var kid in kids)
+                {
+                    queue.Enqueue(kid);
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    // ---------- 日期换算的小工具 ----------
+
+    /// <summary>今天最后一刻（23:59:59.999），用作默认的截止时间。</summary>
+    private static DateTimeOffset EndOfToday()
+    {
+        return DateHelper.EndOfDay(DateOnly.FromDateTime(DateTime.Now));
+    }
+}
