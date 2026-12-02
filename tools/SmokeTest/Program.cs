@@ -4475,6 +4475,43 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 }
 
 Console.WriteLine();
+Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppColors 对得上） ===");
+{
+    // 【为什么要守这一条】
+    // AppColors 里每个语义色都是 Pick("XxxLight", "XxxDark", 兜底色值)：
+    // 真正的值在 Colors.xaml，兜底那份只是"没有 Application 时别崩"的保险。
+    // 两处名字一旦对不上，颜色会**静默**回落到兜底值——
+    // 界面看着"差不多"，其实配色表已经改了而代码没跟上，谁都不会报错。
+    // 这里把 AppColors 用到的每个 key 拿去 Colors.xaml 里核对一遍。
+    var src59 = FindSrcRoot();
+    var colorsXaml59 = src59 is null ? "" : File.ReadAllText(
+        Path.Combine(src59, "DayManager.App", "Resources", "Styles", "Colors.xaml"));
+    var appColors59 = src59 is null ? "" : File.ReadAllText(
+        Path.Combine(src59, "DayManager.App", "Services", "AppColors.cs"));
+
+    var definedKeys = new HashSet<string>(StringComparer.Ordinal);
+    foreach (Match m in Regex.Matches(colorsXaml59, "x:Key=\"([^\"]+)\""))
+    {
+        definedKeys.Add(m.Groups[1].Value);
+    }
+
+    var usedKeys = new List<string>();
+    foreach (Match m in Regex.Matches(appColors59, "Pick\\(\"([A-Za-z0-9_]+)\", \"([A-Za-z0-9_]+)\""))
+    {
+        usedKeys.Add(m.Groups[1].Value);
+        usedKeys.Add(m.Groups[2].Value);
+    }
+
+    Check("扫到了 Colors.xaml 的定义", definedKeys.Count > 50);
+    Check("扫到了 AppColors 的 Pick 调用", usedKeys.Count >= 40);
+
+    var missing = usedKeys.Where(k => !definedKeys.Contains(k)).Distinct().OrderBy(k => k).ToList();
+    Check("AppColors 用到的每个色号都在 Colors.xaml 里定义过",
+        missing.Count == 0,
+        missing.Count == 0 ? "全部对得上" : "缺：" + string.Join(", ", missing));
+}
+
+Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");
 
 try { File.Delete(dbFile); } catch { }
