@@ -80,6 +80,8 @@ public partial class MainViewModel : ObservableObject
 
     private const string KeySkippedExpanded = "ui.skippedExpanded";
 
+    private const string KeyTodayExpanded = "ui.todayExpanded";
+
     public MainViewModel(
         ItemRepository itemRepository,
         ItemActionService actions,
@@ -95,6 +97,7 @@ public partial class MainViewModel : ObservableObject
         IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
         IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, true);
         IsSkippedExpanded = Preferences.Default.Get(KeySkippedExpanded, true);
+        IsTodayExpanded = Preferences.Default.Get(KeyTodayExpanded, true);
 
         // 多会话后，界面直接绑 FocusSession 的 ObservableProperty（每条会话自己通知自身变化），
         // 这里不再需要把 FocusSessionService 的状态转发成 MainViewModel 的属性。
@@ -254,6 +257,20 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FloatingToggleText))]
     public partial bool IsFloatingExpanded { get; set; } = true;
 
+    /// <summary>
+    /// 「今日待办」是否展开。默认展开。
+    ///
+    /// 【为什么它也值得一个折叠】
+    /// 这一页是三段竖向堆叠（今日待办 / 做完的事 / 跳过的事），
+    /// 一天排十几条的时候，光今日待办就要滚两屏，"做完的事"永远在屏幕外。
+    /// 想回看一天的结果，得先把待办折起来——那就得让它折得起来。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TodayToggleText))]
+    public partial bool IsTodayExpanded { get; set; } = true;
+
+    public string TodayToggleText => IsTodayExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
+
     /// <summary>「今天做完的事」是否展开。默认展开，记住用户的选择。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DoneToggleText))]
@@ -267,6 +284,13 @@ public partial class MainViewModel : ObservableObject
     {
         IsFloatingExpanded = !IsFloatingExpanded;
         Preferences.Default.Set(KeyFloatingExpanded, IsFloatingExpanded);
+    }
+
+    [RelayCommand]
+    private void ToggleTodayExpanded()
+    {
+        IsTodayExpanded = !IsTodayExpanded;
+        Preferences.Default.Set(KeyTodayExpanded, IsTodayExpanded);
     }
 
     [RelayCommand]

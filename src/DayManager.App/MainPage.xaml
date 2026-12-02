@@ -386,12 +386,21 @@
                 <ScrollView Grid.Column="0" Padding="0,0,24,0">
                     <VerticalStackLayout Spacing="4">
 
-                        <Label Text="今日待办"
-                               Style="{StaticResource CardTitle}" />
-
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="今日待办"
+                                   Style="{StaticResource CardTitle}"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="{Binding TodayToggleText}"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding ToggleTodayExpandedCommand}" />
+                        </Grid>
 
                 <!-- ② 今天还没做的 -->
                 <VerticalStackLayout Spacing="8" Margin="12,0,0,0"
+                    IsVisible="{Binding IsTodayExpanded}"
                     BindableLayout.ItemsSource="{Binding TodayItems}"
                     BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
 
