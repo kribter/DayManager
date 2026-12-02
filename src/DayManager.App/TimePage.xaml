@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -145,8 +145,14 @@
                     Command="{Binding NextCommand}" />
         </Grid>
 
-        <!-- ================= 第 2 行：内容 ================= -->
-        <ScrollView Grid.Row="2">
+        <!-- ================= 第 2 行：内容 =================
+              【为什么内容要显式写死宽度】
+              WinUI 的滚动容器会给"竖着滚"的内容一个无限宽，于是里面的 * 列
+              （星号 = 按剩余空间分）全都退化成"按内容撑开"：
+              时间分配那张卡里的两栏本来就宽，一撑就比窗口还宽，
+              右边那截直接被切掉——看起来像"没有应用名单按钮"。
+              绑一下宽度是让星号列有个真实的分母，不是绕过布局。 -->
+        <ScrollView Grid.Row="2" x:Name="ContentScroll">
             <VerticalStackLayout Spacing="16" Padding="0,0,0,24">
 
                 <!-- 摘要卡片：先给总量，再给细节。
@@ -193,17 +199,31 @@
                     </Border.StrokeShape>
 
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="时间分配"
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                            <Label Grid.Column="0"
+                                   Text="时间分配"
                                    Style="{StaticResource CardTitle}"
                                    VerticalOptions="Center" />
                             <Label Grid.Column="1"
                                    Text="{Binding ChartCaption}"
                                    Style="{StaticResource Caption}"
                                    VerticalOptions="Center" />
+                            <!-- 卡片右上角的「应用名单」。
+                                 放在这里而不是行内，是因为它管的是"整份名单"，
+                                 和下面那几行"这一行是什么"不是一回事。 -->
+                            <Button Grid.Column="2"
+                                    Text="应用名单"
+                                    Style="{StaticResource ChipButton}"
+                                    WidthRequest="78"
+                                    ToolTipProperties.Text="看看哪些应用算娱乐、哪些算工作，随时改"
+                                    Command="{Binding OpenAppRulesCommand}" />
                         </Grid>
 
-                        <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="24">
+                        <!-- 左：环图 + 分类时长；右：每个应用用了多久。
+                             中间那根竖线是分界——两边读的是同一份数据，
+                             但回答的是两个问题（"大类怎么分" / "具体是谁"），
+                             没有分隔线时两栏会连成一片，看着像一栏挤了三段。 -->
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="18">
                             <GraphicsView Grid.Column="0"
                                           x:Name="DonutChart"
                                           WidthRequest="110"
@@ -221,15 +241,39 @@
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
-                            <VerticalStackLayout Grid.Column="2" Spacing="8" IsVisible="{Binding HasApps}">
+
+                            <BoxView Grid.Column="2"
+                                     WidthRequest="1"
+                                     HorizontalOptions="Center"
+                                     VerticalOptions="Fill"
+                                     Color="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                            <VerticalStackLayout Grid.Column="3" Spacing="8" IsVisible="{Binding HasApps}">
                                 <Label Text="用在哪" Style="{StaticResource Caption}" />
                                 <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Apps}">
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate x:DataType="vm:AppUsageRow">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                            <!-- 名字 | 分类徽章 | 时长 | 标记。
+                                                 徽章是这次补上的：只写"2 小时 20 分"看不出
+                                                 这个应用到底算不算娱乐，而"算不算"才决定
+                                                 这 2 小时记在环图哪一段上。 -->
+                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                                                 <Label Text="{Binding Name}" FontSize="13" LineBreakMode="TailTruncation" VerticalOptions="Center" />
-                                                <Label Grid.Column="1" Text="{Binding DurationText}" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                                <Button Grid.Column="2" Text="标记" Style="{StaticResource ChipButton}" IsVisible="{Binding CanMark}" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=MarkAppCommand}" CommandParameter="{Binding .}" />
+                                                <Border Grid.Column="1"
+                                                        Padding="4,0"
+                                                        IsVisible="{Binding HasBadge}"
+                                                        Stroke="{Binding BadgeBrush}"
+                                                        StrokeThickness="1"
+                                                        VerticalOptions="Center">
+                                                    <Border.StrokeShape>
+                                                        <RoundRectangle CornerRadius="9" />
+                                                    </Border.StrokeShape>
+                                                    <Label Text="{Binding BadgeText}"
+                                                           TextColor="{Binding BadgeColor}"
+                                                           FontSize="10" />
+                                                </Border>
+                                                <Label Grid.Column="2" Text="{Binding DurationText}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                                <Button Grid.Column="3" Text="标记" Style="{StaticResource ChipButton}" IsVisible="{Binding CanMark}" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=MarkAppCommand}" CommandParameter="{Binding .}" />
                                             </Grid>
                                         </DataTemplate>
                                     </BindableLayout.ItemTemplate>
@@ -321,7 +365,7 @@
 
                         <VerticalStackLayout Spacing="10"
                                              IsVisible="{Binding HasMemories}"
-                                             BindableLayout.ItemsSource="{Binding Memories}">
+                                             BindableLayout.ItemsSource="{Binding VisibleMemories}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="entities:AiMemory">
                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
@@ -346,6 +390,14 @@
                                 </DataTemplate>
                             </BindableLayout.ItemTemplate>
                         </VerticalStackLayout>
+
+                        <!-- 折叠：默认只显示前三条。这条按钮只在"多于三条"时出现，
+                             记忆一共就两条的时候摆个"展开全部"是纯噪音。 -->
+                        <Button Text="{Binding MemoriesToggleText}"
+                                Style="{StaticResource ChipButton}"
+                                IsVisible="{Binding HasMoreMemories}"
+                                Command="{Binding ToggleMemoriesCommand}"
+                                HorizontalOptions="Start" />
                     </VerticalStackLayout>
                 </Border>
 
@@ -378,5 +430,112 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
+
+        <!-- ================= 「应用名单」浮层 =================
+             和承诺账浮层一样：盖在整页之上、半透明黑底、点关闭或点外面都收掉。
+
+             【为什么是浮层而不是第五个 Tab】
+             它一个月也改不了几次，却要占一个常驻入口——那会让"时间页"看起来像个设置中心。
+             放在时间分配卡片的右上角，看的和改的就在同一个地方。 -->
+        <Grid Grid.RowSpan="3"
+              IsVisible="{Binding IsAppRulesOpen}"
+              BackgroundColor="#66000000">
+            <Border Style="{StaticResource CardStyle}"
+                    Padding="16"
+                    VerticalOptions="Start"
+                    HorizontalOptions="Center"
+                    Margin="0,24,0,0"
+                    MaximumWidthRequest="480"
+                    MaximumHeightRequest="430">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+
+                <!-- 名单长了（十几个应用很常见）时，只有名单那一段滚，
+                     「关闭」固定在最下面——让它跟着滚的话，
+                     名单越长越找不到出口。 -->
+                <Grid RowDefinitions="*,Auto" RowSpacing="10">
+                <ScrollView Grid.Row="0">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="应用名单" Style="{StaticResource CardTitle}" FontSize="15" />
+
+                    <Label Text="这里定了哪些应用算娱乐、哪些算工作——环图和娱乐时长都按它算。名单里没有的应用，按内置名单猜。"
+                           Style="{StaticResource Caption}" />
+
+                    <Label Text="这段时间还没有用过的应用。"
+                           Style="{StaticResource Caption}"
+                           IsVisible="{Binding HasNoAppRules}" />
+
+                    <VerticalStackLayout Spacing="8"
+                                         IsVisible="{Binding HasAppRules}"
+                                         BindableLayout.ItemsSource="{Binding AppRules}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AppRuleRow">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                        <Label Text="{Binding Name}"
+                                               FontSize="13"
+                                               LineBreakMode="TailTruncation"
+                                               VerticalOptions="Center" />
+
+                                        <Button Grid.Column="1"
+                                                Text="工作"
+                                                Style="{StaticResource ChipButton}"
+                                                WidthRequest="52"
+                                                ToolTipProperties.Text="算工作：不计入娱乐时长"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppWorkCommand}"
+                                                CommandParameter="{Binding .}">
+                                            <Button.Triggers>
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsWork}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                </DataTrigger>
+                                            </Button.Triggers>
+                                        </Button>
+
+                                        <Button Grid.Column="2"
+                                                Text="娱乐"
+                                                Style="{StaticResource ChipButton}"
+                                                WidthRequest="52"
+                                                ToolTipProperties.Text="算娱乐：计入娱乐时长，超时会提醒"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppEntertainmentCommand}"
+                                                CommandParameter="{Binding .}">
+                                            <Button.Triggers>
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsEntertainment}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{StaticResource WarnOrange}" />
+                                                    <Setter Property="BorderColor" Value="{StaticResource WarnOrange}" />
+                                                    <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                </DataTrigger>
+                                            </Button.Triggers>
+                                        </Button>
+
+                                        <Button Grid.Column="3"
+                                                Text="清空"
+                                                Style="{StaticResource ChipButton}"
+                                                WidthRequest="52"
+                                                ToolTipProperties.Text="不标记：交给内置名单判断"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppNeutralCommand}"
+                                                CommandParameter="{Binding .}">
+                                            <Button.Triggers>
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsNeutral}" Value="True">
+                                                    <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+                                                </DataTrigger>
+                                            </Button.Triggers>
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                </VerticalStackLayout>
+                </ScrollView>
+
+                    <Button Grid.Row="1"
+                            Text="关闭"
+                            Style="{StaticResource ChipButton}"
+                            HorizontalOptions="End"
+                            Command="{Binding CloseAppRulesCommand}" />
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </ContentPage>

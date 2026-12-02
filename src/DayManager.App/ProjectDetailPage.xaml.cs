@@ -1,4 +1,4 @@
-using DayManager.App.ViewModels;
+﻿using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -22,6 +22,9 @@ public partial class ProjectDetailPage : ContentPage
     {
         InitializeComponent();
         BindingContext = viewModel;
+
+        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        Services.ShellPageFrame.Fit(this);
     }
 
     /// <summary>导航带过来的项目 id（字符串形式的 Guid）。</summary>

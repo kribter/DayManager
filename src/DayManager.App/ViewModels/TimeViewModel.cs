@@ -150,6 +150,16 @@ public partial class TimeViewModel : ObservableObject
     private Dictionary<string, AppKind> _kindByApp = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// 这段时间用过的应用（进程名 + 显示名，按用时降序）。
+    ///
+    /// 【为什么要留这一份】
+    /// 「应用名单」浮层要把"这段时间真的用过的"排在前面——用户点开它是想知道
+    /// "刚才那个 B 站到底算不算娱乐"，而不是先翻一遍全库的规则表。
+    /// 只在内存里留名字，不留时长，避免和 Apps 那份显示数据产生两个真值。
+    /// </summary>
+    private List<(string AppId, string Name)> _appCatalog = new();
+
+    /// <summary>
     /// 开始自动刷新（幂等，重复调用没有副作用）。
     ///
     /// 【为什么必须自己定时，不能只靠 OnAppearing】
@@ -309,7 +319,39 @@ public partial class TimeViewModel : ObservableObject
 
         HasMemories = Memories.Count > 0;
         HasNoMemories = !HasMemories;
+
+        // 重新读了一遍之后折叠状态保持不变（刚点开就被自动刷新收起会很难受），
+        // 只是把显示的前 N 条按新数据重算一次。
+        RebuildVisibleMemories();
     }
+
+    /// <summary>
+    /// 按折叠状态重算"显示哪几条记忆"。
+    ///
+    /// 【为什么收成一个方法】
+    /// 三个地方会改这一块：加载完、删掉一条、点展开/收起。
+    /// 各写一遍的话，只要漏掉一处，就会出现"删到只剩两条，按钮还写着展开全部（5）"。
+    /// </summary>
+    private void RebuildVisibleMemories()
+    {
+        const int CollapsedCount = 3;
+
+        VisibleMemories.Clear();
+        var take = IsMemoriesExpanded
+            ? Memories.Count
+            : Math.Min(CollapsedCount, Memories.Count);
+
+        for (var i = 0; i < take; i++)
+        {
+            VisibleMemories.Add(Memories[i]);
+        }
+
+        HasMoreMemories = Memories.Count > CollapsedCount;
+        OnPropertyChanged(nameof(MemoriesToggleText));
+    }
+
+    [RelayCommand]
+    private void ToggleMemories() => IsMemoriesExpanded = !IsMemoriesExpanded;
 
     /// <summary>加载承诺账（AI 答应过、还没兑现的事）。</summary>
     private async Task LoadPromisesAsync()
@@ -339,6 +381,7 @@ public partial class TimeViewModel : ObservableObject
         Memories.Remove(memory);
         HasMemories = Memories.Count > 0;
         HasNoMemories = !HasMemories;
+        RebuildVisibleMemories();
     }
 
     /// <summary>删一条承诺（这条不算数了）。</summary>
@@ -499,6 +542,53 @@ public partial class TimeViewModel : ObservableObject
 
     /// <summary>AI 关于用户的记忆（语义条目）。可看、可删。</summary>
     public ObservableCollection<AiMemory> Memories { get; } = new();
+
+    /// <summary>
+    /// 「它记的你」实际显示的那几条。
+    ///
+    /// 【为什么另开一个集合，而不是给每条记忆加一个"隐藏"标记】
+    /// 折叠只是显示层的事，记忆本身没有"该不该显示"的语义。
+    /// 分成两份之后，展开/收起就是重建前 N 条，不需要碰数据也不需要通知每一项。
+    /// </summary>
+    public ObservableCollection<AiMemory> VisibleMemories { get; } = new();
+
+    /// <summary>
+    /// 「它记的你」展开了没有。默认收起，只显示前三条。
+    ///
+    /// 【为什么默认前三条】
+    /// 这一块是"AI 记下的关于我的事"，条目只会越来越多（一天一条，半年一百多）。
+    /// 全部铺开的话，时间页会变成一面字墙，把上面真正的统计挤到看不见——
+    /// 而用户来这一页是想看"时间去哪了"，不是读档案。
+    /// 三条足够让人确认"它确实记着东西"，想细看的再点一下。
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsMemoriesExpanded { get; set; }
+
+    /// <summary>记忆多于三条才需要那个"展开"按钮。</summary>
+    [ObservableProperty]
+    public partial bool HasMoreMemories { get; set; }
+
+    /// <summary>折叠按钮上的字。</summary>
+    public string MemoriesToggleText => IsMemoriesExpanded
+        ? "收起"
+        : $"展开全部（{Memories.Count}）";
+
+    partial void OnIsMemoriesExpandedChanged(bool value) => RebuildVisibleMemories();
+
+    /// <summary>
+    /// 当前显示用的应用名单（「应用名单」浮层的内容）。
+    /// </summary>
+    public ObservableCollection<AppRuleRow> AppRules { get; } = new();
+
+    /// <summary>「应用名单」浮层是否打开。</summary>
+    [ObservableProperty]
+    public partial bool IsAppRulesOpen { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasAppRules { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasNoAppRules { get; set; } = true;
 
     /// <summary>承诺账（AI 答应过的事）。可看、可删。</summary>
     public ObservableCollection<Promise> Promises { get; } = new();
@@ -800,6 +890,96 @@ public partial class TimeViewModel : ObservableObject
     }
 
     /// <summary>
+    /// 打开「应用名单」浮层。
+    ///
+    /// 【为什么还要有这一层，明明每行都能"标记"】
+    /// 行内那个按钮是"看的时候顺手改一个"；而"我把什么算成了娱乐"是个全局问题——
+    /// 用户需要能一次看到整份名单，知道自己标过哪些、还漏了哪些。
+    /// 只在行内标记的话，三个月前标错的那一条（今天恰好没用）就永远看不见了。
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenAppRulesAsync()
+    {
+        await ReloadAppRulesAsync();
+        IsAppRulesOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseAppRules() => IsAppRulesOpen = false;
+
+    [RelayCommand]
+    private Task SetAppWorkAsync(AppRuleRow row) => SetAppKindFromListAsync(row, AppKind.Work);
+
+    [RelayCommand]
+    private Task SetAppEntertainmentAsync(AppRuleRow row) =>
+        SetAppKindFromListAsync(row, AppKind.Entertainment);
+
+    [RelayCommand]
+    private Task SetAppNeutralAsync(AppRuleRow row) => SetAppKindFromListAsync(row, AppKind.Neutral);
+
+    private async Task SetAppKindFromListAsync(AppRuleRow row, AppKind kind)
+    {
+        if (row is null || row.Kind == kind)
+        {
+            return;
+        }
+
+        try
+        {
+            await _rules.SetKindAsync(row.AppId, row.Name, kind);
+
+            // 顺序有讲究：先重算这一页（环图、娱乐时长、行徽章都跟着变），
+            // 再刷名单。反过来的话，名单会按旧规则重算一遍，闪一下才变。
+            await LoadCoreAsync(quiet: true);
+            await ReloadAppRulesAsync();
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
+
+    /// <summary>
+    /// 重新拼一份名单：这段时间用过的应用排前面，其余标过的应用按名字排在后面。
+    ///
+    /// 【为什么两段都要】
+    /// 只列用过的：三个月前标成娱乐的应用今天没开，用户就找不到它、也改不回来。
+    /// 只列规则的：新装的软件从没标过，而这恰恰是最需要现在标的那一类。
+    /// </summary>
+    private async Task ReloadAppRulesAsync()
+    {
+        AppRules.Clear();
+
+        var rules = await _rules.GetAllAsync();
+        var marked = rules.ToDictionary(x => x.AppId, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (appId, name) in _appCatalog)
+        {
+            if (string.IsNullOrEmpty(appId))
+            {
+                continue;
+            }
+
+            // 没标过的应用也要显示，而且给出内置名单当前的判法——
+            // "B 站现在算娱乐"这件事本来就该在名单里看得见，而不是只体现在环图上。
+            var kind = ResolveKind(appId, _kindByApp);
+            AppRules.Add(new AppRuleRow(appId, name, kind, marked.ContainsKey(appId)));
+            seen.Add(appId);
+        }
+
+        foreach (var rule in rules
+                     .Where(r => !seen.Contains(r.AppId))
+                     .OrderBy(r => r.AppName, StringComparer.CurrentCulture))
+        {
+            AppRules.Add(new AppRuleRow(rule.AppId, rule.AppName, rule.Kind, true));
+        }
+
+        HasAppRules = AppRules.Count > 0;
+        HasNoAppRules = !HasAppRules;
+    }
+
+    /// <summary>
     /// 把一个应用标成娱乐 / 工作 / 不标记。
     ///
     /// 【为什么这个入口必须在这儿，而不是只在对话里让 AI 改】
@@ -1002,6 +1182,11 @@ public partial class TimeViewModel : ObservableObject
             {
                 Apps.Add(row);
             }
+
+            // 名单浮层用得上：这段时间真的用过的应用，按用时排好。
+            _appCatalog = range.Apps
+                .Select(a => (a.AppId, a.DisplayName))
+                .ToList();
 
             HasApps = Apps.Count > 0;
             DonutSegments = BuildDonutSegments(range, _kindByApp);
@@ -1301,6 +1486,15 @@ public partial class TimeViewModel : ObservableObject
 /// <param name="Kind">现在算娱乐、工作还是没标记。徽章和"标记"按钮都看它。</param>
 public record AppUsageRow(string AppId, string Name, string DurationText, double Ratio, AppKind Kind)
 {
+    /// <summary>
+    /// 和应用行、环图里"工作"那一段同色。
+    /// 【为什么不用 AppColors.Primary】环图那段是写死的 #3F6FB5，
+    /// 徽章跟着主色走的话，深色主题下会出现"环图里是钢蓝、徽章是浅蓝"。
+    /// </summary>
+    private static readonly Color WorkColor = Color.FromArgb("#3F6FB5");
+
+    private static readonly Color EntertainmentColor = Color.FromArgb("#E3A857");
+
     public string BadgeText => Kind switch
     {
         AppKind.Entertainment => "娱乐",
@@ -1310,8 +1504,40 @@ public record AppUsageRow(string AppId, string Name, string DurationText, double
 
     public bool HasBadge => Kind != AppKind.Neutral;
 
+    /// <summary>徽章文字和描边用这个色。</summary>
+    public Color BadgeColor => Kind switch
+    {
+        AppKind.Work => WorkColor,
+        AppKind.Entertainment => EntertainmentColor,
+        _ => Colors.Gray
+    };
+
+    /// <summary>徽章描边要 Brush，见 StatusBrush 那段说明——不依赖框架的隐式转换。</summary>
+    public Brush BadgeBrush => new SolidColorBrush(BadgeColor);
+
     /// <summary>汇总行不能标记，按钮要藏起来——点它没有对象可改。</summary>
     public bool CanMark => !string.IsNullOrEmpty(AppId);
+}
+
+/// <summary>
+/// 「应用名单」里的一行：一个应用现在算什么。
+///
+/// 【为什么把三个"是不是"也带上，而不是在 XAML 里比较枚举】
+/// 界面上那三个按钮要把"当前生效的那个"画成实心。
+/// XAML 里既写不了枚举比较，也放不下 Converter 以外的判断逻辑；
+/// 三个 bool 是最省事、也最不会写错的做法。
+/// </summary>
+public record AppRuleRow(string AppId, string Name, AppKind Kind, bool IsMarkedByUser)
+{
+    public bool IsWork => Kind == AppKind.Work;
+
+    public bool IsEntertainment => Kind == AppKind.Entertainment;
+
+    /// <summary>没标过、内置名单也认不出来（或用户显式标成"不标记"）。</summary>
+    public bool IsNeutral => Kind == AppKind.Neutral;
+
+    /// <summary>用户亲手标过的才有这个标记：让人分得清"我定的"和"它猜的"。</summary>
+    public bool HasOwnMark => IsMarkedByUser && Kind != AppKind.Neutral;
 }
 
 /// <summary>柱状图里的一根柱子。</summary>

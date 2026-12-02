@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 using DayManager.App.ViewModels;
 
@@ -21,6 +21,9 @@ public partial class SettingsPage : ContentPage
         InitializeComponent();
 
         BindingContext = _viewModel = viewModel;
+
+        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        Services.ShellPageFrame.Fit(this);
 
         // 换完头像让两个预览圆立刻重画。
         // 头像是画出来的，改了图不会触发属性变化，不叫一次就还是旧的那张。

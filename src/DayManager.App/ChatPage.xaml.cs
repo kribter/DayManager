@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 
 namespace DayManager.App;
@@ -39,6 +39,9 @@ public partial class ChatPage : ContentPage
         InitializeComponent();
 
         BindingContext = _viewModel = viewModel;
+
+        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        Services.ShellPageFrame.Fit(this);
 
         // 新消息来了就滚到底（实现在下面）。
         _viewModel.Messages.CollectionChanged += (_, _) => ScrollToLast();

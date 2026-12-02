@@ -1,4 +1,4 @@
-namespace DayManager.App;
+﻿namespace DayManager.App;
 
 public partial class AppShell : Shell
 {

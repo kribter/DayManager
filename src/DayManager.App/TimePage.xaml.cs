@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using DayManager.App.Drawables;
 using DayManager.App.ViewModels;
 
@@ -35,6 +35,8 @@ public partial class TimePage : ContentPage
         // 从这一刻起自己定时刷新（幂等）。放在构造函数里而不是 OnAppearing 里，
         // 是因为 Shell 切 Tab 不保证触发 OnAppearing——见 TimeViewModel.StartAutoRefresh 的说明。
         _viewModel.StartAutoRefresh();
+
+        Services.ShellPageFrame.Fit(this);
     }
 
     protected override async void OnAppearing()

@@ -1,4 +1,4 @@
-using DayManager.App.ViewModels;
+﻿using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -18,6 +18,9 @@ public partial class ProjectsPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+
+        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        Services.ShellPageFrame.Fit(this);
     }
 
     protected override async void OnAppearing()

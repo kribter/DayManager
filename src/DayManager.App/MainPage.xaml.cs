@@ -1,4 +1,4 @@
-using DayManager.App.ViewModels;
+﻿using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -28,6 +28,9 @@ public partial class MainPage : ContentPage
         // 设置了它之后，XAML 里所有 {Binding xxx} 都会到这个对象上找属性。
         _viewModel = viewModel;
         BindingContext = _viewModel;
+
+        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        Services.ShellPageFrame.Fit(this);
     }
 
     /// <summary>
