@@ -546,3 +546,8 @@ secrets.json
 # 为什么忽略：里面是本机画布服务的页面数据，url.txt 还带着本机访问凭据，
 # 属于本地工具产物、不是项目源码，更不该带着凭据进仓库。
 .dsh-canvas/
+
+# 本地提交草稿（tools/tmp-msg.txt）与 nohup 输出：带引号的提交信息写不进命令行，
+# 都是本地一次性的东西，不属于仓库。
+tools/tmp-msg.txt
+nohup.out

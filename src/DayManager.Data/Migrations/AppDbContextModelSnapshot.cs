@@ -293,6 +293,9 @@ namespace DayManager.Data.Migrations
                     b.Property<int?>("ActualMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("AutoStoppedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("CompletedAt")
                         .HasColumnType("INTEGER");
 

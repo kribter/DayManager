@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
@@ -315,6 +315,15 @@ public partial class ItemViewModel
                 // 副标题再写一遍就是同一句话说两次；这里只留"累计多少"——
                 // 那才是暂停时唯一想知道的事（前面那段没白做）。
                 parts.Add(elapsed > 0 ? $"累计 {elapsed} 分钟" : "还没计时");
+
+                // 【表如果是系统替他停的，必须说出来】
+                // 不说的话，卡面上就是一句"累计 240 分钟"，看上去像他真在那儿坐了四个钟头。
+                // 这个数是 AI 估时长的唯一依据，被这么记下来之后，
+                // 它下次会照这个量给他排日程——然后再次排不下。
+                if (_item.AutoStoppedAt?.ToLocalTime() is { } autoStopped)
+                {
+                    parts.Add($"超时自动停在 {autoStopped:HH:mm}");
+                }
             }
         }
 

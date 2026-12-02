@@ -8,6 +8,7 @@ using DayManager.Core.Intervention;
 using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
 using DayManager.Core.Profile;
+using DayManager.Core.Timing;
 using DayManager.Data;
 using DayManager.Data.Repositories;
 using DayManager.Data.Snapshots;
@@ -4537,6 +4538,202 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("AppColors 用到的每个色号都在 Colors.xaml 里定义过",
         missing.Count == 0,
         missing.Count == 0 ? "全部对得上" : "缺：" + string.Join(", ", missing));
+}
+
+// ===== 第 60 节：忘停保护（连续计时 4 小时 → 问一句 → 无回应替他停）=====
+// 忘停会把一段根本没在做事的时间记成实际用时，而这个数是 AI 估时长的唯一依据。
+// 判断在 Core 是纯函数，所以时钟可以随便拨，不用真挂四小时。
+{
+    var start60 = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.FromHours(8));
+    RunawayContext At60(double hours) => new()
+    {
+        Now = start60.AddHours(hours),
+        SegmentStart = start60
+    };
+
+    Check("走了 3 小时 59 分：还不用问",
+        RunawayDecider.Decide(At60(3 + 59 / 60.0)) == RunawayAction.None);
+    Check("走满 4 小时：问他一句",
+        RunawayDecider.Decide(At60(4)) == RunawayAction.Ask);
+
+    // 问过之后等的是"回答"，不是等时间自己过去。
+    var asked60 = new RunawayContext
+    {
+        Now = start60.AddHours(4).AddMinutes(9),
+        SegmentStart = start60,
+        AskedAt = start60.AddHours(4)
+    };
+    Check("问过 9 分钟：再等等",
+        RunawayDecider.Decide(asked60) == RunawayAction.None);
+
+    var overdue60 = new RunawayContext
+    {
+        Now = start60.AddHours(4).AddMinutes(10),
+        SegmentStart = start60,
+        AskedAt = start60.AddHours(4)
+    };
+    Check("问过 10 分钟没回应：替他停",
+        RunawayDecider.Decide(overdue60) == RunawayAction.AutoStop);
+
+    // 【停在哪一刻】不能停在"现在"：问他的那 10 分钟同样是最确定不在做事的时间。
+    Check("自动停的时刻是 4 小时那一刻，不是现在",
+        RunawayDecider.AutoStopAt(overdue60) == start60.AddHours(4),
+        RunawayDecider.AutoStopAt(overdue60).ToString("HH:mm"));
+
+    // 他回答"还在做"之后，4 小时从头算，不会每 10 分钟问一次。
+    var resumed60 = new RunawayContext
+    {
+        Now = start60.AddHours(4).AddHours(3),
+        SegmentStart = start60,
+        Checkpoint = start60.AddHours(4)
+    };
+    Check("回答还在做之后，重新计 4 小时（不会马上再问）",
+        RunawayDecider.Decide(resumed60) == RunawayAction.None);
+
+    // ---- 数据层：替他停表要停在他指定的时刻，不是"现在" ----
+    var dbFile60 = Path.Combine(Path.GetTempPath(), $"dm-smoke-runaway-{Guid.NewGuid():N}.db");
+    var factory60 = new TestFactory(dbFile60);
+    await using (var db60 = factory60.CreateDbContext())
+    {
+        await db60.Database.EnsureCreatedAsync();
+    }
+
+    var repo60 = new ItemRepository(factory60);
+    var today60 = DateOnly.FromDateTime(DateTime.Now);
+    var item60 = await repo60.AddToDayAsync("写开题报告", today60);
+
+    // 直接写 RunningSince 来伪造"表已经走了很久"，不用真等。
+    var segStart60 = DateTimeOffset.Now.AddHours(-5);
+    await using (var db60a = factory60.CreateDbContext())
+    {
+        var row60 = await db60a.Items.FirstAsync(x => x.Id == item60.Id);
+        row60.Status = ItemStatus.InProgress;
+        row60.RunningSince = segStart60;
+        row60.ActualMinutes = 30;
+        await db60a.SaveChangesAsync();
+    }
+
+    var running60 = await repo60.GetRunningAsync();
+    Check("表还在走的条目能被翻出来（忘停保护要它）",
+        running60.Any(x => x.Id == item60.Id));
+
+    var stopAt60 = segStart60.AddHours(4);
+    var paused60 = await repo60.AutoPauseAsync(item60.Id, stopAt60);
+    Check("自动停表后表停了", paused60?.RunningSince is null);
+    Check("自动停表留了痕迹（AutoStoppedAt）", paused60?.AutoStoppedAt == stopAt60);
+    Check("自动停表的累计时长算到停表那一刻，不是现在",
+        paused60?.ActualMinutes == 270,
+        paused60?.ActualMinutes?.ToString() ?? "null");
+
+    Check("停过的条目不再算'还在走'",
+        !(await repo60.GetRunningAsync()).Any(x => x.Id == item60.Id));
+
+    // 再按一次启动：痕迹要清掉，否则卡片会一直写着"系统替我停的"。
+    await repo60.ToggleStartPauseAsync(item60.Id);
+    await using (var db60b = factory60.CreateDbContext())
+    {
+        var restarted60 = await db60b.Items.FirstAsync(x => x.Id == item60.Id);
+        Check("手动恢复计时后自动停的痕迹清掉", restarted60.AutoStoppedAt is null);
+    }
+
+    // 表已经停了才轮到这个方法：什么都不该动。
+    await repo60.ToggleStartPauseAsync(item60.Id);   // 手动暂停，表停下
+    var noop60 = await repo60.AutoPauseAsync(item60.Id, DateTimeOffset.Now);
+    Check("表已经停着时自动停表不做任何事（也不能凭空写痕迹）",
+        noop60?.RunningSince is null && noop60?.AutoStoppedAt is null);
+
+    try { File.Delete(dbFile60); } catch { }
+
+    // ---- 接线：服务挂上了、通知按"还在做/已经停了"画按钮、卡片说出实情 ----
+    var src60 = FindSrcRoot();
+    string Read60(string rel) => src60 is null ? "" : ReadSource(src60, rel);
+
+    var guard60 = Read60(Path.Combine("DayManager.App", "Services", "RunawayTimerGuard.cs"));
+    Check("忘停保护每轮都查所有还在走表的条目", guard60.Contains("GetRunningAsync"));
+    Check("忘停保护问过之后会替他停表（AutoPauseAsync）", guard60.Contains("AutoPauseAsync"));
+    Check("忘停通知能认出是哪一条（Tag 前缀带 id）",
+        guard60.Contains("NoticePrefix") && guard60.Contains("Guid.TryParse"));
+
+    var notifier60 = Read60(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
+    Check("通知为忘停场合换了一对按钮（还在做 / 已经停了）",
+        notifier60.Contains("还在做") && notifier60.Contains("已经停了"));
+    Check("通知能区分 keep / stop 两种点击",
+        notifier60.Contains("\"keep\"") && notifier60.Contains("\"stop\""));
+
+    var maui60 = Read60(Path.Combine("DayManager.App", "MauiProgram.cs"));
+    Check("忘停保护在启动路径上真被拉起来了",
+        maui60.Contains("RunawayTimerGuard") && maui60.Contains("StartRunawayGuard"));
+
+    var skin60 = Read60(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
+    Check("卡片会写明超时自动停（否则那 4 小时看不出是假的）",
+        skin60.Contains("超时自动停在"));
+}
+
+// ===== 第 61 节：每天一份数据库备份 =====
+// 整个软件的全部资产就是这一个 db 文件，没有服务器副本、没有同步、没有回收站。
+// 这里验的是三件真正会坏的事：备份能不能打开（一致性）、会不会一天备好几份、老文件会不会堆着不删。
+{
+    var dir61 = Path.Combine(Path.GetTempPath(), $"dm-smoke-backup-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(dir61);
+    var dbPath61 = Path.Combine(dir61, "daymanager.db");
+
+    var factory61 = new TestFactory(dbPath61);
+    await using (var db61 = factory61.CreateDbContext())
+    {
+        await db61.Database.EnsureCreatedAsync();
+    }
+
+    var repo61 = new ItemRepository(factory61);
+    await repo61.AddToDayAsync("备份验证用的一条", DateOnly.FromDateTime(DateTime.Now));
+
+    var backup61 = new DayManager.Data.DbBackup.DatabaseBackupService(dbPath61);
+    var day61 = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(8));
+
+    var made61 = backup61.BackupIfNeeded(day61);
+    Check("当天第一次启动会做一份备份", made61 is not null && File.Exists(made61));
+    Check("备份文件不是空的", made61 is not null && new FileInfo(made61).Length > 0);
+
+    // 【这条是这个功能的核心】库开着 WAL，直接 File.Copy 会拷到"写了一半"的状态。
+    // 能打开、能查到数据，才说明这份备份是能用的。
+    var restoredFactory61 = new TestFactory(made61!);
+    await using (var restored61 = restoredFactory61.CreateDbContext())
+    {
+        var rows61 = await restored61.Items.ToListAsync();
+        Check("备份能打开、且里面查得到数据（不是半截文件）",
+            rows61.Any(x => x.Title == "备份验证用的一条"));
+    }
+
+    Check("同一天再启动不会重复备份", backup61.BackupIfNeeded(day61) is null);
+    Check("一天只留一份（按日期命名）",
+        Directory.GetFiles(backup61.BackupDirectory, "daymanager-*.db").Length == 1);
+
+    // ---- 只留最近 7 份 ----
+    // 造 9 份更早的假备份，再在"新的一天"备份一次：应该只剩 7 份，且丢掉的是最旧的。
+    for (var i = 1; i <= 9; i++)
+    {
+        var fake = Path.Combine(backup61.BackupDirectory, $"daymanager-202501{i:00}.db");
+        File.WriteAllText(fake, "fake");
+    }
+
+    backup61.BackupIfNeeded(day61.AddDays(1));
+    var left61 = Directory.GetFiles(backup61.BackupDirectory, "daymanager-*.db")
+        .Select(Path.GetFileName)
+        .OrderBy(x => x, StringComparer.Ordinal)
+        .ToList();
+
+    Check("老备份只留最近 7 份", left61.Count == DayManager.Data.DbBackup.DatabaseBackupService.KeepCount,
+        $"剩下 {left61.Count} 份");
+    Check("丢掉的是最旧的那几份（不是随机删）",
+        !left61.Contains("daymanager-20250101.db") && left61.Contains("daymanager-20250109.db"),
+        string.Join(",", left61));
+
+    try { Directory.Delete(dir61, true); } catch { }
+
+    // ---- 接线 ----
+    var src61 = FindSrcRoot();
+    var maui61 = src61 is null ? "" : File.ReadAllText(
+        Path.Combine(src61, "DayManager.App", "MauiProgram.cs"));
+    Check("启动路径上真的跑了每日备份", maui61.Contains("RunDailyBackup"));
 }
 
 Console.WriteLine();

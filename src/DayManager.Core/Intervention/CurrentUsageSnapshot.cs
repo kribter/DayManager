@@ -44,5 +44,29 @@ public enum NoticeAction
     Dismissed = 0,
 
     /// <summary>点了「今天别再提了」。要记下来，今天不再提醒这个应用。</summary>
-    Snooze = 1
+    Snooze = 1,
+
+    /// <summary>点了「还在做」。忘停保护用：确认表该继续走。</summary>
+    KeepGoing = 2,
+
+    /// <summary>点了「已经停了」。忘停保护用：立刻停表。</summary>
+    Stopped = 3
+}
+
+/// <summary>
+/// 这条通知是哪一类。
+///
+/// 【为什么需要它，而不是让每条通知自己带按钮文案】
+/// 「知道了 / 今天别再提了」这两个按钮只对干预有意义；
+/// 忘停保护要问的是「还在做吗」，按钮得是「还在做 / 已经停了」。
+/// 同一个 Show 方法服务两种场合时，必须有一个参数告诉平台方画哪两个按钮——
+/// 否则用户点「知道了」在他们看来是"我知道了"，程序却理解成"继续计时"。
+/// </summary>
+public enum NoticeKind
+{
+    /// <summary>干预提醒（娱乐应用被拦、AI 主动开口）。</summary>
+    Intervention = 0,
+
+    /// <summary>忘停保护：这条日程已经连续计时太久了，问一句还在不在。</summary>
+    RunawayTimer = 1
 }

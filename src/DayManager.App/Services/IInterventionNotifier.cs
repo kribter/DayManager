@@ -26,7 +26,11 @@ public interface IInterventionNotifier
     event Action<string, NoticeAction>? Invoked;
 
     /// <summary>发一条提醒。返回是否真的发出去了。</summary>
-    bool Show(string appId, string title, string body);
+    /// <param name="kind">
+    /// 哪一类通知。决定平台方画哪两个按钮：干预是「知道了 / 今天别再提了」，
+    /// 忘停保护是「还在做 / 已经停了」。默认按干预处理，老调用点不用改。
+    /// </param>
+    bool Show(string appId, string title, string body, NoticeKind kind = NoticeKind.Intervention);
 
     /// <summary>把某个应用还挂着的通知撤掉。</summary>
     void Clear(string appId);

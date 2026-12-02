@@ -1,4 +1,4 @@
-﻿using DayManager.App.Services;
+using DayManager.App.Services;
 using DayManager.App.Controls;
 using DayManager.App.ViewModels;
 using DayManager.Core.Intervention;
@@ -95,6 +95,10 @@ public static class MauiProgram
 		builder.Services.AddDbContextFactory<AppDbContext>(options =>
 			options.UseSqlite($"Data Source={dbPath}"));
 
+		// 每天一份备份。整个软件的全部资产就是这一个 db 文件——
+		// 没有服务器副本、没有同步、没有回收站，所以这条防护的成本效益最高。
+		builder.Services.AddSingleton(_ => new DayManager.Data.DbBackup.DatabaseBackupService(dbPath));
+
 		// ================= 业务服务注册 =================
 
 		// 【生命周期的三种选择：Singleton / Scoped / Transient】
@@ -174,6 +178,10 @@ public static class MauiProgram
 	// 干预引擎。只在有采集器和通知的平台上注册——
 	// 它的两个输入缺一个，功能就只能是个空转的定时器。
 	builder.Services.AddSingleton<InterventionService>();
+
+	// 忘停保护：连续计时超过 4 小时就问一句，没回应就替他停表。
+	// 它只依赖仓储 + 通知，和干预引擎共享同一个通知出口。
+	builder.Services.AddSingleton<RunawayTimerGuard>();
 
 		// AI 主动开口：定时判断"该不该说话"，说出去之前会自己把后端拉起来。
 		builder.Services.AddSingleton<ProactiveNudgeService>();
@@ -289,11 +297,13 @@ public static class MauiProgram
 		Services = app.Services;
 
 		InitializeDatabase(app.Services);
+		RunDailyBackup(app.Services);
 
 #if WINDOWS
 		StartUsageTracking(app.Services);
 		StartIntervention(app.Services);
 		StartProactive(app.Services);
+		StartRunawayGuard(app.Services);
 		WarmUpBackend(app.Services);
 #endif
 
@@ -445,7 +455,64 @@ public static class MauiProgram
 			CrashLogger.Write("AI 主动开口启动失败", ex);
 		}
 	}
+
+	/// <summary>
+	/// 开始忘停保护的定时检查。
+	///
+	/// 【为什么它必须在这里起来，而不是等某个页面打开】
+	/// 忘停的典型现场就是"人已经离开电脑"——那时候没有任何页面会被打开。
+	/// 只在页面上检查，等于这个功能只在最不需要它的时候工作。
+	/// </summary>
+	private static void StartRunawayGuard(IServiceProvider services)
+	{
+		try
+		{
+			services.GetRequiredService<RunawayTimerGuard>().Start();
+		}
+		catch (Exception ex)
+		{
+			// 它没起来最坏的结果是"继续像以前一样记多"，日程本身不受影响。
+			// 但原因必须留：这个功能的失效方式是安静的。
+			CrashLogger.Write("忘停保护启动失败", ex);
+		}
+	}
 #endif
+
+	/// <summary>
+	/// 启动时顺手备份一次（一天只做一次）。
+	///
+	/// 【为什么放在启动路径上，而不是定时器里】
+	/// 备份要在"库刚打开、还干净"的时候做，启动这一刻正好；
+	/// 而挂一个"每天 0 点备份"的定时任务，只在程序正好跨过 0 点时有效——
+	/// 大多数日子它在跑，恰好没跑的那天就是出事的那天。
+	/// 用"今天备过没有"来决定，晚启动一天也不会漏。
+	///
+	/// 【为什么扔到后台线程】
+	/// 备份要读整个库（几十 MB），放启动路径上就是"开个程序要等一下"。
+	/// 而它是后台的保险，不该挡在用户和界面之间。
+	/// </summary>
+	private static void RunDailyBackup(IServiceProvider services)
+	{
+		var backup = services.GetService<DayManager.Data.DbBackup.DatabaseBackupService>();
+		if (backup is null)
+		{
+			return;
+		}
+
+		_ = Task.Run(() =>
+		{
+			try
+			{
+				backup.BackupIfNeeded(DateTimeOffset.Now);
+			}
+			catch (Exception ex)
+			{
+				// 备份失败不该影响任何功能，但必须留痕：
+				// 这个功能的失效是完全安静的，用户会以为"有备份"。
+				CrashLogger.Write("每日备份", ex);
+			}
+		});
+	}
 
 	/// <summary>
 	/// 启动时确保数据表存在。

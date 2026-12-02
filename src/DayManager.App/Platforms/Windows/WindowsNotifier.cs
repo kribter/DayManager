@@ -105,7 +105,7 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
     /// 一晚上下来通知中心里堆十条"你已经看了 X 分钟"，那已经不叫提醒，叫刷屏。
     /// 替换之后，用户点开通知中心只看到最新的一条。
     /// </summary>
-    public bool Show(string appId, string title, string body)
+    public bool Show(string appId, string title, string body, NoticeKind kind = NoticeKind.Intervention)
     {
         if (!_registered)
         {
@@ -114,18 +114,38 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
 
         try
         {
-            var notification = new AppNotificationBuilder()
+            var builder = new AppNotificationBuilder()
                 .AddText(title)
-                .AddText(body)
+                .AddText(body);
+
+            if (kind == NoticeKind.RunawayTimer)
+            {
+                // 忘停保护问的是"表还要不要继续走"，两个按钮对应两个动作。
+                // 这里不能沿用「知道了 / 今天别再提了」——用户按「知道了」
+                // 在他心里只是"我看到了"，程序却会理解成"继续计时"。
+                builder
+                    .AddButton(new AppNotificationButton("还在做")
+                        .AddArgument("action", "keep")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("已经停了")
+                        .AddArgument("action", "stop")
+                        .AddArgument("app", appId));
+            }
+            else
+            {
                 // 两个按钮就是需求里说的那两种收场：
                 // 「知道了」是这次到此为止；「今天别再提了」是今天都别再提。
                 // 后者的存在是这套功能能被长期留着的前提——没有赦免权的提醒，最终会被整个关掉。
-                .AddButton(new AppNotificationButton("知道了")
-                    .AddArgument("action", "ok")
-                    .AddArgument("app", appId))
-                .AddButton(new AppNotificationButton("今天别再提了")
-                    .AddArgument("action", "snooze")
-                    .AddArgument("app", appId))
+                builder
+                    .AddButton(new AppNotificationButton("知道了")
+                        .AddArgument("action", "ok")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("今天别再提了")
+                        .AddArgument("action", "snooze")
+                        .AddArgument("app", appId));
+            }
+
+            var notification = builder
                 // 不点不收：见类注释里关于自动消失的那段。
                 .SetScenario(AppNotificationScenario.Reminder)
                 // 提醒场景默认可能循环播放提示音。这里是"提醒"不是"报警"，
@@ -178,8 +198,14 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
             return;
         }
 
-        var action = values.TryGetValue("action", out var raw) && raw == "snooze"
-            ? NoticeAction.Snooze
+        var action = values.TryGetValue("action", out var raw)
+            ? raw switch
+            {
+                "snooze" => NoticeAction.Snooze,
+                "keep" => NoticeAction.KeepGoing,
+                "stop" => NoticeAction.Stopped,
+                _ => NoticeAction.Dismissed
+            }
             : NoticeAction.Dismissed;
 
         try

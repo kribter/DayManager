@@ -130,6 +130,18 @@ public class Item : SyncEntityBase
     /// </summary>
     public DateTimeOffset? RunningSince { get; set; }
 
+    /// <summary>
+    /// 这一次的计时是被系统自动停掉的（忘了暂停），不是他自己停的。
+    ///
+    /// 【为什么必须落库，不能只在通知里说一句】
+    /// 忘停会把一段根本没在做事的时间记成实际用时，
+    /// 而这个数是 AI 判断"他做这件事要多久"的唯一依据——被污染的账
+    /// 会让它下次排得更满，然后再次排不下。留一个痕迹，
+    /// 那条卡片上就会写明「超时自动停在 HH:mm」，他自己也能看懂那 4 小时不是真的在干。
+    /// 手动恢复计时（再点启动）时清掉：按下一次之后它就不再是"系统替我停的"了。
+    /// </summary>
+    public DateTimeOffset? AutoStoppedAt { get; set; }
+
     /// <summary>完成时间。统计完成分布、生成每日总结时要用。</summary>
     public DateTimeOffset? CompletedAt { get; set; }
 
