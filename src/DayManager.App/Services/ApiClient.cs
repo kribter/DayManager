@@ -259,6 +259,7 @@ public sealed partial class ApiClient
         DateOnly? today,
         NudgeRequest? nudge = null,
         FocusFinishRequest? focus = null,
+        string? delegationContent = null,
         CancellationToken cancellationToken = default)
     {
         var payload = new
@@ -270,6 +271,7 @@ public sealed partial class ApiClient
             continuousMinutes = nudge?.ContinuousMinutes,
             focusTitle = focus?.ItemTitle,
             focusMinutes = focus?.Minutes,
+            delegationContent,
             ai = AiPayload()
         };
 

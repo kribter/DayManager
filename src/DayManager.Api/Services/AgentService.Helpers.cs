@@ -118,17 +118,59 @@ public partial class AgentService
     private static bool IsCancelPromise(AiAction action) =>
         string.Equals(action.Op?.Trim(), "cancel_promise", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>定规矩动作。</summary>
+    private static bool IsAddRule(AiAction action) =>
+        string.Equals(action.Op?.Trim(), "add_rule", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>成就记录动作。</summary>
+    private static bool IsRecordGrowth(AiAction action) =>
+        string.Equals(action.Op?.Trim(), "record_growth", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsFulfillPromise(AiAction action) =>
         string.Equals(action.Op?.Trim(), "fulfill_promise", StringComparison.OrdinalIgnoreCase);
 
-    private static DateTimeOffset? ParsePromiseDue(string? date)
+    /// <summary>
+    /// 解析"这件事发生在哪天"（成就）。空 = 今天。
+    ///
+    /// 【为什么允许空】报喜时大多数人不报日期（"论文投出去了"就是刚才）。
+    /// 但"上个月拿的奖"必须能记，所以给一个可空日期，AI 说得出就带上。
+    /// </summary>
+    private static DateTimeOffset? ParseAchievedAt(string? date)
     {
-        if (DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+        if (!DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
         {
-            return new DateTimeOffset(d.ToDateTime(TimeOnly.MaxValue), TimeZoneInfo.Local.GetUtcOffset(d.ToDateTime(TimeOnly.MinValue)));
+            return null;
         }
 
-        return null;
+        var local = d.ToDateTime(new TimeOnly(12, 0));
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+    }
+
+    /// <summary>
+    /// 解析委托的到期时刻。日期必填，时间可空。
+    ///
+    /// 【为什么只有日期时默认上午 9 点】
+    /// 「明天问问我报告」这种话，早上问是自然的，凌晨 0 点问是骚扰。
+    /// 委托是"到点说一句"的东西，没有一个能晚多久的余地——
+    /// 它不像提醒可以补发，过了那天就该作废（见 ProactiveKind.FollowUp）。
+    /// </summary>
+    private static DateTimeOffset? ParseDelegationDue(string? date, string? time)
+    {
+        if (!DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+        {
+            return null;
+        }
+
+        var at = new TimeOnly(9, 0);
+
+        if (!string.IsNullOrWhiteSpace(time)
+            && TimeOnly.TryParseExact(time.Trim(), new[] { "HH:mm", "H:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            at = parsed;
+        }
+
+        var local = d.ToDateTime(at);
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
     }
 
     /// <summary>
@@ -174,7 +216,7 @@ public partial class AgentService
         var lines = new List<string>();
         foreach (var d in days)
         {
-            var list = await _items.GetDayListAsync(d, ct);
+            var list = await _items.GetDayListAsync(d, await _policy.GetDayStartHourAsync(ct), ct);
             var head = $"{d:MM-dd}（{d:dddd}）";
 
             if (list.Count == 0)
@@ -263,6 +305,7 @@ public partial class AgentService
 
         foreach (var u in usages)
         {
+            // 屏幕时长按日历日（时间账口径），不是任务归属；这条和日界无关。
             var day = ParseDay(u.Date) ?? DateOnly.FromDateTime(DateTime.Now);
 
             var summary = await _usage.GetDaySummaryAsync(day, ct);

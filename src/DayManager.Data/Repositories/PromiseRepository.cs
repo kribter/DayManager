@@ -5,15 +5,94 @@ using Microsoft.EntityFrameworkCore;
 namespace DayManager.Data.Repositories;
 
 /// <summary>
-/// AI 承诺账的读写。AI 说"我记着"就落一条，到期兑现、过期交代。
+/// 委托（旧名"承诺账"）的读写。
+///
+/// 【2026-12-03 换形态】这里原来记的是"AI 自己表的态"（我记着 / 我陪你），
+/// 结果是模型每轮都在汇报自己欠了几件事，把闲聊变成年终述职。
+/// 现在只装一种东西：**用户明确让它到点做/说的事**（委托）。
+/// 旧的自由承诺一次性标 Cancelled，不删行——历史留着，界面再不读。
 /// </summary>
 public class PromiseRepository
 {
+    /// <summary>委托的来源标记。也是"旧数据 vs 新数据"的分界线，见 <see cref="CloseLegacyAsync"/>。</summary>
+    public const string DelegationSource = "用户委托";
+
     private readonly IDbContextFactory<AppDbContext> _factory;
 
     public PromiseRepository(IDbContextFactory<AppDbContext> factory)
     {
         _factory = factory;
+    }
+
+    /// <summary>
+    /// 一次性关掉旧的自由承诺账：把所有还不是"委托"来源的挂起项标成 Cancelled。
+    ///
+    /// 【为什么在启动时做，而不是写迁移】
+    /// 迁移是"表结构"的事，这是一次性数据清洗，且要能重复执行（第二次跑影响 0 行）。
+    /// 它还必须能说清自己做了什么——返回值会写进日志。
+    /// </summary>
+    public async Task<int> CloseLegacyAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var legacy = await db.Promises
+            .Where(x => x.Status == PromiseStatus.Pending && x.Source != DelegationSource)
+            .ToListAsync(ct);
+
+        foreach (var row in legacy)
+        {
+            row.Status = PromiseStatus.Cancelled;
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return legacy.Count;
+    }
+
+    /// <summary>
+    /// 落一条委托。同一天、同一内容已经有一条挂着的就不再写（返回 null）。
+    ///
+    /// 【为什么要去重】模型很容易在同一轮对话里把同一句话记两遍，
+    /// 到点时它就会把同一件事问两遍——那不像记性好，像复读。
+    /// </summary>
+    public async Task<Promise?> AddDelegationAsync(
+        string content,
+        DateTimeOffset dueAt,
+        Guid? relatedItemId = null,
+        PromiseTriggerKind triggerKind = PromiseTriggerKind.Time,
+        Guid? triggerItemId = null,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var day = DateOnly.FromDateTime(dueAt.LocalDateTime);
+
+        var sameDay = await db.Promises
+            .Where(x => x.Status == PromiseStatus.Pending && x.DueAt != null)
+            .ToListAsync(ct);
+
+        var duplicate = sameDay.Any(x =>
+            x.Content == content && DateOnly.FromDateTime(x.DueAt!.Value.LocalDateTime) == day);
+
+        if (duplicate)
+        {
+            return null;
+        }
+
+        var promise = new Promise
+        {
+            Content = content,
+            DueAt = dueAt,
+            Source = DelegationSource,
+            RelatedItemId = relatedItemId,
+            TriggerKind = triggerKind,
+            TriggerItemId = triggerItemId,
+            Status = PromiseStatus.Pending
+        };
+        db.Promises.Add(promise);
+        await db.SaveChangesAsync(ct);
+
+        return promise;
     }
 
     /// <summary>落一条承诺。返回存好的实体。</summary>
@@ -55,6 +134,32 @@ public class PromiseRepository
             .Where(x => x.Status == PromiseStatus.Pending && x.DueAt != null && x.DueAt <= now)
             .OrderBy(x => x.DueAt)
             .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// 把"过了那一天还没开口"的委托标成 Expired。返回条数。
+    ///
+    /// 【为什么不追债】委托是"到点问你一句"的东西，那天没问就没问了。
+    /// 第二天再补一句"你昨天让我问的"比不问更糟——它已经失去意义了。
+    /// 所以只落状态、不再展示、也不进完成率。
+    /// </summary>
+    /// <param name="before">这个时刻之前的就算过期（传"今天的 5 点"）。</param>
+    public async Task<int> ExpireOverdueAsync(DateTimeOffset before, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var overdue = await db.Promises
+            .Where(x => x.Status == PromiseStatus.Pending && x.DueAt != null && x.DueAt < before)
+            .ToListAsync(ct);
+
+        foreach (var row in overdue)
+        {
+            row.Status = PromiseStatus.Expired;
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return overdue.Count;
     }
 
     /// <summary>最近的 N 条未删的，倒序。界面"承诺账"列表用。</summary>

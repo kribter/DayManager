@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Services;
@@ -69,18 +69,6 @@ public partial class TimeViewModel : ObservableObject
     private readonly ProactiveNudgeService? _proactive;
 
     /// <summary>
-    /// 每日上下文。趋势从这里读——它是已经固化下来的历史，
-    /// 不会因为后来改了一条旧任务就自己变。
-    /// </summary>
-    private readonly DailyContextRepository _contexts;
-
-    /// <summary>
-    /// 画像。和后端用的是同一个装配（<see cref="ProfileRepository"/>），
-    /// 所以页面上这几个数就是 AI 手里那几个数，不会各说各的。
-    /// </summary>
-    private readonly ProfileRepository _profiles;
-
-    /// <summary>
     /// 自动刷新间隔。
     ///
     /// 【为什么是 20 秒，而不是跟着采集的 5 秒】
@@ -96,47 +84,19 @@ public partial class TimeViewModel : ObservableObject
     private readonly CancellationTokenSource _autoRefreshCts = new();
     private bool _autoRefreshStarted;
 
-    /// <summary>
-    /// 画像多久重算一次。
-    ///
-    /// 【为什么不跟着 20 秒的刷新跑】
-    /// 上面的数字（用了多久、谁占大头）是分钟级的，值得常刷；
-    /// 画像看的是最近 30 天，一天最多变一层。每 20 秒重算一遍，
-    /// 等于每 20 秒把一千多条屏幕会话读出来再加权，白花的力气。
-    /// 十分钟一次，够它跟上"我今天用了一会儿"的变化。
-    /// </summary>
-    private static readonly TimeSpan ProfileRefreshInterval = TimeSpan.FromMinutes(10);
-
-    /// <summary>上次算画像的时刻。默认值表示还没算过，第一次一定算。</summary>
-    private DateTime _profileLoadedAt = DateTime.MinValue;
-
     /// <summary>当前看的是哪一天。周/月/年都从它推出来。</summary>
     private DateOnly _anchor = DateOnly.FromDateTime(DateTime.Today);
-
-    private readonly MemoryRepository _memories;
-    private readonly PromiseRepository _promises;
-    private readonly ApiClient _api;
 
     public TimeViewModel(
         UsageRepository usage,
         PolicyRepository policy,
         AppRuleRepository rules,
-        DailyContextRepository contexts,
-        ProfileRepository profiles,
-        MemoryRepository memories,
-        PromiseRepository promises,
-        ApiClient api,
         InterventionService? intervention = null,
         ProactiveNudgeService? proactive = null)
     {
         _usage = usage;
         _policy = policy;
         _rules = rules;
-        _contexts = contexts;
-        _profiles = profiles;
-        _memories = memories;
-        _promises = promises;
-        _api = api;
         _intervention = intervention;
         _proactive = proactive;
 
@@ -228,29 +188,6 @@ public partial class TimeViewModel : ObservableObject
     public void StopAutoRefresh() => _autoRefreshCts.Cancel();
 
     /// <summary>
-    /// 「它记的你」展开了没有。默认收起，只显示前三条。
-    ///
-    /// 【为什么默认前三条】
-    /// 这一块是"AI 记下的关于我的事"，条目只会越来越多（一天一条，半年一百多）。
-    /// 全部铺开的话，时间页会变成一面字墙，把上面真正的统计挤到看不见——
-    /// 而用户来这一页是想看"时间去哪了"，不是读档案。
-    /// 三条足够让人确认"它确实记着东西"，想细看的再点一下。
-    /// </summary>
-    [ObservableProperty]
-    public partial bool IsMemoriesExpanded { get; set; }
-
-    /// <summary>记忆多于三条才需要那个"展开"按钮。</summary>
-    [ObservableProperty]
-    public partial bool HasMoreMemories { get; set; }
-
-    /// <summary>折叠按钮上的字。</summary>
-    public string MemoriesToggleText => IsMemoriesExpanded
-        ? "收起"
-        : $"展开全部（{Memories.Count}）";
-
-    partial void OnIsMemoriesExpandedChanged(bool value) => RebuildVisibleMemories();
-
-    /// <summary>
     /// 当前显示用的应用名单（「应用名单」浮层的内容）。
     /// </summary>
     public ObservableCollection<AppRuleRow> AppRules { get; } = new();
@@ -274,29 +211,6 @@ public partial class TimeViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool HasNoAppRules { get; set; } = true;
-
-    /// <summary>承诺账（AI 答应过的事）。可看、可删。</summary>
-    public ObservableCollection<Promise> Promises { get; } = new();
-
-    /// <summary>「我是什么样」有没有内容（一行都没有时整块不占地方）。</summary>
-    [ObservableProperty]
-    public partial bool HasProfile { get; set; }
-
-    /// <summary>「它记的你」有没有内容。</summary>
-    [ObservableProperty]
-    public partial bool HasMemories { get; set; }
-
-    /// <summary>「它记的你」还是空的。</summary>
-    [ObservableProperty]
-    public partial bool HasNoMemories { get; set; } = true;
-
-    /// <summary>「承诺账」有没有内容。</summary>
-    [ObservableProperty]
-    public partial bool HasPromises { get; set; }
-
-    /// <summary>「承诺账」还是空的。</summary>
-    [ObservableProperty]
-    public partial bool HasNoPromises { get; set; } = true;
 
     [ObservableProperty]
     public partial UsageSpan Span { get; set; } = UsageSpan.Day;
@@ -342,20 +256,6 @@ public partial class TimeViewModel : ObservableObject
     /// <summary>时间分配环图的分段（工作/娱乐/其他）。</summary>
     [ObservableProperty]
     public partial IReadOnlyList<DonutSegment> DonutSegments { get; set; } = Array.Empty<DonutSegment>();
-
-    /// <summary>「看着自己的变化」这一块有没有内容。</summary>
-    [ObservableProperty]
-    public partial bool HasTrend { get; set; }
-
-    /// <summary>
-    /// 趋势是不是真的在对比（两个周期都攒够了）。
-    ///
-    /// 【为什么要单独记这一位】
-    /// 没攒够时那一行自己写着"最近七天"；这时再显示"最近七天对前七天"的小标题，
-    /// 页面上就会连着两个"最近七天"，读起来像坏掉了。
-    /// </summary>
-    [ObservableProperty]
-    public partial bool IsTrendCompared { get; set; }
 
     // ================= 干预设置（M9） =================
 
@@ -889,12 +789,9 @@ public partial class TimeViewModel : ObservableObject
                 _ => "按月"
             };
 
-            // 画像和趋势跟"当前跨度"无关：它们永远是最近一段时间的。
-            // 翻到上个月看历史时，这一块不该跟着变成上个月的对比——
-            // 它是"我现在怎么样"，不是"那时候怎么样"。
-            await LoadProfileAsync();
-            await LoadMemoriesAsync();
-            await LoadPromisesAsync();
+            // 【2026-12-04】画像 / 记忆 / 成就 / 承诺账都不在这一页了：
+            // 前两块搬去了「我」页（MeViewModel），后两块本来就不显示在这里。
+            // 以前每次刷新都顺手重算一遍，纯属白干——画像要读一千多条屏幕会话。
         }
         catch (Exception ex)
         {
@@ -990,12 +887,3 @@ public record DonutSegment(Color Color, int Seconds, string Label, string Text);
 partial class TimeViewModel
 {
 }
-
-/// <summary>
-/// "看着自己的变化"里的一行。
-///
-/// 【为什么只有 Label 和 Text 两个字段，没有颜色/图标】
-/// 这一块最怕做成成绩单。不带颜色、不带箭头、不带符号，
-/// 就只是一句"20 分钟 → 15 分钟，快了"——陈述方向，不打分。
-/// </summary>
-public record TrendRow(string Label, string Text);

@@ -77,6 +77,20 @@ public partial class ItemTools
             return (Fail("rename", $"找不到这条记录（{action.Id}）。"), null);
         }
 
+        // 改标题时顺带能补/改备注：他常常是"标题太长了"要求重写，
+        // 那一长串材料就该落到备注里，而不是丢掉。
+        if (!string.IsNullOrWhiteSpace(action.Notes))
+        {
+            var notes = action.Notes.Trim();
+            updated = await _items.UpdateDetailsAsync(
+                updated.Id,
+                updated.Title,
+                notes.Length > 4000 ? notes[..4000] : notes,
+                updated.EstimateMinutes,
+                updated.Priority,
+                ct) ?? updated;
+        }
+
         return (Ok("rename", updated.Id, updated.Title, "改了标题"), updated);
     }
 

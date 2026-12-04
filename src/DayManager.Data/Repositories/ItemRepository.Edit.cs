@@ -113,6 +113,24 @@ public partial class ItemRepository
     }
 
     /// <summary>详情页一次更新标题 / note / 预计用时 / 重要星标。</summary>
+    /// <summary>记一句"停在哪"。传空 = 清掉。</summary>
+    public async Task<Item?> SetProgressNoteAsync(Guid id, string? note, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        var clean = note?.Trim();
+        item.ProgressNote = string.IsNullOrEmpty(clean) ? null : (clean.Length > 200 ? clean[..200] : clean);
+        await db.SaveChangesAsync(ct);
+
+        return item;
+    }
+
     public async Task<Item?> UpdateDetailsAsync(
         Guid id, string title, string? notes, int? estimateMinutes, Priority priority, CancellationToken ct = default)
     {
@@ -140,7 +158,7 @@ public partial class ItemRepository
     /// </summary>
     public async Task<Item?> SaveScheduleAsync(
         Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
-        ItemShape shape, bool daily, CancellationToken ct = default)
+        ItemShape shape, bool daily, string? rrule = null, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -164,7 +182,8 @@ public partial class ItemRepository
         if (daily)
         {
             item.CompletionMode = CompletionMode.PerOccurrence;
-            item.RRule = "FREQ=DAILY";
+            // 没指定规则就按"每天"；指定了就照指定的来（工作日 / 周末）。
+            item.RRule = string.IsNullOrWhiteSpace(rrule) ? DayManager.Core.Planning.RepeatRule.Daily : rrule;
         }
         else
         {

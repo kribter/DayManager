@@ -15,6 +15,16 @@ public sealed class AgentChatRequest
     /// </summary>
     public DateOnly? Today { get; set; }
 
+    /// <summary>
+    /// 场合为 followup（委托到点）时，他让你到点问的那句话。
+    ///
+    /// 【为什么由客户端传，而不是后端自己查库】
+    /// 后端也读得到 promises 表，但"这一轮该问哪一条"是客户端按日界筛出来的
+    /// （见 ProactiveNudgeService.CollectDueDelegationsAsync）。两边各算一遍，
+    /// 迟早出现"客户端问 A、后端念 B"。所以只让客户端决定，后端照着说。
+    /// </summary>
+    public string? DelegationContent { get; set; }
+
     /// <summary>本次请求自带的密钥 / 接口地址 / 模型。见 <see cref="AiOverride"/> 的说明。</summary>
     public AiOverride? Ai { get; set; }
 }
@@ -61,6 +71,15 @@ public sealed class ProactiveRequest
 
     /// <summary>场合为 focus 时，这一轮计时有多长（分钟）。</summary>
     public int? FocusMinutes { get; set; }
+
+    /// <summary>
+    /// 场合为 followup（委托到点）时，他让你到点问的那句话。
+    ///
+    /// 【为什么由客户端传，而不是后端自己查库】
+    /// 后端也读得到 promises 表，但"这一轮该问哪一条"是客户端按日界筛出来的。
+    /// 两边各算一遍，迟早出现"客户端问 A、后端念 B"。只让客户端决定，后端照着说。
+    /// </summary>
+    public string? DelegationContent { get; set; }
 
     /// <summary>本次请求自带的密钥 / 接口地址 / 模型。见 <see cref="AiOverride"/> 的说明。</summary>
     public AiOverride? Ai { get; set; }

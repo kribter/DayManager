@@ -1,4 +1,5 @@
 using DayManager.Core.Entities;
+using DayManager.Core.Planning;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -102,8 +103,30 @@ public static class PolicyKeys
     /// </summary>
     public const string ProactiveSnoozed = "proactive.snoozed";
 
+    /// <summary>晚间总结的时刻（HH:mm，默认 21:30，上限是「日界那一刻」）。</summary>
+    public const string ProactiveEveningStart = "proactive.evening_start";
+
+    /// <summary>
+    /// 日界：一天从几点算起（0–6，默认 0 = 日历日）。
+    ///
+    /// 【为什么它和 ProactiveEveningStart 是两个键】
+    /// 一个是"今天到哪天为止"，一个是"几点说晚间总结"。它们以前被同一个常量
+    /// 绑在一起（都取 5），2026-12-05 拆开：日界可调 0–6，口吻仍固定 5/11/18，
+    /// 晚间总结的上限跟着日界走。
+    /// </summary>
+    public const string DayStartHour = "day.start_hour";
+
     /// <summary>「今天别再提了」的前缀，后面接进程名。</summary>
     public const string SnoozePrefix = "intervention.snooze.";
+
+    /// <summary>起身提醒总开关。**默认关**（定稿：连续坐的健康提醒默认关，用户可开）。</summary>
+    public const string StandupEnabled = "standup.enabled";
+
+    /// <summary>连续坐多久提醒一次（分钟，默认 90）。</summary>
+    public const string StandupMinutes = "standup.minutes";
+
+    /// <summary>平时一天大概有多少时间能做事（分钟）。0 / 不存在 = 还没问过。</summary>
+    public const string BalanceDailyMinutes = "balance.daily_minutes";
 
     /// <summary>拼出某个应用的赦免键。</summary>
     public static string SnoozeFor(string appId)
@@ -206,6 +229,31 @@ public class PolicyRepository
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// 读日界（小时，0–6）。没设过、存坏了都退回 0 点（= 日历日）。
+    ///
+    /// 【为什么读出来还要收一次边界】历史值、手改值都可能越界；
+    /// 一个 25 会让所有日期算飞，而"退回日历日"最多是"熬夜的人觉得没生效"。
+    /// </summary>
+    public async Task<int> GetDayStartHourAsync(CancellationToken ct = default)
+    {
+        var raw = await GetIntAsync(PolicyKeys.DayStartHour, DayBoundary.DefaultStartHour, ct);
+        return DayBoundary.ClampSetting(raw);
+    }
+
+    /// <summary>写日界（先收进 0–6）。</summary>
+    public async Task SetDayStartHourAsync(int hour, CancellationToken ct = default)
+    {
+        var value = DayBoundary.ClampSetting(hour);
+
+        await SetAsync(
+            PolicyKeys.DayStartHour,
+            value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            PolicySource.User,
+            "用户在设置里改了「一天从几点开始」",
+            ct);
     }
 
     /// <summary>某个应用今天被赦免到了哪一天。没赦免过返回 null。</summary>

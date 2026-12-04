@@ -36,8 +36,36 @@ public sealed class AiAction
     /// <summary>标题。create 与 rename 需要。</summary>
     public string? Title { get; set; }
 
+    /// <summary>
+    /// 备注（细节都放这儿）。create / rename 可带，上限 4000。
+    ///
+    /// 【为什么必须有这个字段】用户报的问题：AI 把材料、链接、步骤全塞进标题，
+    /// 清单上一条占三行还没法扫。标题只该是一句话的动作，其余都进备注——
+    /// 而在这个字段存在之前，模型**没有任何地方**可以写它们。
+    /// </summary>
+    public string? Notes { get; set; }
+
     /// <summary>目标状态（英文枚举名）：pending / in_progress / done / skipped / abandoned。</summary>
     public string? Status { get; set; }
+
+    /// <summary>
+    /// 名次或等级，可空。只有 record_growth 用："省三" / "第 12 名" / "一等奖"。
+    /// 存文本而不是数字：名次有"前 5%"、等级有"A"，强行数字化会让一半的成就记不下来。
+    /// </summary>
+    public string? Rank { get; set; }
+
+    /// <summary>主题，可空。只有 record_growth 用：算法 / 前端 / 英语。自述型靠它聚合。</summary>
+    public string? Topic { get; set; }
+
+    /// <summary>
+    /// 规矩的类别（只有 add_rule 用）：time（时间免打扰）/ object（对象豁免）/ tone（说话方式）。
+    /// </summary>
+    public string? RuleKind { get; set; }
+
+    /// <summary>
+    /// 规矩的范围值（只有 add_rule 用）：星期几（Friday）/ Weeked / 项目名 / 应用名。
+    /// </summary>
+    public string? RuleValue { get; set; }
 
     /// <summary>
     /// 日期，yyyy-MM-dd。create 与 reschedule 里表示「安排/挪到哪一天做」；

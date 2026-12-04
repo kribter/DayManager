@@ -13,6 +13,14 @@ namespace DayManager.Data.Repositories;
 /// </summary>
 public partial class ItemRepository
 {
+    /// <summary>按 id 取一条（含已完成的，不限哪一天）。委托的事件触发要用它查"那条做完了没"。</summary>
+    public async Task<Item?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        return await db.Items.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+    }
+
     /// <summary>搜标题 + note，跨日期（所有未删的），按创建时间倒序。搜索功能用。</summary>
     public async Task<List<Item>> SearchAsync(string query, CancellationToken ct = default)
     {

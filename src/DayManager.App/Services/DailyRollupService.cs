@@ -30,6 +30,9 @@ public class DailyRollupService
     private readonly WorkSegmentRepository _work;
     private readonly DailyContextRepository _contexts;
 
+    /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
+    private readonly DayClock _clock;
+
     /// <summary>
     /// 第一次跑的时候往回看多少天。
     ///
@@ -44,12 +47,14 @@ public class DailyRollupService
         ItemRepository items,
         UsageRepository usage,
         WorkSegmentRepository work,
-        DailyContextRepository contexts)
+        DailyContextRepository contexts,
+        DayClock clock)
     {
         _items = items;
         _usage = usage;
         _work = work;
         _contexts = contexts;
+        _clock = clock;
     }
 
     /// <summary>
@@ -62,7 +67,7 @@ public class DailyRollupService
     public async Task<int> RollupMissingAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.Now;
-        var lastDay = DayBoundary.Resolve(now).AddDays(-1);
+        var lastDay = _clock.Resolve(now).AddDays(-1);
 
         var rolled = await _contexts.ListRolledUpAsync(ct);
         var already = rolled.ToHashSet();
@@ -92,10 +97,17 @@ public class DailyRollupService
                 continue;
             }
 
-            var items = await _items.GetDayListAsync(day, ct);
+            var items = await _items.GetDayListAsync(day, _clock.StartHour, ct);
+
+            // 屏幕时长仍按日历日聚合（时间账是"那 24 小时里屏幕亮着多久"，
+            // 不是"那天的成绩"）。日界只管任务归属，两件事分开。
             var usage = await _usage.GetDaySummaryAsync(day, ct);
-            var (from, to) = DayBoundary.RangeOf(day);
-            var segments = await _work.GetOverlappingAsync(from, to, ct);
+
+            var (from, to) = _clock.RangeOf(day);
+
+            // 【按开始时刻取，不按交集】定稿：跨零点的计时归开始那一天，
+            // 不把一段切两半。用交集的话 03:50–04:20 会同时算进两天。
+            var segments = await _work.GetStartedInAsync(from, to, ct);
 
             // 这天什么痕迹都没有：不建行，也不标记结算。
             // 建一堆空行会把趋势图冲淡，而"没安排"本来也不需要一个 0 来证明。

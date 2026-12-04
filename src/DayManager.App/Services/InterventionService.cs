@@ -35,6 +35,9 @@ public partial class InterventionService : ObservableObject, IDisposable
     private readonly PolicyRepository _policy;
     private readonly AppRuleRepository _rules;
     private readonly IInterventionNotifier _notifier;
+
+    /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
+    private readonly DayClock _clock;
     private readonly ChatRepository _chat;
 
     /// <summary>
@@ -77,7 +80,8 @@ public partial class InterventionService : ObservableObject, IDisposable
         AppRuleRepository rules,
         IInterventionNotifier notifier,
         ChatRepository chat,
-        ProactiveDraftService drafts)
+        ProactiveDraftService drafts,
+        DayClock clock)
     {
         _usage = usage;
         _items = items;
@@ -86,6 +90,7 @@ public partial class InterventionService : ObservableObject, IDisposable
         _notifier = notifier;
         _chat = chat;
         _drafts = drafts;
+        _clock = clock;
 
         // 点通知上的按钮会从这里回来。切到 UI 线程处理，
         // 因为要改的状态最后会显示在时间页上。
@@ -159,7 +164,7 @@ public partial class InterventionService : ObservableObject, IDisposable
     private async Task CheckCoreAsync()
     {
         var now = DateTimeOffset.Now;
-        var today = DateOnly.FromDateTime(now.LocalDateTime);
+        var today = _clock.Resolve(now);
 
         LastCheckText = $"最近检查 {now:HH:mm}";
 
@@ -254,7 +259,7 @@ public partial class InterventionService : ObservableObject, IDisposable
             DateOnly today,
             DateTimeOffset now)
     {
-        var items = await _items.GetDayListAsync(today);
+        var items = await _items.GetDayListAsync(today, _clock.StartHour);
 
         // 只有"还没做"的算数。跳过的不计入（那是明确决定今天不做），
         // 放弃的也不计入（已经不在这件事的范畴里）——口径和完成率一致。
@@ -343,6 +348,39 @@ public partial class InterventionService : ObservableObject, IDisposable
     /// </summary>
     private void OnInvoked(string appId, NoticeAction action)
     {
+        // 「等会儿」：把"上次提醒时刻"往前挪，冷却期因此提前结束——到点会自然再提一次。
+        //
+        // 【为什么不去另排一个定时器】冷却判定本来就在每分钟的轮询里，
+        // 把 lastNotified 挪一下就等于"到那时候它就该再响"。多一个定时器，
+        // 就多一处"程序重启后失效"的隐藏状态。
+        if (action is NoticeAction.Later5 or NoticeAction.Later10 or NoticeAction.Later30)
+        {
+            var minutes = action switch
+            {
+                NoticeAction.Later5 => 5,
+                NoticeAction.Later10 => 10,
+                _ => 30
+            };
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var cooldown = await _policy.GetIntAsync(PolicyKeys.CooldownMinutes, 30);
+                    _lastNotified[appId] = DateTimeOffset.Now.AddMinutes(minutes - cooldown);
+
+                    MainThread.BeginInvokeOnMainThread(() =>
+                        StatusText = $"{appId}：{minutes} 分钟后再提一次");
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Write("记录等会儿", ex);
+                }
+            });
+
+            return;
+        }
+
         if (action != NoticeAction.Snooze)
         {
             return;
@@ -353,7 +391,7 @@ public partial class InterventionService : ObservableObject, IDisposable
         {
             try
             {
-                await _policy.SnoozeAsync(appId, DateOnly.FromDateTime(DateTime.Now));
+                await _policy.SnoozeAsync(appId, _clock.Today);
                 _notifier.Clear(appId);
 
                 MainThread.BeginInvokeOnMainThread(() =>
@@ -386,7 +424,33 @@ public partial class InterventionService : ObservableObject, IDisposable
         return _notifier.Show(
             "test",
             "这是一条测试提醒",
-            "能看到它，说明系统通知这条路是通的。点「知道了」收起来。");
+            "能看到它，说明系统通知这条路是通的。按钮里点哪个都行。");
+    }
+
+    /// <summary>
+    /// 发一条「AI 主动开口」样式的测试通知（打开 / 别再提）。
+    ///
+    /// 【为什么要第二条】这套按钮一天只出现一两次（早晨/晚上），
+    /// 而"按钮文字折成两行"这种问题只有真机才看得出来——
+    /// 等它自然出现再发现，代价是一天的排版难看。给一个立刻能看的入口。
+    ///
+    /// tag 用 <c>ai.test</c>：这样点「打开」/点正文走的是主动开口那条路（切对话页），
+    /// 不是干预的路。副作用是点「别再提」会把今天剩下几次主动开口一起免掉，
+    /// 所以文案里写清楚，别让人以为是真消息。
+    /// </summary>
+    public bool SendProactiveTestNotice()
+    {
+        if (!IsAvailable)
+        {
+            _notifier.Initialize();
+            IsAvailable = _notifier.IsAvailable;
+        }
+
+        return _notifier.Show(
+            ProactiveNudgeService.NoticePrefix + "test",
+            "测试：晚间总结长这样",
+            "这是一条测试。左边「打开」应切到对话页，右边「别再提」今天不再开口。",
+            NoticeKind.Proactive);
     }
 
     public void Dispose()

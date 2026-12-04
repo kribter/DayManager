@@ -96,6 +96,27 @@ public partial class SettingsViewModel
         }
     }
 
+    /// <summary>
+    /// 深色界面的实验性开关（设置页那个）。
+    ///
+    /// 【为什么是"实验性"】2026-12-02 设计定稿 B1：先开闸收集问题，
+    /// 不保证逐页对比度。深色下有些页面会难看——这是有意的，先让它能用。
+    /// 它和上面那三个单选框是同一件事的两个入口：开关只有开/关，
+    /// 打开 = 深色，关闭 = 浅色；"跟随系统"仍然只能从三档里选。
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsExperimentalDark { get; set; }
+
+    partial void OnIsExperimentalDarkChanged(bool value)
+    {
+        if (_suppressThemeApply)
+        {
+            return;
+        }
+
+        _ = ApplyThemeAsync(value ? ThemeService.Dark : ThemeService.Light);
+    }
+
     /// <summary>把某一档设成选中，其余两档清掉（只动选中态，不触发保存）。</summary>
     private void SelectThemeOnly(string mode)
     {
@@ -103,6 +124,7 @@ public partial class SettingsViewModel
         IsThemeSystem = mode == ThemeService.System;
         IsThemeLight = mode == ThemeService.Light;
         IsThemeDark = mode == ThemeService.Dark;
+        IsExperimentalDark = mode == ThemeService.Dark;
         _suppressThemeApply = false;
     }
 

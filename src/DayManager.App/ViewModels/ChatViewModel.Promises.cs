@@ -22,12 +22,17 @@ namespace DayManager.App.ViewModels;
 /// </summary>
 public partial class ChatViewModel
 {
-    // ================= 承诺账（从时间页挪过来的浮层） =================
+    // ================= 委托（原「承诺账」，2026-12-03 换形态） =================
+    //
+    // 【和旧承诺账的区别】
+    // 旧的是"AI 自己表的态"——「我会盯着你」「我为你高兴」都落账，结果它每轮都在汇报
+    // 自己欠了几件事。现在的准入只有一种：**用户明确让它到点做/说一件具体的事**。
+    // 到点由主动开口读出来、系统自动结账；这里只负责"还差哪几条没到"。
 
-    /// <summary>承诺账（AI 答应过、还没兑现的事）。</summary>
+    /// <summary>未到期的委托（通常 0~2 条）。</summary>
     public ObservableCollection<Promise> Promises { get; } = new();
 
-    /// <summary>承诺账浮层开没开。</summary>
+    /// <summary>委托浮层开没开。</summary>
     [ObservableProperty]
     public partial bool IsPromisesOpen { get; set; }
 
@@ -37,7 +42,15 @@ public partial class ChatViewModel
     [ObservableProperty]
     public partial bool HasNoPromises { get; set; } = true;
 
-    /// <summary>点左上角圆形图标：加载并打开承诺账。</summary>
+    /// <summary>左上角那个入口要不要显示：0 条时不显示。</summary>
+    /// <remarks>
+    /// 【为什么 0 条要藏起来】一个永远点开是空的入口，是在提醒他"你没什么事交代给我"。
+    /// 委托不是常设功能，它只在真有一条时才应该出现。
+    /// </remarks>
+    [ObservableProperty]
+    public partial bool HasDelegations { get; set; }
+
+    /// <summary>点左上角圆形图标：加载并打开委托浮层。</summary>
     [RelayCommand]
     private async Task OpenPromisesAsync()
     {
@@ -45,42 +58,57 @@ public partial class ChatViewModel
         IsPromisesOpen = true;
     }
 
-    /// <summary>关闭承诺账浮层。</summary>
+    /// <summary>关闭委托浮层。</summary>
     [RelayCommand]
     private void ClosePromises()
     {
         IsPromisesOpen = false;
     }
 
-    /// <summary>删一条承诺。</summary>
+    /// <summary>「不用了」：作废一条委托。</summary>
+    /// <remarks>
+    /// 【为什么不删行】作废和删除对下游效果一样（都不再读），
+    /// 但 Cancelled 能留下"他撤过这条"，而且不需要为一次性动作用软删标记。
+    /// </remarks>
     [RelayCommand]
-    private async Task DeletePromiseAsync(Promise promise)
+    private async Task CancelPromiseAsync(Promise promise)
     {
         if (promise is null)
         {
             return;
         }
 
-        await _promises.DeleteAsync(promise.Id);
+        await _promises.CancelAsync(promise.Id);
         Promises.Remove(promise);
-        HasPromises = Promises.Count > 0;
-        HasNoPromises = !HasPromises;
+        RefreshDelegationFlags();
+    }
+
+    /// <summary>重新读一遍未到期的委托。对话页出现时、以及 AI 说完话之后调。</summary>
+    public async Task RefreshDelegationsAsync()
+    {
+        await LoadPromisesAsync();
     }
 
     private async Task LoadPromisesAsync()
     {
-        var list = await _promises.GetRecentAsync(50);
+        // 【为什么不再取"最近 N 条再自己过滤"】
+        // 委托本来就只有几条，直接按挂起状态取更准确，也不会被几十条历史挤掉。
+        var list = await _promises.GetPendingAsync();
 
         Promises.Clear();
-        // 只列还挂着的。兑现 / 作废 / 过期的那几条已经在账上结清了，
-        // 留在列表里等于把"我答应过的事"变成一份历史记录——那就没人看了。
-        foreach (var p in list.Where(x => x.Status == PromiseStatus.Pending))
+        foreach (var p in list.Where(x => x.DueAt is not null))
         {
             Promises.Add(p);
         }
 
+        RefreshDelegationFlags();
+    }
+
+    private void RefreshDelegationFlags()
+    {
         HasPromises = Promises.Count > 0;
         HasNoPromises = !HasPromises;
+        HasDelegations = HasPromises;
     }
 
     /// <summary>
@@ -138,6 +166,10 @@ public partial class ChatViewModel
 
                 Messages.Add(bubble);
             });
+
+            // AI 刚说完话，它可能刚落了一条委托（或刚到点被系统结账），
+            // 入口的显隐要跟着变——不然"说好了"之后左上角还是空的。
+            await RefreshDelegationsAsync();
         }
         catch (Exception ex)
         {

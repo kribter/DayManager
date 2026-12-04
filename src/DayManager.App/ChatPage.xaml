@@ -43,12 +43,13 @@
              只显示一句话，但它决定用户会不会白等一次。
              连不上后端的时候，最差的结果是他说完一整段才发现没人在听。 -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
-            <!-- 左上角圆形图标：点开承诺账浮层 -->
+            <!-- 左上角圆形图标：点开委托浮层（0 条时不显示） -->
             <Button Grid.Column="0"
                     Text="&#xE700;"
                     FontFamily="Segoe MDL2 Assets"
                     Style="{StaticResource RoundIconButton}"
-                    ToolTipProperties.Text="承诺账"
+                    ToolTipProperties.Text="委托"
+                    IsVisible="{Binding HasDelegations}"
                     Command="{Binding OpenPromisesCommand}" />
             <BoxView Grid.Column="1"
                      WidthRequest="8"
@@ -397,7 +398,7 @@
                     VerticalOptions="Start" />
         </Grid>
 
-        <!-- 承诺账浮层（从时间页挪过来，盖在整页之上） -->
+        <!-- 委托浮层（原承诺账；2026-12-03 只装"用户让它到点做的事"） -->
         <Grid Grid.RowSpan="5"
               IsVisible="{Binding IsPromisesOpen}"
               BackgroundColor="#66000000">
@@ -410,23 +411,28 @@
                     <RoundRectangle CornerRadius="12" />
                 </Border.StrokeShape>
                 <VerticalStackLayout Spacing="10">
-                    <Label Text="承诺账" Style="{StaticResource CardTitle}" FontSize="15" />
-                    <Label Text="AI 亲口答应过你、还没兑现的事。" Style="{StaticResource Caption}" />
-                    <Label Text="还没有承诺。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
+                    <Label Text="委托" Style="{StaticResource CardTitle}" FontSize="15" />
+                    <Label Text="你让它到点问你的事。到点它会主动开口，说完就结账。"
+                           Style="{StaticResource Caption}" />
+                    <Label Text="没有未完成的委托。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
                     <VerticalStackLayout Spacing="8"
                                          IsVisible="{Binding HasPromises}"
                                          BindableLayout.ItemsSource="{Binding Promises}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="entities:Promise">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                     <Label Grid.Column="0"
                                            Text="{Binding Content}"
                                            FontSize="14"
                                            VerticalOptions="Center" />
-                                    <Button Grid.Column="1"
-                                            Text="删"
+                                    <Label Grid.Column="1"
+                                           Text="{Binding DueAt, StringFormat='{0:MM-dd HH:mm}'}"
+                                           Style="{StaticResource Caption}"
+                                           VerticalOptions="Center" />
+                                    <Button Grid.Column="2"
+                                            Text="不用了"
                                             Style="{StaticResource ChipButton}"
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=DeletePromiseCommand}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=CancelPromiseCommand}"
                                             CommandParameter="{Binding .}" />
                                 </Grid>
                             </DataTemplate>

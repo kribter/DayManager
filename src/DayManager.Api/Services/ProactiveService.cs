@@ -110,12 +110,16 @@ public sealed partial class ProactiveService
         AiOverride? ai = null,
         NudgeRequest? nudge = null,
         FocusFinishRequest? focus = null,
+        string? delegationContent = null,
         CancellationToken ct = default)
     {
         // ---------- ① 把"它该知道的"查出来 ----------
 
-        var items = await _items.GetDayListAsync(today, ct);
-        var stats = await _items.GetDayStatsAsync(today, ct);
+        // 日界读设置：清单里的"逾期滚入 / 跳过"必须和日程页同一个答案。
+        var dayStartHour = await _policy.GetDayStartHourAsync(ct);
+
+        var items = await _items.GetDayListAsync(today, dayStartHour, ct);
+        var stats = await _items.GetDayStatsAsync(today, dayStartHour, ct);
         var usage = await _usage.GetDaySummaryAsync(today, ct);
 
         // 最近几天：判断"是不是一直很差"要看趋势，不能只看今天。
@@ -123,7 +127,7 @@ public sealed partial class ProactiveService
         for (var i = 3; i >= 1; i--)
         {
             var d = today.AddDays(-i);
-            var s = await _items.GetDayStatsAsync(d, ct);
+            var s = await _items.GetDayStatsAsync(d, dayStartHour, ct);
             recent.Add((d, s.Total, s.Done));
         }
 
@@ -159,7 +163,7 @@ public sealed partial class ProactiveService
                     kind, today, now, items, stats, usage, recent, target,
                     await _profile.BuildAsync(today, ct),
                     await _memories.GetRecentAsync(30, ct),
-                    weeklyText, nudge, focus, ct)
+                    weeklyText, nudge, focus, delegationContent, ct)
             }
         };
 

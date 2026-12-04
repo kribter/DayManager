@@ -18,6 +18,10 @@ public partial class ItemViewModel
     public void RefreshElapsed()
     {
         Subtitle = BuildSubtitle();
+
+        // 「停在哪」是推进，不是备注：它要一直摆在卡片上（下次打开就是从这里接着做）。
+        ProgressText = string.IsNullOrWhiteSpace(_item.ProgressNote) ? string.Empty : $"推进到：{_item.ProgressNote}";
+        HasProgress = ProgressText.Length > 0;
         NotifyTiming();
     }
 

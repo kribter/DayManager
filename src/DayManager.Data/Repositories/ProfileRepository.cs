@@ -38,13 +38,22 @@ public class ProfileRepository
         _factory = factory;
     }
 
-    /// <summary>算出"今天为止"的画像。</summary>
-    public async Task<UserProfile> BuildAsync(DateOnly today, CancellationToken ct = default)
+    /// <summary>
+    /// 算出"今天为止"的画像。
+    ///
+    /// 【为什么日界要传进来（2026-12-05）】画像的一条任务算哪一天、
+    /// 30 天窗口的起止，都按同一个日界；日界可调之后，
+    /// 自己写死 0 点就会和日程页/完成率对不上——0:10 完成的事两处不同归属。
+    /// </summary>
+    public async Task<UserProfile> BuildAsync(
+        DateOnly today, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var (from, _) = DayBoundary.RangeOf(today.AddDays(-WindowDays));
-        var (_, to) = DayBoundary.RangeOf(today);
+        var (from, _) = DayBoundary.RangeOf(today.AddDays(-WindowDays), hour);
+        var (_, to) = DayBoundary.RangeOf(today, hour);
 
         var items = await db.Items
             .Where(x => x.DeletedAt == null)
@@ -78,7 +87,7 @@ public class ProfileRepository
             .ToList();
 
         var days = items
-            .GroupBy(x => DayOf(x))
+            .GroupBy(x => DayOf(x, hour))
             .Select(g => new DayRate(
                 g.Key,
                 g.Count(x => x.Status != ItemStatus.Skipped),
@@ -111,9 +120,9 @@ public class ProfileRepository
     /// 用完成时间的话，一件拖延到第二天才做完的事会被算进第二天，
     /// 那"这一天完成率"反而变好看了——拖过去的事被记成了别人的功劳。
     /// </summary>
-    private static DateOnly DayOf(Item x)
+    private static DateOnly DayOf(Item x, int dayStartHour)
     {
         var moment = x.StartAt ?? x.CompletedAt ?? x.CreatedAt;
-        return DayBoundary.Resolve(moment);
+        return DayBoundary.Resolve(moment, dayStartHour);
     }
 }

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
              xmlns:controls="clr-namespace:DayManager.App.Controls"
+             xmlns:entities="clr-namespace:DayManager.Core.Entities;assembly=DayManager.Core"
              x:Class="DayManager.App.ProjectDetailPage"
              x:DataType="vm:ProjectDetailViewModel"
              Shell.NavBarIsVisible="False"
@@ -251,6 +252,45 @@
                     </Grid>
                 </DataTemplate>
                         </CollectionView.ItemTemplate>
+
+            <!-- ============ 收获（这个项目下任务挂着的成就）============
+                 放在列表 Footer 里：它属于"这个项目做成了什么"，
+                 跟着列表一起滚，比在网格里再切一行更省位置。 -->
+            <CollectionView.Footer>
+                <VerticalStackLayout Spacing="8"
+                                     Padding="0,16,0,8"
+                                     IsVisible="{Binding HasAchievements}">
+                    <Label Text="收获"
+                           Style="{StaticResource CardTitle}" />
+                    <VerticalStackLayout Spacing="10"
+                                         BindableLayout.ItemsSource="{Binding Achievements}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="entities:Achievement">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <!-- 有凭证的带图（"有图优先"），没有就只排文字 -->
+                                    <Image Grid.Column="0"
+                                           Source="{Binding AttachmentPath}"
+                                           WidthRequest="48"
+                                           HeightRequest="48"
+                                           Aspect="AspectFill"
+                                           IsVisible="{Binding HasAttachment}" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                        <Label Text="{Binding Title}"
+                                               FontSize="14" />
+                                        <Label Text="{Binding Meta}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource MutedText}" />
+                                        <Label Text="{Binding Note}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource MutedText}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </CollectionView.Footer>
+
         </CollectionView>
 
         <!-- ============ 改目标日期的浮层 ============

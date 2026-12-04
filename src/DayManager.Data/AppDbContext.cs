@@ -56,6 +56,12 @@ public class AppDbContext : DbContext
     /// <summary>AI 关于用户的记忆（语义条目）。画像存数字，这里存话。</summary>
     public DbSet<AiMemory> AiMemories => Set<AiMemory>();
 
+    /// <summary>用户定的规矩（结构化，由代码执行）。</summary>
+    public DbSet<UserRule> UserRules => Set<UserRule>();
+
+    /// <summary>成就（展柜里的东西）。独立于记忆：不可被蒸馏改写。</summary>
+    public DbSet<Achievement> Achievements => Set<Achievement>();
+
     /// <summary>AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。</summary>
     public DbSet<Promise> Promises => Set<Promise>();
 

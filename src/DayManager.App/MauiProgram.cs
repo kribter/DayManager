@@ -2,6 +2,7 @@ using DayManager.App.Services;
 using DayManager.App.Controls;
 using DayManager.App.ViewModels;
 using DayManager.Core.Intervention;
+using DayManager.Core.Planning;
 using DayManager.Data;
 using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -138,6 +139,13 @@ public static class MauiProgram
 		// 干预参数与"今天别再提了"（M9）。参数存库是因为它要能被 AI 动态校准，
 		// 而且改完必须跨重启有效——只放内存的话，"今天别再提"过一夜又忘了。
 		builder.Services.AddSingleton<PolicyRepository>();
+
+		// 「今天从几点算起」的唯一出处（2026-12-05）。
+		// 它只持有一个 0–6 的小整数 + 纯算术，但整个程序问"今天"都要经过它：
+		// 日程页、完成率、重复封账、提醒判定、晚间总结的上限。
+		// 以前各处自己写 DateOnly.FromDateTime(DateTime.Now)，于是
+		// 0:10 完成的事在日程页算今天、在画像里算昨天——同一个动作两个归属。
+		builder.Services.AddSingleton<DayClock>();
 		builder.Services.AddSingleton<AppRuleRepository>();
 
 		// 每日上下文：画像的日结层。以前只有后端写它（存晚间总结一句话），
@@ -154,6 +162,11 @@ public static class MauiProgram
 
 		// 承诺账（AI 答应过的事）。时间页可看可删可纠正。
 		builder.Services.AddSingleton<PromiseRepository>();
+		builder.Services.AddSingleton<AchievementRepository>();
+		builder.Services.AddSingleton<RuleRepository>();
+
+		// 成就凭证：原图复制进本地目录，库里只存路径。
+		builder.Services.AddSingleton(_ => new AchievementAttachmentService(dbPath));
 
 #if WINDOWS
 		// 采集器只有 Windows 一份实现（全靠 user32.dll）。
@@ -188,6 +201,9 @@ public static class MauiProgram
 	// 忘停保护：连续计时超过 4 小时就问一句，没回应就替他停表。
 	// 它只依赖仓储 + 通知，和干预引擎共享同一个通知出口。
 	builder.Services.AddSingleton<RunawayTimerGuard>();
+
+	// 起身提醒：连续坐太久提醒一句。**默认关**，设置页可开（定稿：健康提醒默认关）。
+	builder.Services.AddSingleton<StandupReminderService>();
 
 		// AI 主动开口：定时判断"该不该说话"，说出去之前会自己把后端拉起来。
 		builder.Services.AddSingleton<ProactiveNudgeService>();
@@ -290,6 +306,11 @@ public static class MauiProgram
 		builder.Services.AddTransient<TimePage>();
 		builder.Services.AddTransient<TimeViewModel>();
 
+		// 「我」页：画像/变化/成就/记忆/规矩。2026-12-04 起有自己的 ViewModel
+		// （以前复用 TimeViewModel，两个页面被迫一起编译、一起回归）。
+		builder.Services.AddTransient<MePage>();
+		builder.Services.AddTransient<MeViewModel>();
+
 		// 设置页：不占 Tab 的普通页面（见 SettingsViewModel 的说明）。
 		builder.Services.AddTransient<SettingsPage>();
 		builder.Services.AddTransient<SettingsViewModel>();
@@ -303,6 +324,8 @@ public static class MauiProgram
 		Services = app.Services;
 
 		InitializeDatabase(app.Services);
+		InitializeDayClock(app.Services);
+		CloseLegacyDelegations(app.Services);
 		RunDailyBackup(app.Services);
 		SettleStaleTimers(app.Services);
 
@@ -311,6 +334,7 @@ public static class MauiProgram
 		StartIntervention(app.Services);
 		StartProactive(app.Services);
 		StartRunawayGuard(app.Services);
+		StartStandup(app.Services);
 		WarmUpBackend(app.Services);
 #endif
 
@@ -470,6 +494,19 @@ public static class MauiProgram
 	/// 忘停的典型现场就是"人已经离开电脑"——那时候没有任何页面会被打开。
 	/// 只在页面上检查，等于这个功能只在最不需要它的时候工作。
 	/// </summary>
+	/// <summary>起身提醒的定时检查（开关关着时它什么都不做）。</summary>
+	private static void StartStandup(IServiceProvider services)
+	{
+		try
+		{
+			services.GetRequiredService<StandupReminderService>().Start();
+		}
+		catch (Exception ex)
+		{
+			CrashLogger.Write("起身提醒启动失败", ex);
+		}
+	}
+
 	private static void StartRunawayGuard(IServiceProvider services)
 	{
 		try
@@ -537,6 +574,43 @@ public static class MauiProgram
 	}
 
 	/// <summary>
+	/// 一次性关掉旧的自由承诺账（2026-12-03 换形态为「委托」）。
+	///
+	/// 【为什么不用迁移做】这是数据清洗、不是结构变更；而且它必须能重复执行
+	/// （第二次跑影响 0 行），还要能把自己做了几件事写进日志。
+	/// 旧数据**保留行**、只标 Cancelled：不删是因为它们真实发生过，
+	/// 删了就再没有"当时它答应过我什么"的痕迹。
+	/// </summary>
+	private static void CloseLegacyDelegations(IServiceProvider services)
+	{
+		var repo = services.GetService<DayManager.Data.Repositories.PromiseRepository>();
+		if (repo is null)
+		{
+			return;
+		}
+
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				var closed = await repo.CloseLegacyAsync();
+
+				if (closed > 0)
+				{
+					CrashLogger.Write(
+						"关闭旧承诺账",
+						new InvalidOperationException($"把 {closed} 条旧承诺标成 Cancelled（不再出现在界面上）"));
+				}
+			}
+			catch (Exception ex)
+			{
+				// 失败最坏的结果是旧承诺还会出现在委托列表里——很扎眼，但不影响别的功能。
+				CrashLogger.Write("关闭旧承诺账失败", ex);
+			}
+		});
+	}
+
+	/// <summary>
 	/// 启动时顺手备份一次（一天只做一次）。
 	///
 	/// 【为什么放在启动路径上，而不是定时器里】
@@ -583,6 +657,32 @@ public static class MauiProgram
 	/// 更好的做法是把初始化做成异步并显示加载动画，
 	/// 但首次启动时表里没几条数据，通常在几十毫秒内就完成了，先保持简单。
 	/// </summary>
+	/// <summary>
+	/// 启动时把日界从策略库读进 <see cref="DayClock"/>。
+	///
+	/// 【为什么是同步的、必须早于其它启动任务】
+	/// 日结、主动开口、日程页都要问"今天是哪一天"。让它们跑在"日界还没读出来"之后，
+	/// 就会出现头几秒用默认 0 点、之后才变成用户设的 4 点——
+	/// 那几秒里补出来的清单/日结永远错一天，而错得很安静。
+	/// 一次 SQLite 查询是毫秒级，放在启动路径上没有感知。
+	/// </summary>
+	private static void InitializeDayClock(IServiceProvider services)
+	{
+		try
+		{
+			var clock = services.GetRequiredService<DayClock>();
+			var policy = services.GetRequiredService<PolicyRepository>();
+
+			clock.Set(policy.GetDayStartHourAsync().GetAwaiter().GetResult());
+		}
+		catch (Exception ex)
+		{
+			// 读不出来就用默认 0 点（= 日历日）继续跑：日界是"让熬夜的人更顺手"的，
+			// 它读失败不该让程序起不来。
+			CrashLogger.Write("初始化日界", ex);
+		}
+	}
+
 	private static void InitializeDatabase(IServiceProvider services)
 	{
 		// CreateScope 相当于划定一小段生命周期范围：

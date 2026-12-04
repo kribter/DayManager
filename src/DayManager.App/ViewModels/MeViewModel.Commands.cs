@@ -1,0 +1,232 @@
+using CommunityToolkit.Mvvm.Input;
+using DayManager.App.Services;
+using DayManager.Core.Entities;
+using DayManager.Core.Enums;
+
+namespace DayManager.App.ViewModels;
+
+/// <summary>
+/// MeViewModel 的一部分（命令：改/删记忆、提炼、凭证、改时间、删成就、停用/删规矩）。
+///
+/// 【为什么弹框都先取 CurrentPage】这些命令可能从没有窗口的状态被调用（启动恢复、
+/// 测试）。拿不到页面就直接放弃，比在弹框里空引用崩掉好——这一步本来就没有数据要写。
+/// </summary>
+public partial class MeViewModel
+{
+    [RelayCommand]
+    private void ToggleMemories() => IsMemoriesExpanded = !IsMemoriesExpanded;
+
+    /// <summary>删一条记忆（用户纠正：这条记错了或不该记）。</summary>
+    [RelayCommand]
+    private async Task DeleteMemoryAsync(AiMemory memory)
+    {
+        if (memory is null)
+        {
+            return;
+        }
+
+        await _memories.DeleteAsync(memory.Id);
+        Memories.Remove(memory);
+        HasMemories = Memories.Count > 0;
+        HasNoMemories = !HasMemories;
+        RebuildVisibleMemories();
+    }
+
+    /// <summary>改一条记忆（用户纠正：这条记得不对，改成对的）。</summary>
+    [RelayCommand]
+    private async Task EditMemoryAsync(AiMemory memory)
+    {
+        if (memory is null)
+        {
+            return;
+        }
+
+        var page = CurrentPage;
+        if (page is null)
+        {
+            return;
+        }
+
+        // DisplayPromptAsync 点取消返回 null；空或没变化也不落库。
+        var newContent = await page.DisplayPromptAsync("改记忆", "这条改成什么样？", initialValue: memory.Content);
+        if (newContent is null)
+        {
+            return;
+        }
+
+        newContent = newContent.Trim();
+        if (newContent.Length == 0 || newContent == memory.Content)
+        {
+            return;
+        }
+
+        await _memories.UpdateAsync(memory.Id, newContent, memory.Reason);
+        await LoadMemoriesAsync();
+    }
+
+    /// <summary>手动触发一次提炼（筛最近 7 天），然后刷新记忆列表。</summary>
+    [RelayCommand]
+    private async Task DistillNowAsync()
+    {
+        await _api.DistillMemoriesAsync(7);
+        await LoadMemoriesAsync();
+    }
+
+    // ==================== 成就 ====================
+
+    /// <summary>给某条成就挂凭证（选图 → 复制到本地 → 存路径）。</summary>
+    [RelayCommand]
+    private async Task AttachAchievementReceiptAsync(Achievement achievement)
+    {
+        if (achievement is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var path = await _attachments.PickAndStoreAsync(achievement.Id);
+
+            if (path is null)
+            {
+                return;
+            }
+
+            await _achievements.SetAttachmentAsync(achievement.Id, path);
+            await LoadAchievementsAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("给成就挂凭证", ex);
+        }
+    }
+
+    /// <summary>打开凭证（系统默认看图程序）。</summary>
+    [RelayCommand]
+    private async Task OpenAchievementReceiptAsync(Achievement achievement)
+    {
+        if (string.IsNullOrWhiteSpace(achievement?.AttachmentPath))
+        {
+            return;
+        }
+
+        try
+        {
+            await _attachments.OpenAsync(achievement.AttachmentPath!);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("打开成就凭证", ex);
+        }
+    }
+
+    /// <summary>
+    /// 「改时间」：报喜常是上个月的事，记的时候默认今天，之后要能改回来。
+    ///
+    /// 【为什么用一句话输入而不是日期选择器】这一版只有一个字段要改，
+    /// 为它开一个选择器浮层不值得；输入框里给足格式提示，填错会明确说没听懂。
+    /// </summary>
+    [RelayCommand]
+    private async Task EditAchievementDateAsync(Achievement achievement)
+    {
+        var page = CurrentPage;
+        if (achievement is null || page is null)
+        {
+            return;
+        }
+
+        var raw = await page.DisplayPromptAsync(
+            "这件事发生在哪天",
+            "格式：2026-11-20。改完展柜会按新时间重新排。",
+            accept: "改",
+            cancel: "算了",
+            initialValue: achievement.AchievedAt.LocalDateTime.ToString("yyyy-MM-dd"),
+            maxLength: 10);
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", out var day))
+        {
+            await page.DisplayAlertAsync("没听懂", "要写成 2026-11-20 这种样子。", "好");
+            return;
+        }
+
+        var local = day.ToDateTime(new TimeOnly(12, 0));
+        var at = new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+
+        await _achievements.UpdateAsync(
+            achievement.Id, achievement.Title, achievement.Rank, achievement.Topic, achievement.Note, at);
+
+        await LoadAchievementsAsync();
+    }
+
+    /// <summary>删一条成就。设计定稿：硬删 + 二次确认，不做回收站。</summary>
+    [RelayCommand]
+    private async Task DeleteAchievementAsync(Achievement achievement)
+    {
+        if (achievement is null)
+        {
+            return;
+        }
+
+        if (CurrentPage is { } page)
+        {
+            var ok = await page.DisplayAlertAsync(
+                "删掉这条成就？",
+                $"「{achievement.Title}」会直接消失，没有回收站。",
+                "删掉", "算了");
+
+            if (!ok)
+            {
+                return;
+            }
+        }
+
+        _attachments.TryDelete(achievement.AttachmentPath);
+        await _achievements.DeleteAsync(achievement.Id);
+        await LoadAchievementsAsync();
+    }
+
+    // ==================== 规矩 ====================
+
+    /// <summary>停用 / 恢复一条规矩（停用不是删除：他可能只是这周先不管）。</summary>
+    [RelayCommand]
+    private async Task ToggleRuleAsync(UserRule rule)
+    {
+        if (rule is null)
+        {
+            return;
+        }
+
+        var next = rule.Status == RuleStatus.Active ? RuleStatus.Disabled : RuleStatus.Active;
+        await _ruleRepository.SetStatusAsync(rule.Id, next);
+        await LoadRulesAsync();
+    }
+
+    /// <summary>删掉一条规矩（二次确认，硬删）。</summary>
+    [RelayCommand]
+    private async Task DeleteRuleAsync(UserRule rule)
+    {
+        if (rule is null)
+        {
+            return;
+        }
+
+        if (CurrentPage is { } page)
+        {
+            var ok = await page.DisplayAlertAsync(
+                "删掉这条规矩？", $"「{rule.Summary}」之后不再拦任何东西。", "删掉", "算了");
+
+            if (!ok)
+            {
+                return;
+            }
+        }
+
+        await _ruleRepository.DeleteAsync(rule.Id);
+        await LoadRulesAsync();
+    }
+}

@@ -83,6 +83,13 @@ public partial class MainViewModel : ObservableObject
     /// <summary>大任务（项目）仓库：给「以后」栏算"还没排日期的叶子"。</summary>
     private readonly IProjectStore _projects;
 
+    /// <summary>
+    /// 「今天从几点算起」（2026-12-05）。日程页所有"今天"都问它，
+    /// 不再自己写 DateOnly.FromDateTime(DateTime.Now)——
+    /// 那正是"0:10 完成的事，日程页算今天、画像算昨天"的来源。
+    /// </summary>
+    private readonly DayClock _clock;
+
     private const string KeyFloatingExpanded = "ui.floatingExpanded";
     private const string KeyDoneExpanded = "ui.doneExpanded";
 
@@ -94,12 +101,24 @@ public partial class MainViewModel : ObservableObject
         IItemStore itemRepository,
         ItemActionService actions,
         IProjectStore projects,
-        FocusSessionService? focus = null)
+        DayClock clock,
+        FocusSessionService? focus = null,
+        AchievementRepository? achievements = null,
+        PolicyRepository? policy = null)
     {
         _itemRepository = itemRepository;
         _actions = actions;
         _projects = projects;
+        _clock = clock;
         _focus = focus;
+        _achievements = achievements;
+        _policy = policy;
+
+        // 【为什么在这里赋值而不是写在字段初始值里】字段初始值拿不到 DI 注入的 DayClock。
+        // 用"日界算出来的今天"而不是 DateTime.Today：日界 4 点时，凌晨 1 点打开的
+        // 第一屏就该是前一天（用户认为那还是今天）。
+        SelectedDate = _clock.Today.ToDateTime(TimeOnly.MinValue);
+        _lastSeenToday = _clock.Today;
 
         // 折叠状态记住用户上次的选择（默认展开）。
         IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
@@ -133,7 +152,26 @@ public partial class MainViewModel : ObservableObject
             this,
             (_, _) => _ = LoadCommand.ExecuteAsync(null));
 
+        // 日界改了（设置页保存后发出来）：立刻按新日界重算"今天"。
+        // 不处理的话，界面还停在旧今天上、而逾期滚入已经按新边界算了——
+        // 那正是这次要消灭的两套口径。
+        WeakReferenceMessenger.Default.Register<DayBoundaryChangedMessage>(
+            this,
+            (_, _) =>
+            {
+                var wasViewingToday = SelectedDay == _lastSeenToday;
+                _lastSeenToday = _clock.Today;
+
+                if (wasViewingToday)
+                {
+                    SelectedDate = _lastSeenToday.ToDateTime(TimeOnly.MinValue);
+                }
+
+                _ = LoadCommand.ExecuteAsync(null);
+            });
+
         StartElapsedTicker();
+    LoadSplitRatio();
     }
 
     /// <summary>
@@ -170,9 +208,44 @@ public partial class MainViewModel : ObservableObject
                     item.RefreshElapsed();
                 }
 
+                // 跨过日界那一刻时把"今天"翻过来。
+                // 20 秒一拍：4:00 整到下一次 tick 之间最多差 20 秒，
+                // 用户那一秒看到的还是"4 号的清单"，4:00:20 就变成 5 号了——
+                // 而且改的是同一个集合的数据，不会闪一个空列表。
+                CheckDayRollover();
+
                 // 返回 true = 还要下一次；返回 false 这个定时器就结束了。
                 return true;
             });
+    }
+
+    /// <summary>
+    /// 日界跨过了就自动翻到新的一天（只对"本来就在看今天"的人）。
+    ///
+    /// 【为什么不能只靠 DateTime.Now.Date 判断】
+    /// 日界是 0–6 点可调的。后台定时器跑的这一刻只该问 DayClock：
+    /// 它才是"今天算到哪"的唯一答案。用户手动翻到别的日子时，
+    /// 跨界不该把他弹回今天——那会像是"我翻页翻丢了"。
+    /// </summary>
+    private void CheckDayRollover()
+    {
+        var today = _clock.Today;
+
+        if (today == _lastSeenToday)
+        {
+            return;
+        }
+
+        var wasViewingToday = SelectedDay == _lastSeenToday;
+        _lastSeenToday = today;
+
+        if (wasViewingToday)
+        {
+            // 先换日期再重新加载：列表里"逾期 N 天"、跳过态都按这一天的口径算。
+            SelectedDate = today.ToDateTime(TimeOnly.MinValue);
+        }
+
+        _ = LoadCommand.ExecuteAsync(null);
     }
 
     /// <summary>
@@ -400,7 +473,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(DoneSectionTitle))]
     [NotifyPropertyChangedFor(nameof(AddPlaceholder))]
     [NotifyPropertyChangedFor(nameof(ShowFloatingBand))]
-    public partial DateTime SelectedDate { get; set; } = DateTime.Today;
+    public partial DateTime SelectedDate { get; set; } = DateTime.Today; // 构造里会按日界重设
 
     /// <summary>日期选择器能用上的最早日期（防止误点到 1900 年那种无意义的位置）。</summary>
     public DateTime EarliestDate => new(2020, 1, 1);
@@ -422,7 +495,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
-            var offset = SelectedDay.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+            // 基准是「日界算出来的今天」：日界 4 点时，凌晨 1 点看前一天仍然写"今天"。
+            var offset = SelectedDay.DayNumber - _clock.Today.DayNumber;
             return offset switch
             {
                 0 => "今天",
@@ -435,7 +509,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    public bool IsViewingToday => SelectedDay == DateOnly.FromDateTime(DateTime.Today);
+    public bool IsViewingToday => SelectedDay == _clock.Today;
 
     public bool IsNotViewingToday => !IsViewingToday;
 
@@ -574,6 +648,13 @@ public partial class MainViewModel : ObservableObject
     private DateOnly _dailyEnsuredFor = DateOnly.MinValue;
 
     /// <summary>
+    /// 上一次"按日界算出来的今天"。用来发现跨越日界那一刻（4:00 整切换）。
+    /// 只问 DateTime 是不够的：用户可能手动挑了别的日子在看，
+    /// 跨界时该跟着走的只有"本来就在看今天"的那一屏。
+    /// </summary>
+    private DateOnly _lastSeenToday = DateOnly.MinValue;
+
+    /// <summary>
     /// 把「每天」的记录补到今天。
     ///
     /// 【为什么放在取清单之前，而不是做成一个后台任务】
@@ -588,7 +669,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private async Task EnsureDailyInstancesAsync()
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var today = _clock.Today;
 
         if (_dailyEnsuredFor == today)
         {
@@ -685,7 +766,7 @@ public partial class MainViewModel : ObservableObject
             }
 
             // 今天跳过的（只对"今天"有意义：昨天跳过的那堆不算今天的事了）
-            var skipped = SelectedDay == DateOnly.FromDateTime(DateTime.Today)
+            var skipped = SelectedDay == _clock.Today
                 ? await _itemRepository.GetSkippedOnAsync(SelectedDay)
                 : new List<Core.Entities.Item>();
 
@@ -698,7 +779,7 @@ public partial class MainViewModel : ObservableObject
             // 常驻带锚定「真实今天」，不跟 SelectedDay 走：它表达的是
             // 「从现在到截止日这一整段」，跟用户翻到哪一天无关。
             // 翻页时 ShowFloatingBand 会因为 IsViewingToday 变假而收起这一带。
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = _clock.Today;
             var floating = await _itemRepository.GetFloatingDeadlinesAsync(today);
 
             FloatingItems.Clear();
@@ -746,4 +827,47 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    // ================= 左右分栏的比例（可拖，记住） =================
+
+    /// <summary>
+    /// 左栏占多少（0.2–0.8）。默认一半。
+    ///
+    /// 【为什么存 Preferences 而不是数据库】
+    /// 它是"这台机器上这个窗口长什么样"，不是数据；换台机器重新拖一次也不心疼。
+    /// 而且它要在页面构建时就可用，读 Preferences 是同步的，读库要等一次异步。
+    /// </summary>
+    private double _splitRatio = 0.5;
+
+    private const string SplitRatioKey = "ui.splitRatio";
+
+    /// <summary>左栏宽度（绑到 Grid.ColumnDefinitions）。</summary>
+    public GridLength LeftColumnWidth => new(_splitRatio, GridUnitType.Star);
+
+    /// <summary>右栏宽度。两边加起来是 1，分隔条本身占固定宽度。</summary>
+    public GridLength RightColumnWidth => new(1 - _splitRatio, GridUnitType.Star);
+
+    /// <summary>拖动分隔条时调用：ratio 是新的左栏占比（0–1），会被收进 0.2–0.8。</summary>
+    public void SetSplitRatio(double ratio)
+    {
+        var clamped = Math.Clamp(ratio, 0.2, 0.8);
+
+        if (Math.Abs(clamped - _splitRatio) < 0.002)
+        {
+            return;
+        }
+
+        _splitRatio = clamped;
+        OnPropertyChanged(nameof(LeftColumnWidth));
+        OnPropertyChanged(nameof(RightColumnWidth));
+    }
+
+    /// <summary>松手时把比例存下来，下次打开还是这个样子。</summary>
+    public void SaveSplitRatio() =>
+        Preferences.Default.Set(SplitRatioKey, _splitRatio);
+
+    private void LoadSplitRatio()
+    {
+        var saved = Preferences.Default.Get(SplitRatioKey, 0.5);
+        _splitRatio = Math.Clamp(saved, 0.2, 0.8);
+    }
 }

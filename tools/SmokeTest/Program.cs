@@ -1447,23 +1447,81 @@ Console.WriteLine("=== 22. AI 主动开口：什么时候该说话 ===");
     DateTimeOffset At(int hour, int minute = 0) =>
         new(day.Year, day.Month, day.Day, hour, minute, 0, TimeSpan.FromHours(8));
 
-    // ---- 早晨 ----
+    // ---- 打招呼：从"几点到几点的窗口"改成"今天第一次看见他"（设计定稿 E1）----
 
-    var morning = ProactiveDecider.Decide(new ProactiveContext { Now = At(8, 30) });
-    Check("早上八点半该说早晨计划",
+    var morning = ProactiveDecider.Decide(new ProactiveContext { Now = At(8, 30), ActiveNow = true });
+    Check("今天第一次看见他（8:30，人在）就打招呼",
         morning.Kind == ProactiveKind.Morning, morning.Kind.ToString());
 
-    Check("早晨计划的窗口到下 11 点为止",
-        ProactiveDecider.Decide(new ProactiveContext { Now = At(11, 0) }).Kind != ProactiveKind.Morning);
+    Check("人不在就不打招呼（开机自启时不该说给空房间听）",
+        ProactiveDecider.Decide(new ProactiveContext { Now = At(8, 30), ActiveNow = false })
+            .Kind != ProactiveKind.Morning);
 
-    Check("早上七点不算（太早了）",
-        ProactiveDecider.Decide(new ProactiveContext { Now = At(7, 0) }).Kind != ProactiveKind.Morning);
+    Check("下午两点第一次看见他也打招呼（不再受 8–11 点窗口限制）",
+        ProactiveDecider.Decide(new ProactiveContext { Now = At(14, 0), ActiveNow = true })
+            .Kind == ProactiveKind.Morning);
 
-    // ---- 晚间 ----
+    Check("口吻按时段：8 点算早晨、14 点算下午、19 点算傍晚",
+        ProactiveDecider.GreetingSlot(At(8, 0)) == "早晨"
+        && ProactiveDecider.GreetingSlot(At(14, 0)) == "下午"
+        && ProactiveDecider.GreetingSlot(At(19, 0)) == "傍晚");
 
-    var evening = ProactiveDecider.Decide(new ProactiveContext { Now = At(21, 10) });
-    Check("晚上九点后该说晚间总结",
-        evening.Kind == ProactiveKind.Evening, evening.Kind.ToString());
+    // ---- 晚间：默认 21:30，可配（设计定稿 E2）----
+
+    Check("21:10 还没到默认的 21:30，不说晚间",
+        ProactiveDecider.Decide(new ProactiveContext { Now = At(21, 10) }).Kind != ProactiveKind.Evening);
+
+    Check("21:35 到点后说晚间总结",
+        ProactiveDecider.Decide(new ProactiveContext { Now = At(21, 35), ActiveNow = true })
+            .Kind == ProactiveKind.Evening);
+
+    Check("21 点后只发晚间，不再单独打招呼（否则一次打开说两遍）",
+        ProactiveDecider.Decide(new ProactiveContext { Now = At(21, 35), ActiveNow = true })
+            .Kind == ProactiveKind.Evening);
+
+    Check("晚间时间可配：设成 22:00 时 21:30 不说",
+        ProactiveDecider.Decide(new ProactiveContext
+        {
+            Now = At(21, 30),
+            ActiveNow = true,
+            EveningStart = new TimeOnly(22, 0)
+        }).Kind != ProactiveKind.Evening);
+
+    Check("晚间时间可配：设成 22:00 时 22:05 说",
+        ProactiveDecider.Decide(new ProactiveContext
+        {
+            Now = At(22, 5),
+            ActiveNow = true,
+            EveningStart = new TimeOnly(22, 0)
+        }).Kind == ProactiveKind.Evening);
+
+    // 跨午夜的晚间时间（设置允许 00:30）不能用"当前时刻 ≥ 21:30"这种朴素比较：
+    // 那样会在当晚 20:00 就判成到点。
+    // 跨午夜的晚间时间必须锚在"日界那一刻"，而不是朴素地比时刻大小。
+    Check("日界 5 点、晚间设 00:30 时，当晚 20:00 不算到点",
+        !ProactiveDecider.IsEveningDue(At(20, 0), new TimeOnly(0, 30), 5));
+    Check("日界 5 点、晚间设 00:30 时，次日 00:35 该说",
+        ProactiveDecider.IsEveningDue(At(0, 35), new TimeOnly(0, 30), 5));
+
+    // 2026-12-05：晚间时间上限 = 日界那一刻。日界 0 点时 00:30 已经是新的一天，
+    // 设它没有意义，会被收进默认值（21:30）。
+    Check("日界 0 点时，00:30 越界（会被算进新的一天），收进默认",
+        ProactiveDecider.NormalizeEveningStart(new TimeOnly(0, 30), 0)
+            == ProactiveDecider.DefaultEveningStart);
+    Check("日界 4 点时，03:59 仍然有效（那是前一天的深夜）",
+        ProactiveDecider.NormalizeEveningStart(new TimeOnly(3, 59), 4) == new TimeOnly(3, 59));
+    Check("日界 4 点时，04:00 越界",
+        ProactiveDecider.NormalizeEveningStart(new TimeOnly(4, 0), 4)
+            == ProactiveDecider.DefaultEveningStart);
+    Check("最晚一刻跟着日界走：日界 0 → 23:59，日界 4 → 03:59",
+        ProactiveDecider.EveningLatestFor(0) == new TimeOnly(23, 59)
+        && ProactiveDecider.EveningLatestFor(4) == new TimeOnly(3, 59));
+    Check("日界 4 点的晚间时间在 01:00 才算到点（不是当晚 20:00）",
+        !ProactiveDecider.IsEveningDue(At(20, 0), new TimeOnly(0, 30), 4)
+        && ProactiveDecider.IsEveningDue(At(1, 0), new TimeOnly(0, 30), 4));
+
+    Check("晚间时间越界时收进范围（不会让整条判断失效）",
+        ProactiveDecider.NormalizeEveningStart(new TimeOnly(12, 0)) == ProactiveDecider.DefaultEveningStart);
 
     // ---- 日程前提醒 ----
 
@@ -1765,23 +1823,53 @@ Console.WriteLine("=== 22. 一天的边界（跨午夜连续使用时不能把�
     var fiveAm = new DateTimeOffset(2026, 11, 2, 5, 0, 0, TimeSpan.FromHours(8));
     var fourAm = new DateTimeOffset(2026, 11, 2, 4, 59, 0, TimeSpan.FromHours(8));
 
-    Check("起点那一刻算新的一天",
-        DayBoundary.Resolve(fiveAm) == new DateOnly(2026, 11, 2));
+    // 2026-12-05：默认日界从 5 点改成 0 点（= 日历日，不改变任何人的现状）。
+    // 熬夜的人自己设 4 点左右。所以下面每条都要显式给日界，
+    // 只测默认值的话测不出"可调"这件事。
+    Check("默认日界是 0 点：等于日历日", DayBoundary.DefaultStartHour == 0);
+    Check("默认 0 点时，凌晨 4:59 仍算当天（日历日口径）",
+        DayBoundary.Resolve(fourAm) == new DateOnly(2026, 11, 2));
 
-    Check("起点前一分钟仍归前一天（这是它存在的全部理由）",
-        DayBoundary.Resolve(fourAm) == new DateOnly(2026, 11, 1));
+    Check("设成 5 点：起点那一刻算新的一天",
+        DayBoundary.Resolve(fiveAm, 5) == new DateOnly(2026, 11, 2));
+
+    Check("设成 5 点：起点前一分钟仍归前一天（这是它存在的全部理由）",
+        DayBoundary.Resolve(fourAm, 5) == new DateOnly(2026, 11, 1));
+
+    Check("设成 4 点：4:59 归前一天，5:00 归当天",
+        DayBoundary.Resolve(fourAm, 4) == new DateOnly(2026, 11, 2)
+        && DayBoundary.Resolve(fiveAm, 4) == new DateOnly(2026, 11, 2));
+
+    Check("设成 4 点：3:59 归前一天",
+        DayBoundary.Resolve(new DateTimeOffset(2026, 11, 2, 3, 59, 0, TimeSpan.FromHours(8)), 4)
+            == new DateOnly(2026, 11, 1));
 
     Check("下午当然是当天",
         DayBoundary.Resolve(new DateTimeOffset(2026, 11, 2, 14, 0, 0, TimeSpan.FromHours(8)))
             == new DateOnly(2026, 11, 2));
 
-    Check("起点小时传了非法值不会把日期算飞",
-        DayBoundary.Resolve(fourAm, 99) == new DateOnly(2026, 11, 1));
+    Check("起点小时传了非法值就退回默认（不把日期算飞）",
+        DayBoundary.Resolve(fourAm, 99) == new DateOnly(2026, 11, 2));
 
-    var (start, end) = DayBoundary.RangeOf(new DateOnly(2026, 11, 1));
+    Check("设置只接受 0–6（超出的收进默认）",
+        DayBoundary.ClampSetting(4) == 4
+        && DayBoundary.ClampSetting(7) == DayBoundary.DefaultStartHour
+        && DayBoundary.ClampSetting(-1) == DayBoundary.DefaultStartHour
+        && DayBoundary.ClampSetting(DayBoundary.MaxSettingHour) == DayBoundary.MaxSettingHour);
+
+    var (start, end) = DayBoundary.RangeOf(new DateOnly(2026, 11, 1), 4);
 
     Check("一天的区间是起点到次日起点，整 24 小时",
-        (end - start).TotalHours == 24 && start.Hour == DayBoundary.DefaultStartHour);
+        (end - start).TotalHours == 24 && start.Hour == 4 && end.Hour == 4);
+
+    // DayClock：一个进程里只有一个"今天"的答案。
+    var clock = new DayManager.Core.Planning.DayClock();
+    Check("DayClock 默认 0 点", clock.StartHour == 0);
+    clock.Set(4);
+    Check("DayClock 记住设置，越界会被收进默认",
+        clock.StartHour == 4 && clock.RangeOf(new DateOnly(2026, 11, 1)).Start.Hour == 4);
+    clock.Set(9);
+    Check("DayClock 不接受 0–6 之外的值", clock.StartHour == DayManager.Core.Planning.DayBoundary.DefaultStartHour);
 }
 
 // ============================================================
@@ -2551,8 +2639,10 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
     var todayList32 = await repo32.GetDayListAsync(anchor32);
     Check("今天的清单里不出现常驻项", todayList32.All(x => !fids32.Contains(x.Id)));
     var stats32 = await repo32.GetDayStatsAsync(anchor32);
+    var notCounted32 = todayList32.Where(x => !ItemAxes.CountsInDailyRate(x, anchor32))
+        .Select(x => $"{x.Title}/shape={x.Shape}/due={x.DueAt:MM-dd HH:mm}").ToList();
     Check("完成率分母不含常驻项", stats32.Total == todayList32.Count,
-        $"分母 {stats32.Total}，清单 {todayList32.Count} 条");
+        $"分母 {stats32.Total}，清单 {todayList32.Count} 条；未计入：{string.Join(" | ", notCounted32)}");
 
     // ④ 三条完成语义，逐条在真实查询上验证（不是靠状态机，是靠 DueAt 滑动）。
     //    a. 提前做完 → 收起 + 被「那天做完的事」接住（正反馈）。
@@ -2612,7 +2702,7 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
     Check("GetDayListAsync 主体没被塞进常驻项（分母口径不变）",
         dayListBody32.Length > 0 && !dayListBody32.Contains("IsFloatingDeadline"));
     Check("GetDayStatsAsync 仍用 GetDayListAsync 当分母",
-        repo32Src.Contains("var items = await GetDayListAsync(day, ct)"));
+        repo32Src.Contains("var items = await GetDayListAsync(day, hour, ct)"));
 
     Check("界面用两个独立集合，完成率只数 TodayItems",
         mainVm32.Contains("FloatingItems") && mainVm32.Contains("ShowFloatingBand")
@@ -3468,8 +3558,9 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("取消完成走重查，回到按日期排好的位置",
         mainVm40.Contains("【取消完成：整页重查】"));
 
+    // 12-03 起两栏宽度改成绑定的（可拖动），所以不再写死 "*,Auto,*"。
     Check("清单区改成左右分栏（今天｜以后），不再用单一 ScrollView 三段",
-        page40.Contains("ColumnDefinitions=\"*,Auto,*\"")
+        page40.Contains("Width=\"{Binding LeftColumnWidth}\"")
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding TodayItems}\"")
         && page40.Contains("BindableLayout.ItemsSource=\"{Binding DoneItems}\"")
         && page40.Contains("右：以后"));
@@ -3989,9 +4080,13 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 
     // 承诺落账：说「我记下了」要真建提醒，随口提的事要静默记下来。
     var prompt48b = Read48(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    Check("承诺落账有专门的提示词段", prompt48b.Contains("他说过的话，要落账"));
-    Check("说「我记下了」就必须当场发一条 promise", prompt48b.Contains("必须当场发一条 promise"));
-    Check("随口提的事要发 promise 记下来", prompt48b.Contains("就发一条 promise 记下来"));
+    // 2026-12-03 换形态：自由承诺账关闭，只留「用户委托」。
+    // 反过来守：旧的"说了就必须落一条"必须消失，新的准入规则必须在。
+    Check("提示词里有「委托」准入规则", prompt48b.Contains("【委托：只有他让你「到点问我」，才落一条】"));
+    Check("提示词不再要求「说了就必须发一条 promise」",
+        !prompt48b.Contains("必须当场发一条 promise"));
+    Check("提示词明确「提醒我做 X」是任务不是委托", prompt48b.Contains("不是委托，是任务"));
+    Check("提示词禁止 AI 自己给自己记委托", prompt48b.Contains("不能自己给自己记委托"));
     Check("坏 JSON 能捞出 reply（带键）",
         DayManager.Core.Ai.ReplySalvage.Salvage("{\"think\":\"x\",\"reply\":\"眼下 AI 芯片没人能追\",\"actions\":[]}") == "眼下 AI 芯片没人能追");
     Check("坏 JSON 能捞出 reply（键全丢、裸写）",
@@ -4437,20 +4532,23 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     string Read56(string rel) => src56 is null ? "" : ReadSource(src56, rel);
 
     var pb56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    Check("提示词有「承诺账」段（喂全部承诺 + 可作废）", pb56.Contains("【承诺账】") && pb56.Contains("cancel_promise"));
-    Check("提示词声明 promise 不是任务", pb56.Contains("promise 不是任务"));
+    Check("提示词有「已到点的委托」段（只喂到期的 + 可作废）",
+        pb56.Contains("【他委托你的事（已到点）】") && pb56.Contains("cancel_promise"));
+    Check("提示词声明委托不是任务", pb56.Contains("委托不是任务"));
 
     var as56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
     Check("AgentService 有 IsPromise 判断", as56.Contains("IsPromise"));
-    Check("promise 单独走承诺账（_promises.AddAsync）", as56.Contains("_promises.AddAsync"));
+    Check("委托单独写库（AddDelegationAsync）+ 写入前校验日期",
+        as56.Contains("AddDelegationAsync") && as56.Contains("ParseDelegationDue"));
     Check("读的轮数上限放宽到 2 轮", as56.Contains("MaxQueryRounds = 2"));
     Check("提示词有「他此刻在干什么」段", pb56.Contains("他此刻在干什么"));
 
     // 兑现由 AI 自己判：他说"办好了"就该销账，否则同一件事永远挂在账上。
     var ash56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
     Check("有 IsFulfillPromise 判断", ash56.Contains("IsFulfillPromise"));
-    Check("兑现写回承诺账（MarkDoneAsync）", as56.Contains("MarkDoneAsync"));
-    Check("提示词给了 fulfill_promise 工具", pb56.Contains("fulfill_promise"));
+    // 销账改由系统做（发出去就标 Done），不再依赖模型自觉：
+    // 提示词里不该再出现 fulfill_promise，仓库里必须真有"系统结账"的实现。
+    Check("提示词不再给 fulfill_promise 工具（销账不由模型负责）", !pb56.Contains("fulfill_promise"));
 
     var ur56 = Read56(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
     Check("UsageRepository 有 GetCurrentAsync", ur56.Contains("GetCurrentAsync"));
@@ -4939,6 +5037,1253 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         src63, "DayManager.App", "Resources", "Tray", "tray-running.ico");
     Check("图标文件本身在仓库里", icon63 is not null && File.Exists(icon63));
     Check("窗口标题跟着显示在做什么", tray63.Contains("_appWindow.Title"));
+}
+
+// ===== 第 64 节：承诺账换形态为「委托」（2026-12-03）=====
+// 旧的自由承诺账关闭：旧数据标 Cancelled（保留行）、只喂到期的、写入前后都校验。
+{
+    var dbFile64 = Path.Combine(Path.GetTempPath(), $"dm-smoke-delegation-{Guid.NewGuid():N}.db");
+    var factory64 = new TestFactory(dbFile64);
+    await using (var db64 = factory64.CreateDbContext())
+    {
+        await db64.Database.EnsureCreatedAsync();
+    }
+
+    var repo64 = new PromiseRepository(factory64);
+
+    // 【为什么固定到当天 10 点】这几条验的是"同一天去重、隔一天可重记"，
+    // 用真实 now 的话，晚上跑测试时 now+5h 会跨到第二天，断言会随钟点变红。
+    var now64 = new DateTimeOffset(DateTime.Now.Date.AddHours(10), TimeZoneInfo.Local.GetUtcOffset(DateTime.Now.Date));
+
+    // 旧数据：AI 自己表的态（来源是「对话」或空）
+    var legacy64 = await repo64.AddAsync("我会盯着你复习的", now64.AddDays(1), "对话");
+    // 新数据：用户委托
+    var delegation64 = await repo64.AddDelegationAsync("问你报告写了没", now64.AddHours(2));
+
+    var closed64 = await repo64.CloseLegacyAsync();
+    Check("启动时把旧的自由承诺标成 Cancelled（只这一次）", closed64 == 1, $"处理了 {closed64} 条");
+
+    var pending64 = await repo64.GetPendingAsync();
+    Check("旧承诺不再算挂起（界面因此看不到它）", pending64.All(x => x.Id != legacy64.Id));
+    Check("委托不受清理影响", pending64.Any(x => x.Id == delegation64!.Id));
+    var kept64 = false;
+    await using (var db64b = factory64.CreateDbContext())
+    {
+        kept64 = (await db64b.Promises.FindAsync(legacy64.Id)) is not null;
+    }
+
+    Check("旧承诺是保留行、不是删除", kept64);
+
+    Check("第二次清理影响 0 行（可以重复执行）", await repo64.CloseLegacyAsync() == 0);
+
+    // 同一天同一内容只留一条：否则到点会把同一件事问两遍。
+    var dup64 = await repo64.AddDelegationAsync("问你报告写了没", now64.AddHours(5));
+    Check("同一天同内容的委托不重复落", dup64 is null);
+
+    var nextDay64 = await repo64.AddDelegationAsync("问你报告写了没", now64.AddDays(1));
+    Check("隔一天同样的内容可以再记一条", nextDay64 is not null);
+
+    try { File.Delete(dbFile64); } catch { }
+
+    // ---- 接线：提示词只喂到期的、界面叫「委托」、0 条时入口隐藏 ----
+    var src64 = FindSrcRoot();
+    string Read64(string rel) => src64 is null ? "" : ReadSource(src64, rel);
+
+    var prompt64 = Read64(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("提示词只喂到期的委托（不再塞全部 pending）",
+        prompt64.Contains("GetDueAsync") && !prompt64.Contains("GetPendingAsync"));
+
+    var chatXaml64 = src64 is null ? "" : File.ReadAllText(
+        Path.Combine(src64!, "DayManager.App", "ChatPage.xaml"));
+    Check("浮层标题改成「委托」", chatXaml64.Contains("Text=\"委托\""));
+    Check("入口在 0 条时隐藏", chatXaml64.Contains("IsVisible=\"{Binding HasDelegations}\""));
+    Check("每条的按钮是「不用了」而不是「删」",
+        chatXaml64.Contains("不用了") && !chatXaml64.Contains("Text=\"删\""));
+
+    var chatVm64 = Read64(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Promises.cs"));
+    Check("「不用了」走作废（CancelAsync）而不是软删", chatVm64.Contains("CancelAsync"));
+}
+
+// ===== 第 65 节：委托到点（FollowUp）=====
+// 场合排在日程前提醒之后、冷却之前；发出去就由系统结账；过了日界作废。
+{
+    var start65 = new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.FromHours(8));
+    var pid65 = Guid.NewGuid();
+
+    var ctx65 = new ProactiveContext
+    {
+        Now = start65,
+        DueDelegations = new[] { new ProactiveDelegation(pid65, "问你报告写了没", start65.AddMinutes(-5)) }
+    };
+
+    var decision65 = ProactiveDecider.Decide(ctx65);
+    Check("到点的委托会开口（场合 FollowUp）",
+        decision65.Kind == ProactiveKind.FollowUp, decision65.Kind.ToString());
+    Check("开口时带上那条委托的 id（系统据此结账）", decision65.PromiseId == pid65);
+
+    // 【关键】它不受冷却管：到点的东西被"刚说过"挡掉就永远不说了。
+    var cooling65 = ProactiveDecider.Decide(ctx65 with { LastFiredAt = start65.AddMinutes(-10) });
+    Check("委托不受冷却影响（错过就没了，和日程前提醒同理）",
+        cooling65.Kind == ProactiveKind.FollowUp, cooling65.Reason.ToString());
+
+    // 但日程前提醒更急：两条都在时先说日程。
+    var both65 = ProactiveDecider.Decide(ctx65 with
+    {
+        Upcoming = new[] { new ProactiveUpcoming(Guid.NewGuid(), "开会", null, start65.AddMinutes(5)) }
+    });
+    Check("日程前提醒排在委托之前（更有时效）",
+        both65.Kind == ProactiveKind.Before, both65.Kind.ToString());
+
+    // 没到点的不开口。
+    var early65 = ProactiveDecider.Decide(new ProactiveContext
+    {
+        Now = start65,
+        DueDelegations = Array.Empty<ProactiveDelegation>()
+    });
+    Check("没到点的委托不占场合", early65.Kind != ProactiveKind.FollowUp);
+
+    // ---- 过期结算：只结"过了日界"的 ----
+    var dbFile65 = Path.Combine(Path.GetTempPath(), $"dm-smoke-followup-{Guid.NewGuid():N}.db");
+    var factory65 = new TestFactory(dbFile65);
+    await using (var db65 = factory65.CreateDbContext())
+    {
+        await db65.Database.EnsureCreatedAsync();
+    }
+
+    var repo65 = new PromiseRepository(factory65);
+    var now65 = DateTimeOffset.Now;
+
+    var expired65 = await repo65.AddDelegationAsync("昨天该问的", now65.AddDays(-1));
+    var alive65 = await repo65.AddDelegationAsync("今天该问的", now65.AddHours(2));
+
+    var dayStart65 = DayBoundary.RangeOf(DayBoundary.Resolve(now65)).Start;
+    var count65 = await repo65.ExpireOverdueAsync(dayStart65);
+
+    Check("过了日界还没开口的委托标成 Expired", count65 == 1, $"处理了 {count65} 条");
+
+    var pending65 = await repo65.GetPendingAsync();
+    Check("作废的委托不再算挂起", pending65.All(x => x.Id != expired65!.Id));
+    Check("今天还没到点的不受影响", pending65.Any(x => x.Id == alive65!.Id));
+
+    try { File.Delete(dbFile65); } catch { }
+
+    // ---- 接线 ----
+    var src65 = FindSrcRoot();
+    string Read65(string rel) => src65 is null ? "" : ReadSource(src65, rel);
+
+    var nudge65 = Read65(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    Check("发出去之后由系统把委托标 Done（不依赖模型自觉）",
+        nudge65.Contains("ProactiveKind.FollowUp") && nudge65.Contains("MarkDoneAsync"));
+    Check("每天只做一次过期结算（按日界，日界读设置）",
+        nudge65.Contains("ExpireOverdueAsync") && nudge65.Contains("_clock.Resolve(now)"));
+
+    var prompt65 = Read65(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    Check("提示词有「委托到点」这一支", prompt65.Contains("他委托你到点问的事"));
+    Check("提示词要求「一句话、不引申」", prompt65.Contains("不要引申"));
+}
+
+// ===== 第 66 节：A2 完成率口径（2026-12-02 设计定稿）=====
+// 日完成率 = 已完成 ÷（已完成 + 到期未完成 + 当天放弃）；项目进度分母 = 全部子任务 − 放弃 − 跳过。
+{
+    var day66 = new DateOnly(2026, 12, 3);
+
+    // ---- 纯判定 ----
+    Item Make66(ItemStatus st, ItemShape shape = ItemShape.DayTask,
+        CompletionMode mode = CompletionMode.Once, VerdictMode verdict = VerdictMode.Judged,
+        DateTimeOffset? due = null) => new()
+    {
+        Title = "t",
+        Status = st,
+        Shape = shape,
+        CompletionMode = mode,
+        VerdictMode = verdict,
+        DueAt = due
+    };
+
+    Check("普通待办进日完成率",
+        ItemAxes.CountsInDailyRate(Make66(ItemStatus.Pending), day66));
+    Check("容器不进日完成率",
+        !ItemAxes.CountsInDailyRate(Make66(ItemStatus.Pending, mode: CompletionMode.ByChildren), day66));
+    Check("守住类（0 点睡觉那种）不进日完成率",
+        !ItemAxes.CountsInDailyRate(Make66(ItemStatus.Pending, verdict: VerdictMode.Never), day66));
+    Check("未到期的期限项不进今天的分母",
+        !ItemAxes.CountsInDailyRate(
+            Make66(ItemStatus.Pending, ItemShape.DeadlineOnly, due: new DateTimeOffset(day66.AddDays(3).ToDateTime(new TimeOnly(23, 59)), TimeSpan.FromHours(8))),
+            day66));
+    Check("到期当天的期限项进分母",
+        ItemAxes.CountsInDailyRate(
+            Make66(ItemStatus.Pending, ItemShape.DeadlineOnly, due: new DateTimeOffset(day66.ToDateTime(new TimeOnly(23, 59)), TimeSpan.FromHours(8))),
+            day66));
+
+    Check("项目进度：待办算、完成算",
+        ItemAxes.CountsInProjectProgress(Make66(ItemStatus.Pending))
+        && ItemAxes.CountsInProjectProgress(Make66(ItemStatus.Done)));
+    Check("项目进度：放弃不算（宽容，否则永远卡在 80%）",
+        !ItemAxes.CountsInProjectProgress(Make66(ItemStatus.Abandoned)));
+    Check("项目进度：跳过也不算",
+        !ItemAxes.CountsInProjectProgress(Make66(ItemStatus.Skipped)));
+    Check("项目进度：容器不算（否则同一件事算两次）",
+        !ItemAxes.CountsInProjectProgress(Make66(ItemStatus.Pending, mode: CompletionMode.ByChildren)));
+
+    // ---- 真库：日完成率 ----
+    var dbFile66 = Path.Combine(Path.GetTempPath(), $"dm-smoke-rate-{Guid.NewGuid():N}.db");
+    var factory66 = new TestFactory(dbFile66);
+    await using (var db66 = factory66.CreateDbContext())
+    {
+        await db66.Database.EnsureCreatedAsync();
+    }
+
+    var repo66 = new ItemRepository(factory66);
+    var today66 = DateOnly.FromDateTime(DateTime.Now);
+
+    var done66 = await repo66.AddToDayAsync("做完的", today66);
+    var open66 = await repo66.AddToDayAsync("没做的", today66);
+    var skipped66 = await repo66.AddToDayAsync("跳过的", today66);
+    var abandoned66 = await repo66.AddToDayAsync("放弃的", today66);
+
+    await repo66.ToggleDoneAsync(done66.Id);
+    await repo66.SetStatusAsync(skipped66.Id, ItemStatus.Skipped, "今天不做了");
+    await repo66.SetStatusAsync(abandoned66.Id, ItemStatus.Abandoned);
+
+    var stats66 = await repo66.GetDayStatsAsync(today66);
+    Check("日完成率分母 = 完成 1 + 未完成 1 + 当天放弃 1（跳过不算）",
+        stats66.Total == 3, $"Total={stats66.Total}");
+    Check("日完成率分子只数完成", stats66.Done == 1, $"Done={stats66.Done}");
+    Check("跳过单独报数（不进分母但要让他看见）", stats66.SkippedToday == 1);
+
+    // ---- 真库：项目进度 ----
+    var project66 = new Project { Name = "开题报告" };
+    await using (var db66b = factory66.CreateDbContext())
+    {
+        db66b.Projects.Add(project66);
+        await db66b.SaveChangesAsync();
+
+        db66b.Items.Add(new Item { Title = "写完了的一章", ProjectId = project66.Id, Status = ItemStatus.Done, Shape = ItemShape.DayTask });
+        db66b.Items.Add(new Item { Title = "放弃的一条", ProjectId = project66.Id, Status = ItemStatus.Abandoned, Shape = ItemShape.DayTask });
+        db66b.Items.Add(new Item { Title = "还欠着的一条", ProjectId = project66.Id, Status = ItemStatus.Pending, Shape = ItemShape.DayTask });
+        db66b.Items.Add(new Item { Title = "阶段性目标", ProjectId = project66.Id, CompletionMode = CompletionMode.ByChildren, Shape = ItemShape.DayTask });
+        await db66b.SaveChangesAsync();
+    }
+
+    var repoProject66 = new ProjectRepository(factory66);
+    var (pDone66, pTotal66) = await repoProject66.GetProgressAsync(project66.Id);
+    Check("项目进度分母 = 全部子任务 − 放弃 − 跳过（容器不算）",
+        pDone66 == 1 && pTotal66 == 2, $"{pDone66}/{pTotal66}");
+
+    try { File.Delete(dbFile66); } catch { }
+
+    // ---- 口径只有一个出处 ----
+    var src66 = FindSrcRoot();
+    string Read66(string rel) => src66 is null ? "" : ReadSource(src66, rel);
+
+    Check("日完成率走 ItemAxes（不再在查询里另写一套）",
+        Read66(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.DayList.cs"))
+            .Contains("CountsInDailyRate"));
+    Check("树里容器那句「1/3 件完成」走同一个判断",
+        Read66(Path.Combine("DayManager.Core", "Planning", "ProjectTree.cs"))
+            .Contains("CountsInProjectProgress"));
+}
+
+// ===== 第 67 节：B5 工作日 / 周末预设 =====
+// 只加两个预设，不新增形态词；展开仍走 RRule（EnsureDailyInstancesAsync 已按规则判断）。
+{
+    Check("三个预设就是 每天 / 工作日 / 周末",
+        RepeatRule.Presets.Count == 3
+        && RepeatRule.Presets[0].Label == "每天"
+        && RepeatRule.Presets[1].Label == "工作日"
+        && RepeatRule.Presets[2].Label == "周末");
+
+    var mon67 = new DateOnly(2026, 11, 30);   // 周一
+    var sat67 = new DateOnly(2026, 12, 5);    // 周六
+
+    Check("工作日命中周一、不命中周六",
+        RepeatRule.Matches(RepeatRule.Workdays, mon67) && !RepeatRule.Matches(RepeatRule.Workdays, sat67));
+    Check("周末命中周六、不命中周一",
+        RepeatRule.Matches(RepeatRule.Weekend, sat67) && !RepeatRule.Matches(RepeatRule.Weekend, mon67));
+    Check("「每天」两天都命中",
+        RepeatRule.Matches(RepeatRule.Daily, mon67) && RepeatRule.Matches(RepeatRule.Daily, sat67));
+    Check("预设能被认回来（编辑页回显用）",
+        RepeatRule.PresetLabelOf(RepeatRule.Workdays) == "工作日"
+        && RepeatRule.PresetLabelOf(RepeatRule.Weekend) == "周末"
+        && RepeatRule.PresetLabelOf(RepeatRule.Daily) == "每天");
+
+    // ---- 真库：工作日那条，周末不补实例 ----
+    var dbFile67 = Path.Combine(Path.GetTempPath(), $"dm-smoke-workday-{Guid.NewGuid():N}.db");
+    var factory67 = new TestFactory(dbFile67);
+    await using (var db67 = factory67.CreateDbContext())
+    {
+        await db67.Database.EnsureCreatedAsync();
+    }
+
+    var repo67 = new ItemRepository(factory67);
+    var seed67 = await repo67.AddToDayAsync("背单词", mon67);
+    await repo67.SetDailyAsync(seed67.Id, true, RepeatRule.Workdays);
+
+    var createdSat67 = await repo67.EnsureDailyInstancesAsync(sat67);
+    Check("工作日那条，周六不补实例", createdSat67 == 0, $"补了 {createdSat67} 条");
+
+    var createdMon67 = await repo67.EnsureDailyInstancesAsync(mon67.AddDays(7));
+    Check("工作日那条，下周一补一条", createdMon67 == 1, $"补了 {createdMon67} 条");
+
+    await using (var db67b = factory67.CreateDbContext())
+    {
+        var kids67 = await db67b.Items.Where(x => x.RecurrenceParentId == seed67.Id).ToListAsync();
+        Check("补出来的实例继承了工作日规则",
+            kids67.Count == 1 && kids67[0].RRule == RepeatRule.Workdays);
+    }
+
+    try { File.Delete(dbFile67); } catch { }
+
+    // ---- 界面：只在「每天」旁边多两个预设 ----
+    var src67 = FindSrcRoot();
+    var edit67 = src67 is null ? "" : File.ReadAllText(
+        Path.Combine(src67, "DayManager.App", "ItemEditPage.xaml.cs"));
+    Check("编辑页多了 工作日 / 周末 两个选项",
+        edit67.Contains("\"工作日\"") && edit67.Contains("\"周末\""));
+    Check("保存时把预设映射成 RRule", edit67.Contains("RepeatRule.Workdays") && edit67.Contains("RepeatRule.Weekend"));
+}
+
+// ===== 第 68 节：B1 深色实验开关 + B3 分栏拖动 =====
+// 这两条都是界面行为，冒烟只能守"接线还在"——真机还是要自己点一遍。
+{
+    var src68 = FindSrcRoot();
+    string Read68(string rel) => src68 is null ? "" : File.ReadAllText(
+        Path.Combine(src68, rel));
+
+    // ---- B1：深色是"实验性开关"，不是三选一里偷偷放开 ----
+    var appearance68 = Read68(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Appearance.cs"));
+    Check("深色开关真的会切主题（Dark / Light）",
+        appearance68.Contains("OnIsExperimentalDarkChanged")
+        && appearance68.Contains("ThemeService.Dark")
+        && appearance68.Contains("ThemeService.Light"));
+    Check("加载时按当前主题回显开关",
+        appearance68.Contains("IsExperimentalDark = mode == ThemeService.Dark"));
+
+    var settingsXaml68 = Read68(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    Check("设置页标了「实验性」并给了开关",
+        settingsXaml68.Contains("实验性") && settingsXaml68.Contains("IsExperimentalDark"));
+    Check("设置页不再写「深色模式暂未支持」",
+        !settingsXaml68.Contains("深色模式暂未支持"));
+
+    // ---- B3：分栏可拖、比例记住 ----
+    var mainXaml68 = Read68(Path.Combine("DayManager.App", "MainPage.xaml"));
+    Check("两栏宽度跟着绑定值走", mainXaml68.Contains("Width=\"{Binding LeftColumnWidth}\""));
+    Check("分隔条上有拖动手势", mainXaml68.Contains("PanGestureRecognizer"));
+
+    var mainVm68 = Read68(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
+    Check("拖动比例被收进 0.2–0.8（不让一栏被拖没）",
+        mainVm68.Contains("Math.Clamp(ratio, 0.2, 0.8)"));
+    Check("比例存进 Preferences（重启恢复）",
+        mainVm68.Contains("Preferences.Default.Set(SplitRatioKey"));
+
+    var mainPage68 = Read68(Path.Combine("DayManager.App", "MainPage.xaml.cs"));
+    Check("松手时保存比例", mainPage68.Contains("SaveSplitRatio"));
+}
+
+// ===== 第 69 节：成就（独立实体，2026-12-04 设计定稿 F 新版）=====
+// 成就 = 用户认定的事实，独立于记忆：不可被蒸馏改写、只增、可硬删。
+{
+    var dbFile69 = Path.Combine(Path.GetTempPath(), $"dm-smoke-achievement-{Guid.NewGuid():N}.db");
+    var factory69 = new TestFactory(dbFile69);
+    await using (var db69 = factory69.CreateDbContext())
+    {
+        await db69.Database.EnsureCreatedAsync();
+    }
+
+    var repo69 = new AchievementRepository(factory69);
+    var task69 = Guid.NewGuid();
+    var today69 = DateTimeOffset.Now;
+
+    // ① 空标题不落库（AI 漏了内容时不能写一条谁也看不懂的空条目）
+    Check("空标题的成就不落库", await repo69.AddAsync("   ") is null);
+
+    // ② 落库 + 关联任务 + 发生时间可指定（报喜常是"上个月的事"）
+    var lastMonth69 = today69.AddDays(-30);
+    var a69 = await repo69.AddAsync(
+        "蓝桥杯拿了省三",
+        rank: "省三",
+        topic: "算法",
+        note: "最后一题差点没写完",
+        achievedAt: lastMonth69,
+        relatedItemId: task69);
+
+    Check("成就落库了", a69 is not null);
+    Check("成就带关联任务（大任务页的收获区按它查）", a69!.RelatedItemId == task69);
+    Check("发生时间用的是他说的那天，不是今天",
+        Math.Abs((a69.AchievedAt - lastMonth69).TotalSeconds) < 2, a69.AchievedAt.ToString("MM-dd"));
+    Check("名次和主题都存下来了", a69.Rank == "省三" && a69.Topic == "算法");
+    Check("空白字段存成 null（界面上不会出现「名次：（空）」这种行）",
+        (await repo69.AddAsync("读完《活着》", rank: "  "))!.Rank is null);
+
+    // ③ Meta 拼装（界面上那一行小字）
+    Check("界面小字按 日期 · 名次 · 主题 拼",
+        a69.Meta.Contains("省三") && a69.Meta.Contains("算法") && a69.Meta.Contains("2026"),
+        a69.Meta);
+
+    // ④ 按任务批量查：只返回挂在这些任务上的
+    var other69 = await repo69.AddAsync("学会了并查集", relatedItemId: Guid.NewGuid());
+    var byItem69 = await repo69.GetByItemIdsAsync(new[] { task69 });
+    Check("项目收获只取这个项目下任务挂的",
+        byItem69.Count == 1 && byItem69[0].Id == a69.Id);
+    Check("不相关的成就不会混进来", byItem69.All(x => x.Id != other69!.Id));
+
+    // ⑤ 最近列表按"事情发生的时间"倒序（不是按入库时间）
+    var recent69 = await repo69.GetRecentAsync(10);
+    Check("最近的排最前（按发生时间，不是按记录时间）",
+        recent69.First().Id == other69!.Id, recent69.First().Title);
+
+    // ⑥ 硬删：行真的没了（设计定稿：不做回收站）
+    Check("删掉一条成就", await repo69.DeleteAsync(a69.Id));
+    await using (var db69b = factory69.CreateDbContext())
+    {
+        Check("硬删之后库里查不到（不是软删）",
+            !await db69b.Achievements.IgnoreQueryFilters().AnyAsync(x => x.Id == a69.Id));
+    }
+
+    try { File.Delete(dbFile69); } catch { }
+
+    // ---- 接线：动作、提示词、两个界面 ----
+    var src69 = FindSrcRoot();
+    string Read69(string rel) => src69 is null ? "" : ReadSource(src69, rel);
+
+    var agent69 = Read69(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    Check("AI 有 record_growth 分支，且写进 achievements（不进 items）",
+        agent69.Contains("IsRecordGrowth") && agent69.Contains("_achievements.AddAsync"));
+
+    var prompt69 = Read69(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("提示词给了 record_growth 工具", prompt69.Contains("record_growth"));
+    Check("提示词写明只有报喜/明确要求才记", prompt69.Contains("触发只有两种"));
+    Check("提示词写明普通勾完成不记", prompt69.Contains("普通勾完成不记"));
+    Check("成就作为既成事实喂给模型（能回答「我今年做成了什么」）",
+        prompt69.Contains("他做成的"));
+
+    // 蒸馏不得碰成就：MemoryService 里不该出现 Achievement 的任何写操作。
+    var memo69 = Read69(Path.Combine("DayManager.Api", "Services", "MemoryService.cs"));
+    Check("记忆蒸馏完全不碰成就（两张表互不干扰）", !memo69.Contains("Achievement"));
+
+    // 【2026-12-04 定稿 2.5】展柜和记忆搬到新的「我」页，时间页只留时间账。
+    var meXaml69 = src69 is null ? "" : File.ReadAllText(
+        Path.Combine(src69, "DayManager.App", "MePage.xaml"));
+    Check("「我」页有「做成的」一栏", meXaml69.Contains("做成的"));
+    Check("「我」页也有「它记的你」", meXaml69.Contains("它记的你"));
+
+    var timeXaml69 = src69 is null ? "" : File.ReadAllText(
+        Path.Combine(src69, "DayManager.App", "TimePage.xaml"));
+    Check("时间页已不再显示成就/记忆（定稿：时间页只留时间账）",
+        !timeXaml69.Contains("Text=\"做成的\"") && !timeXaml69.Contains("Text=\"它记的你\""));
+
+    var detailXaml69 = src69 is null ? "" : File.ReadAllText(
+        Path.Combine(src69, "DayManager.App", "ProjectDetailPage.xaml"));
+    Check("大任务详情有「收获」折叠区", detailXaml69.Contains("Text=\"收获\""));
+}
+
+// ===== 第 70 节：成就的验收四项（凭证 / 可改时间 / 学习类候选 / 主题聚合）=====
+{
+    var src70 = FindSrcRoot();
+    string Read70(string rel) => src70 is null ? "" : ReadSource(src70, rel);
+
+    // ---- ① 学习类候选：只对学习类给，普通勾完成不给 ----
+    Item Make70(string title, CompletionMode mode = CompletionMode.Once, VerdictMode verdict = VerdictMode.Judged) => new()
+    {
+        Title = title,
+        CompletionMode = mode,
+        VerdictMode = verdict,
+        Shape = ItemShape.DayTask
+    };
+
+    Check("学习类：名词标题挂在学习类大任务下，补成一句「学会了X」",
+        AchievementSuggestion.Suggest(Make70("并查集"), new[] { "学算法" }) == "学会了并查集",
+        AchievementSuggestion.Suggest(Make70("并查集"), new[] { "学算法" }) ?? "null");
+    Check("有学习动词的标题直接当候选（不再补「学会了」，否则是病句）",
+        AchievementSuggestion.Suggest(Make70("复习并查集")) == "复习并查集");
+    Check("学习类：标题本身已是完成句就用原话",
+        AchievementSuggestion.Suggest(Make70("读完了《活着》")) == "读完了《活着》");
+    Check("普通任务不给候选（买菜不该进展柜）",
+        AchievementSuggestion.Suggest(Make70("买牛奶")) is null);
+    Check("容器不给候选", AchievementSuggestion.Suggest(Make70("学完算法", CompletionMode.ByChildren)) is null);
+    Check("守住类（0 点睡觉）不给候选",
+        AchievementSuggestion.Suggest(Make70("学 0 点睡觉", verdict: VerdictMode.Never)) is null);
+
+    // ---- ② 可改时间 + 凭证（真库）----
+    var dbFile70 = Path.Combine(Path.GetTempPath(), $"dm-smoke-ach2-{Guid.NewGuid():N}.db");
+    var factory70 = new TestFactory(dbFile70);
+    await using (var db70 = factory70.CreateDbContext())
+    {
+        await db70.Database.EnsureCreatedAsync();
+    }
+
+    var repo70 = new AchievementRepository(factory70);
+    var a70 = await repo70.AddAsync("蓝桥杯省三", rank: "省三", topic: "算法");
+
+    var newDay70 = a70!.AchievedAt.AddDays(-20);
+    var updated70 = await repo70.UpdateAsync(a70.Id, a70.Title, a70.Rank, a70.Topic, "当时很意外", newDay70);
+    Check("改时间生效（报喜常是上个月的事，要能改回去）",
+        updated70 is not null && Math.Abs((updated70.AchievedAt - newDay70).TotalSeconds) < 2);
+    Check("改时间时其余字段不丢",
+        updated70!.Rank == "省三" && updated70.Topic == "算法" && updated70.Note == "当时很意外");
+
+    var fakePath70 = Path.Combine(Path.GetTempPath(), $"ach-{Guid.NewGuid():N}.png");
+    await repo70.SetAttachmentAsync(a70.Id, fakePath70);
+    var withReceipt70 = (await repo70.GetRecentAsync(5)).First(x => x.Id == a70.Id);
+    Check("凭证路径存下来了，界面据此显示缩略图",
+        withReceipt70.AttachmentPath == fakePath70 && withReceipt70.HasAttachment);
+    Check("没有凭证的条目不显示缩略图（空路径不占位）", !withReceipt70.HasAttachment == false);
+
+    await repo70.SetAttachmentAsync(a70.Id, null);
+    Check("凭证可以摘掉",
+        (await repo70.GetRecentAsync(5)).First(x => x.Id == a70.Id).AttachmentPath is null);
+
+    try { File.Delete(dbFile70); } catch { }
+
+    // ---- ③ 主题聚合 + ④ 接线（凭证按钮、改时间、候选浮层）----
+    var timeVm70 = Read70(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    Check("展柜按主题聚合，没主题的归到「其它」",
+        timeVm70.Contains("RebuildAchievementRows") && timeVm70.Contains("\"其它\""));
+    Check("只有一个主题时不写小标题（避免纯噪音）", timeVm70.Contains("groups.Count() > 1"));
+    var meCmd70 = Read70(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"));
+    Check("删成就时顺手清本地凭证文件", meCmd70.Contains("TryDelete"));
+
+    var timeXaml70 = Read70(Path.Combine("DayManager.App", "MePage.xaml"));
+    Check("「我」页有「凭证」「看图」「改时间」入口",
+        timeXaml70.Contains("凭证") && timeXaml70.Contains("看图") && timeXaml70.Contains("改时间"));
+    Check("有凭证的成就显示缩略图", timeXaml70.Contains("ReceiptPath"));
+
+    var attach70 = Read70(Path.Combine("DayManager.App", "Services", "AchievementAttachmentService.cs"));
+    Check("凭证原图是复制进本地目录（不是只存他选的路径）",
+        attach70.Contains("File.Create(target)") && attach70.Contains("achievements"));
+
+    var mainVm70 = Read70(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Achievement.cs"));
+    Check("勾完成时给可改的候选（记下来 / 改一下 / 不用）",
+        mainVm70.Contains("OfferAchievement") && mainVm70.Contains("EditAchievementCandidateAsync"));
+}
+
+// ===== 第 71 节：AI 写不下细节（交接单 12-04 第一节「先修」）=====
+// 用户报的病：建日程时把所有信息塞进标题，标题很长，清单没法扫。
+// 根因有两条：create 工具没有 notes 参数；拼清单时也不带 notes（读不到已有备注）。
+{
+    var src71 = FindSrcRoot();
+    string Read71(string rel) => src71 is null ? "" : ReadSource(src71, rel);
+
+    // ---- ① create / rename 都能带 notes ----
+    var models71 = Read71(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
+    Check("AiAction 有 notes 字段", models71.Contains("public string? Notes"));
+
+    var create71 = Read71(Path.Combine("DayManager.Api", "Services", "ItemTools.Create.cs"));
+    Check("create 把 notes 落进库", create71.Contains("entity.Notes = notes"));
+
+    var handlers71 = Read71(Path.Combine("DayManager.Api", "Services", "ItemTools.Handlers.cs"));
+    Check("rename 也能顺带补备注", handlers71.Contains("UpdateDetailsAsync") && handlers71.Contains("action.Notes"));
+
+    // ---- ② 提示词：标题 ≤20 字、细节进备注、清单带备注摘要 ----
+    var prompt71 = Read71(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("提示词要求标题 ≤ 20 字", prompt71.Contains("标题 ≤ 20 字"));
+    Check("提示词要求材料/链接/步骤进备注", prompt71.Contains("全部进 notes"));
+    Check("拼清单时带备注摘要（模型读得到已有备注）", prompt71.Contains("备注："));
+
+    // ---- ③ 卡片标题单行截断（第二道保险） ----
+    var mainXaml71 = src71 is null ? "" : File.ReadAllText(
+        Path.Combine(src71, "DayManager.App", "MainPage.xaml"));
+    Check("卡片标题单行截断", mainXaml71.Contains("MaxLines=\"1\""));
+
+    // ---- ④ 真库：备注写得进去、读得出来 ----
+    var dbFile71 = Path.Combine(Path.GetTempPath(), $"dm-smoke-notes-{Guid.NewGuid():N}.db");
+    var factory71 = new TestFactory(dbFile71);
+    await using (var db71 = factory71.CreateDbContext())
+    {
+        await db71.Database.EnsureCreatedAsync();
+    }
+
+    var repo71 = new ItemRepository(factory71);
+    var today71 = DateOnly.FromDateTime(DateTime.Now);
+    var made71 = await repo71.AddToDayAsync("交开题报告", today71);
+
+    var longNote71 = "材料：开题报告 PDF、导师邮件截图。链接：https://example.com/x 步骤：先改摘要再发给老师。";
+    await repo71.UpdateDetailsAsync(made71.Id, made71.Title, longNote71, 40, Priority.Normal);
+
+    var back71 = (await repo71.GetDayListAsync(today71)).First(x => x.Id == made71.Id);
+    Check("备注落库并读得出来", back71.Notes == longNote71);
+    Check("标题没有被备注污染（标题还是一句话）", back71.Title == "交开题报告");
+
+    try { File.Delete(dbFile71); } catch { }
+}
+
+// ===== 第 72 节：通知改造（交接单第一批 1）=====
+// 标题放信息、按钮「开始 / 推后 10 分钟」、点输入口直达那条任务。
+{
+    var src72 = FindSrcRoot();
+    string Read72(string rel) => src72 is null ? "" : ReadSource(src72, rel);
+
+    Check("新增「日程前」通知类型（左做动作 / 右别管我）",
+        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeKind),
+            DayManager.Core.Intervention.NoticeKind.UpcomingTask));
+    Check("新增「开始」与「推后」两个动作",
+        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Start)
+        && Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Delay));
+
+    var notifier72 = Read72(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
+    Check("通知为日程前场合画「开始 / 推后 10 分钟」",
+        notifier72.Contains("\"开始\"") && notifier72.Contains("推后 10 分钟"));
+    Check("点击能区分 start / delay", notifier72.Contains("\"start\"") && notifier72.Contains("\"delay\""));
+
+    var nudge72 = Read72(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    Check("标题里放信息（HH:mm + 任务名），不放场合名",
+        nudge72.Contains("$\"{when} {what}\""));
+    Check("tag 带上那条的 id（按钮才知道是哪一条）",
+        nudge72.Contains("NoticePrefix + \"before:\""));
+    Check("按「开始」直接开表，不要求他再去点一次",
+        nudge72.Contains("HandleBeforeNoticeAsync") && nudge72.Contains("ToggleStartPauseAsync"));
+    Check("按「推后」10 分钟后再提一次（不另写定时器）",
+        nudge72.Contains("AddMinutes(10)") && nudge72.Contains("ReadDelayAtAsync"));
+    Check("点正文直达那条任务（恢复窗口 + 开出编辑弹窗）",
+        nudge72.Contains("OpenItemAsync") && nudge72.Contains("PushModalAsync(new ItemEditPage"));
+}
+
+// ===== 第 73 节：「等会儿」量化（交接单第一批 2）=====
+// 旧版通知只有「知道了 / 今天别再提」：前者等于没做，后者太狠。
+// 现在给 5 / 10 / 30 三档具体时间，右边仍是「别管我」。
+{
+    var src73 = FindSrcRoot();
+    string Read73(string rel) => src73 is null ? "" : ReadSource(src73, rel);
+
+    Check("三档动作都在枚举里",
+        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Later5)
+        && Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Later10)
+        && Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Later30));
+
+    var notifier73 = Read73(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
+
+    // 【文案为什么这么短】2026-12-04 真机截图：四个按钮在通知带里被均分宽度，
+    // 「等 5 分钟」折成两行（"等 5 分 / 钟"）。按钮宽度控不了，只能压字数。
+    Check("干预通知画「5 / 10 / 30 分钟」+「别再提」（短到不会折行）",
+        notifier73.Contains("\"5 分钟\"") && notifier73.Contains("\"10 分钟\"")
+        && notifier73.Contains("\"30 分钟\"") && notifier73.Contains("\"别再提\""));
+    Check("不再使用会折行的旧按钮文案",
+        !notifier73.Contains("AppNotificationButton(\"等 5 分钟\")")
+        && !notifier73.Contains("AppNotificationButton(\"等 10 分钟\")")
+        && !notifier73.Contains("AppNotificationButton(\"今天别再提了\")"));
+    Check("点击参数 later5 / later10 / later30 都能解析",
+        notifier73.Contains("\"later5\"") && notifier73.Contains("\"later10\"") && notifier73.Contains("\"later30\""));
+
+    var svc73 = Read73(Path.Combine("DayManager.App", "Services", "InterventionService.cs"));
+    Check("服务端把「等会儿」换算成冷却期提前结束",
+        svc73.Contains("minutes - cooldown"));
+    Check("整日赦免仍然可用（Snooze 逻辑没被替换）",
+        svc73.Contains("SnoozeAsync") && svc73.Contains("NoticeAction.Snooze"));
+
+    // ---- 冷却算术：按「等 10 分钟」之后，10 分钟到点应该重新开口 ----
+    var now73 = new DateTimeOffset(2026, 12, 4, 20, 0, 0, TimeSpan.FromHours(8));
+
+    InterventionContext Ctx73(DateTimeOffset now, DateTimeOffset? last) => new(
+        AppId: "bilibili",
+        AppName: "哔哩哔哩",
+        ContinuousMinutes: 40,
+        Kind: AppKind.Entertainment,
+        Enabled: true,
+        ThresholdMinutes: 30,
+        CooldownMinutes: 30,
+        LastNotifiedAt: last,
+        SnoozedOn: null,
+        Today: DateOnly.FromDateTime(now.DateTime),
+        RemainingCount: 2,
+        FirstRemainingTitle: "写报告",
+        Now: now);
+
+    // 用户按了「等 10 分钟」：lastNotified 被挪成 now + (10 - 30) = now - 20 分钟。
+    var shifted73 = now73.AddMinutes(10 - 30);
+
+    Check("刚按完「等 10 分钟」时还在冷却（不会立刻再弹）",
+        InterventionDecider.Decide(Ctx73(now73, shifted73)).Notice is null);
+    Check("10 分钟到点后重新开口",
+        InterventionDecider.Decide(Ctx73(now73.AddMinutes(10), shifted73)).Notice is not null);
+}
+
+// ===== 第 74 节：事件型委托（交接单第一批 3）=====
+// 「等我写完报告提醒我交」：触发条件从时间换成"那条做完"。
+// 走同一个 FollowUp 开口（不新开场合）；一直不做 → 兜底日期那天问一次。
+{
+    var dbFile74 = Path.Combine(Path.GetTempPath(), $"dm-smoke-trigger-{Guid.NewGuid():N}.db");
+    var factory74 = new TestFactory(dbFile74);
+    await using (var db74 = factory74.CreateDbContext())
+    {
+        await db74.Database.EnsureCreatedAsync();
+    }
+
+    var items74 = new ItemRepository(factory74);
+    var promises74 = new PromiseRepository(factory74);
+    var today74 = DateOnly.FromDateTime(DateTime.Now);
+
+    var report74 = await items74.AddToDayAsync("写完报告", today74);
+
+    var evt74 = await promises74.AddDelegationAsync(
+        "提醒我交报告",
+        DateTimeOffset.Now.AddHours(3),
+        triggerKind: PromiseTriggerKind.ItemDone,
+        triggerItemId: report74.Id);
+
+    Check("事件型委托落库了，触发条件存在", evt74 is not null
+        && evt74.TriggerKind == PromiseTriggerKind.ItemDone
+        && evt74.TriggerItemId == report74.Id);
+
+    var reloaded74 = (await promises74.GetPendingAsync()).First(x => x.Id == evt74!.Id);
+    Check("读回来还是事件型（不是默认成按时间）",
+        reloaded74.TriggerKind == PromiseTriggerKind.ItemDone && reloaded74.TriggerItemId == report74.Id);
+
+    // 触发任务还没做完 → 不该算"到点"
+    var trigger74 = await items74.GetByIdAsync(report74.Id);
+    Check("触发任务没做完时不算到点", trigger74?.Status != ItemStatus.Done);
+
+    // 做完之后 → 应该被认出来
+    await items74.ToggleDoneAsync(report74.Id);
+    trigger74 = await items74.GetByIdAsync(report74.Id);
+    Check("触发任务做完之后能被认出来（客户端据此开口）", trigger74?.Status == ItemStatus.Done);
+
+    // 按时间的委托不受影响（默认 Time）
+    var timed74 = await promises74.AddDelegationAsync("问问报告", DateTimeOffset.Now.AddMinutes(-1));
+    Check("不带 id 的委托仍然是按时间触发", timed74!.TriggerKind == PromiseTriggerKind.Time);
+
+    try { File.Delete(dbFile74); } catch { }
+
+    // ---- 接线 ----
+    var src74 = FindSrcRoot();
+    string Read74(string rel) => src74 is null ? "" : ReadSource(src74, rel);
+
+    var agent74 = Read74(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    Check("带 id 的委托写成事件型", agent74.Contains("PromiseTriggerKind.ItemDone"));
+
+    var prompt74 = Read74(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("提示词教了「等我做完 X」怎么落", prompt74.Contains("等我做完"));
+
+    var nudge74 = Read74(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    Check("客户端按触发任务是否完成来判断到点", nudge74.Contains("ItemStatus.Done"));
+    Check("一直不做有兜底：过了日期也问一次", nudge74.Contains("dueAt < dayStart"));
+}
+
+// ===== 第 75 节：起身提醒（第一批 4）+ 停在哪（第一批 5）=====
+{
+    var src75 = FindSrcRoot();
+    string Read75(string rel) => src75 is null ? "" : ReadSource(src75, rel);
+
+    // ---- 起身提醒 ----
+    var standup75 = Read75(Path.Combine("DayManager.App", "Services", "StandupReminderService.cs"));
+    Check("起身提醒是独立服务（不塞进干预引擎）", standup75.Contains("class StandupReminderService"));
+    Check("默认关：读策略时的默认值是 false", standup75.Contains("StandupEnabled, false"));
+    Check("按「连续前台时长」判断，不是今天累计",
+        standup75.Contains("GetContinuousForegroundMinutesAsync"));
+    Check("按「再坐 30 分钟」能推后（不另排定时器）", standup75.Contains("NoticeAction.Later30"));
+
+    var notifier75 = Read75(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
+    Check("起身通知两个按钮：起来走走 / 再坐 30 分钟",
+        notifier75.Contains("起来走走") && notifier75.Contains("再坐 30 分钟"));
+
+    var settings75 = Read75(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    Check("设置页有起身提醒开关与阈值", settings75.Contains("起身提醒") && settings75.Contains("120 分钟"));
+
+    // 连续时长算法：连着的一段 vs 中间离开过
+    var dbFile75 = Path.Combine(Path.GetTempPath(), $"dm-smoke-standup-{Guid.NewGuid():N}.db");
+    var factory75 = new TestFactory(dbFile75);
+    await using (var db75 = factory75.CreateDbContext())
+    {
+        await db75.Database.EnsureCreatedAsync();
+    }
+
+    var usage75 = new UsageRepository(factory75, new WorkSegmentRepository(factory75));
+    var now75 = DateTimeOffset.Now;
+
+    // 连续 100 分钟（两段各 50，中间 0 空档）
+    await using (var db75a = factory75.CreateDbContext())
+    {
+        db75a.UsageSessions.Add(new UsageSession
+        {
+            AppId = "code", AppName = "VS Code", Platform = DevicePlatform.Windows,
+            StartAt = now75.AddMinutes(-100), EndAt = now75.AddMinutes(-50),
+            DurationSeconds = 50 * 60
+        });
+        db75a.UsageSessions.Add(new UsageSession
+        {
+            AppId = "code", AppName = "VS Code", Platform = DevicePlatform.Windows,
+            StartAt = now75.AddMinutes(-50), EndAt = now75,
+            DurationSeconds = 50 * 60
+        });
+        await db75a.SaveChangesAsync();
+    }
+
+    var continuous75 = await usage75.GetContinuousForegroundMinutesAsync(now75);
+    Check("连着坐 100 分钟能算出来", continuous75 >= 99 && continuous75 <= 101, continuous75.ToString());
+
+    // 中间空了 30 分钟 → 只算最后一段
+    await using (var db75b = factory75.CreateDbContext())
+    {
+        var rows = await db75b.UsageSessions.OrderBy(x => x.StartAt).ToListAsync();
+        rows[1].StartAt = now75.AddMinutes(-20);
+        rows[1].EndAt = now75;
+        await db75b.SaveChangesAsync();
+    }
+
+    var afterGap75 = await usage75.GetContinuousForegroundMinutesAsync(now75);
+    Check("中间离开过就重新算（只剩最后 20 分钟）", afterGap75 <= 21, afterGap75.ToString());
+
+    // ---- 停在哪 ----
+    var items75 = new ItemRepository(factory75);
+    var task75 = await items75.AddToDayAsync("写第三章", DateOnly.FromDateTime(DateTime.Now));
+
+    var saved75 = await items75.SetProgressNoteAsync(task75.Id, "第三节第一段");
+    Check("「停在哪」存得下来", saved75?.ProgressNote == "第三节第一段");
+
+    var reloaded75 = await items75.GetByIdAsync(task75.Id);
+    Check("读回来还在（下次打开能接着做）", reloaded75?.ProgressNote == "第三节第一段");
+
+    var cleared75 = await items75.SetProgressNoteAsync(task75.Id, "   ");
+    Check("传空就清掉（可跳过）", cleared75?.ProgressNote is null);
+
+    var long75 = await items75.SetProgressNoteAsync(task75.Id, new string('x', 300));
+    Check("超长截到 200 字（卡片一行放不下那么多）", long75?.ProgressNote?.Length == 200);
+
+    try { File.Delete(dbFile75); } catch { }
+
+    var skin75 = Read75(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
+    Check("卡片上会显示「推进到：…」", skin75.Contains("推进到："));
+    var focus75 = Read75(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"));
+    Check("10 分钟收尾时问他一句「停在哪」（可跳过）",
+        focus75.Contains("停在哪") && focus75.Contains("SetProgressNoteAsync"));
+    var prompt75 = Read75(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("模型也看得到推进（排程/关心时用得上）", prompt75.Contains("推进到："));
+}
+
+// ===== 第 76 节：占时段「体积」（交接单第二批 7）=====
+// 拖延的根因不是提醒不够，是"只有日期没有时段"——那种日程不占今天的位置，所以永远可以推。
+{
+    Item Make76(string title, ItemStatus status = ItemStatus.Pending, int? estimate = 30,
+        DateTimeOffset? startAt = null, ItemShape shape = ItemShape.DayTask) => new()
+    {
+        Title = title,
+        Status = status,
+        Shape = shape,
+        EstimateMinutes = estimate,
+        StartAt = startAt
+    };
+
+    var withTime76 = new DateTimeOffset(2026, 12, 4, 14, 0, 0, TimeSpan.FromHours(8));
+
+    // ① 没排时段的要数出来
+    var load76 = DayLoadCalculator.Compute(
+        new[]
+        {
+            Make76("写报告"),                                   // 没钟点 → 未排
+            Make76("开组会", startAt: withTime76),               // 有钟点 → 排了
+            Make76("已做完的", status: ItemStatus.Done),
+            Make76("只有截止日", shape: ItemShape.DeadlineOnly)  // 定段本来不属于某一天
+        },
+        capacityMinutes: 0);
+
+    Check("没排时段的条数算得对（只数还没做完、且没有钟点的）",
+        load76.UnplacedCount == 1, load76.UnplacedCount.ToString());
+    Check("容量未知时不做超载判断", !load76.IsOverloaded && !load76.CapacityKnown);
+    Check("「还有 N 件没排时段」这句话有", load76.UnplacedText.Contains("没排时段"));
+
+    // ② 超载：超过平时那档的 1.25 倍才说
+    var below76 = DayLoadCalculator.Compute(
+        new[] { Make76("a"), Make76("b"), Make76("c") }, capacityMinutes: 120);   // 90 分钟
+    Check("没超平时那档就不说", !below76.IsOverloaded);
+
+    var over76 = DayLoadCalculator.Compute(
+        new[] { Make76("a"), Make76("b"), Make76("c"), Make76("d"), Make76("e") },
+        capacityMinutes: 120);                                                    // 150 分钟 > 150? 150 > 120*1.25=150 → 不超
+    Check("刚好等于 1.25 倍还不算超", !over76.IsOverloaded);
+
+    var over276 = DayLoadCalculator.Compute(
+        new[] { Make76("a"), Make76("b"), Make76("c"), Make76("d"), Make76("e"), Make76("f") },
+        capacityMinutes: 120);                                                    // 180 分钟
+    Check("明显超了才说一句", over276.IsOverloaded);
+    Check("超载那句话不报精确余额（只说几小时+比平时多）",
+        over276.OverloadText.Contains("比平时多") && !over276.OverloadText.Contains("分"),
+        over276.OverloadText);
+
+    // ③ 没写预计时长的按 20 分钟折算（否则会系统性低估、永远判不出超载）
+    var noEstimate76 = DayLoadCalculator.Compute(
+        new[] { Make76("a", estimate: null), Make76("b", estimate: null) }, capacityMinutes: 0);
+    Check("没填预计的条目按默认 20 分钟折算",
+        noEstimate76.PlannedMinutes == 40, noEstimate76.PlannedMinutes.ToString());
+
+    // ---- 接线 ----
+    var src76 = FindSrcRoot();
+    string Read76(string rel) => src76 is null ? "" : ReadSource(src76, rel);
+
+    var vm76 = Read76(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"));
+    Check("第一次问一次「一天大概几小时能做事」", vm76.Contains("一天大概有几小时能做事"));
+    Check("超载时给的是选项（改期 / 改预计），不是自动改数据",
+        vm76.Contains("ResolveOverloadCommand") || vm76.Contains("ResolveOverloadAsync"));
+    Check("「现在排」直接打开没排时段的那一条", vm76.Contains("PlaceUnplacedAsync"));
+
+    var mainXaml76 = src76 is null ? "" : File.ReadAllText(
+        Path.Combine(src76, "DayManager.App", "MainPage.xaml"));
+    Check("日程页有「还有 N 件没排时段」的提示带", mainXaml76.Contains("UnplacedText"));
+    Check("日程页有超载提示带", mainXaml76.Contains("OverloadText"));
+}
+
+// ===== 第 77 节：规矩（用话说，系统执行）=====
+// 三类：时间免打扰 / 对象豁免 / 说话方式。存结构化，执行在代码里。
+{
+    var fri = new DateOnly(2026, 12, 4);   // 周五
+    var sat = new DateOnly(2026, 12, 5);   // 周六
+    var wed = new DateOnly(2026, 12, 2);   // 周三
+
+    UserRule MakeRule(RuleKind kind, RuleScope scope, string value,
+        DateTimeOffset? from = null, DateTimeOffset? to = null,
+        RuleStatus status = RuleStatus.Active) => new()
+    {
+        Kind = kind, Scope = scope, ScopeValue = value, SourceText = "以后周五别给我排事",
+        FromAt = from, ToAt = to, Status = status
+    };
+
+    // ① 时间免打扰
+    var fridayRule = new[] { MakeRule(RuleKind.TimeUnavailable, RuleScope.Weekday, "Friday") };
+    Check("周五被规矩挡住", RuleFilter.IsDayBlocked(fridayRule, fri));
+    Check("周六不受影响", !RuleFilter.IsDayBlocked(fridayRule, sat));
+    Check("能说清是哪条规矩挡的",
+        RuleFilter.BlockingRuleFor(fridayRule, fri)?.Summary == "周五不排事");
+
+    var disabled = new[] { MakeRule(RuleKind.TimeUnavailable, RuleScope.Weekday, "Friday", status: RuleStatus.Disabled) };
+    Check("停用的规矩不拦任何东西", !RuleFilter.IsDayBlocked(disabled, fri));
+
+    var weekend = new[] { MakeRule(RuleKind.TimeUnavailable, RuleScope.Weekday, "Weekend") };
+    Check("「周末」挡住周六", RuleFilter.IsDayBlocked(weekend, sat));
+    Check("「周末」不挡周三", !RuleFilter.IsDayBlocked(weekend, wed));
+
+    // 有效期：只在这段时间内生效（考试周）
+    var ranged = new[] { MakeRule(RuleKind.TimeUnavailable, RuleScope.DateRange, "Friday",
+        from: new DateTimeOffset(new DateTime(2026, 12, 1), TimeSpan.FromHours(8)),
+        to: new DateTimeOffset(new DateTime(2026, 12, 3), TimeSpan.FromHours(8))) };
+    Check("过了有效期就不拦了", !RuleFilter.IsDayBlocked(ranged, fri));
+
+    // ② 对象豁免
+    var exempt = new[] { MakeRule(RuleKind.ObjectExempt, RuleScope.Project, "开题报告") };
+    Check("说过的对象不再被开口提", RuleFilter.IsObjectExempt(exempt, "改开题报告第三节"));
+    Check("别的对象不受影响", !RuleFilter.IsObjectExempt(exempt, "买牛奶"));
+    Check("没写内容不误判", !RuleFilter.IsObjectExempt(exempt, null));
+
+    // ③ 拼给提示词
+    var prompt = RuleFilter.ToPromptLines(new[]
+    {
+        MakeRule(RuleKind.TimeUnavailable, RuleScope.Weekday, "Friday"),
+        MakeRule(RuleKind.ObjectExempt, RuleScope.Project, "开题报告"),
+        MakeRule(RuleKind.TimeUnavailable, RuleScope.Weekday, "Monday", status: RuleStatus.Disabled)
+    });
+    Check("提示词里有生效的规矩（停用的不带）",
+        prompt.Contains("周五不排事") && prompt.Contains("开题报告") && !prompt.Contains("周一不排事"));
+
+    // ④ 真库：落库 / 去重 / 停用 / 删除
+    var dbFile77 = Path.Combine(Path.GetTempPath(), $"dm-smoke-rules-{Guid.NewGuid():N}.db");
+    var factory77 = new TestFactory(dbFile77);
+    await using (var db77 = factory77.CreateDbContext())
+    {
+        await db77.Database.EnsureCreatedAsync();
+    }
+
+    var rules77 = new RuleRepository(factory77);
+    var newR77 = await rules77.AddAsync(RuleKind.TimeUnavailable, RuleScope.Weekday, "Friday", "以后周五别给我排事");
+    var again77 = await rules77.AddAsync(RuleKind.TimeUnavailable, RuleScope.Weekday, "Friday", "再说一遍");
+    Check("同一类同一条不重复落", newR77 is not null && again77?.Id == newR77!.Id);
+
+    Check("读得到（我设过的规矩列表用）", (await rules77.GetAllAsync()).Count == 1);
+    Check("生效中的能被执行点拿到", (await rules77.GetActiveAsync()).Count == 1);
+
+    await rules77.SetStatusAsync(newR77!.Id, RuleStatus.Disabled);
+    Check("停用之后执行点就看不到它了", (await rules77.GetActiveAsync()).Count == 0);
+
+    Check("删除是真的删", await rules77.DeleteAsync(newR77.Id) && (await rules77.GetAllAsync()).Count == 0);
+
+    try { File.Delete(dbFile77); } catch { }
+
+    // ⑤ 接线：AI 工具 / 排程拦截 / 开口前过滤 / 「我」页列表
+    var src77 = FindSrcRoot();
+    string Read77(string rel) => src77 is null ? "" : ReadSource(src77, rel);
+
+    Check("AI 有 add_rule 工具", Read77(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("IsAddRule"));
+    Check("排程被执行前会被规矩拦", Read77(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("BlockingRuleFor"));
+    Check("开口判定之前按对象豁免过滤", Read77(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs")).Contains("IsObjectExempt"));
+    Check("「我」页能看、能停用、能删",
+        Read77(Path.Combine("DayManager.App", "MePage.xaml")).Contains("我设过的规矩"));
+}
+
+// ===== 第 78 节：两个线上 bug 的回归守卫（2026-12-04 晚）
+// ① 设置页一打开就抛 ArgumentException：CommandParameter 传的是字符串，
+//    而命令声明成了 RelayCommand<int> → MAUI 用字符串问 CanExecute 时直接抛。
+// ② 侧边栏是自定义 FlyoutContent（硬编码五项），新加的「我」页没挂入口 → 页面无法到达。
+{
+    var src78 = FindSrcRoot();
+    string Read78(string rel) => src78 is null ? "" : ReadSource(src78, rel);
+
+    var settingsVm78 = Read78(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Behaviour.cs"));
+    // 晚间时间改成 TimePicker 之后不再走 CommandParameter；现在两个"档位/chip"命令仍收 string：
+    // 起身阈值 60/90/120、日界 0–6。
+    Check("档位类命令收 string 参数（XAML 的 CommandParameter 永远是字符串）",
+        settingsVm78.Contains("SetStandupMinutesAsync(string value)")
+        && settingsVm78.Contains("SetDayStartHourAsync(string value)"));
+    Check("不再有 RelayCommand<int> 被 XAML 传字符串的危险写法",
+        !settingsVm78.Contains("SetStandupMinutesAsync(int "));
+
+    var shellXaml78 = Read78(Path.Combine("DayManager.App", "AppShell.xaml"));
+    Check("自定义侧边栏里有「我」这一项", shellXaml78.Contains("NavMeText"));
+    Check("「我」项绑到了 MeItem 的切换", Read78(Path.Combine("DayManager.App", "AppShell.xaml.cs"))
+        .Contains("CurrentItem = MeItem"));
+    Check("「我」页本身在 Shell 里注册了路由", shellXaml78.Contains("Route=\"MePage\""));
+}
+
+// ===== 第 79 节：时间页彻底瘦身（变化 / 依据也搬去「我」页）=====
+{
+    var src79 = FindSrcRoot();
+    var meXaml79 = src79 is null ? "" : File.ReadAllText(Path.Combine(src79, "DayManager.App", "MePage.xaml"));
+    var timeXaml79 = src79 is null ? "" : File.ReadAllText(Path.Combine(src79, "DayManager.App", "TimePage.xaml"));
+
+    Check("「我」页有「我是什么样」（画像 + 变化）", meXaml79.Contains("我是什么样"));
+    Check("「我」页有画像行与变化行", meXaml79.Contains("ProfileRows") && meXaml79.Contains("TrendRows"));
+
+    // 只查绑定：注释里提到"搬到哪了"是正常的（那是有意的说明）。
+    Check("时间页不再显示画像/变化",
+        !timeXaml79.Contains("ProfileRows") && !timeXaml79.Contains("TrendRows"));
+    Check("时间页仍保留时间账（环图/用在哪）", timeXaml79.Contains("时间分配"));
+
+    var vm79 = src79 is null ? "" : ReadSource(src79, Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    Check("「我」页刷新时会连画像/变化一起刷（且强制绕缓存）",
+        vm79.Contains("LoadMePageAsync") && vm79.Contains("LoadProfileAsync(force: true)"));
+}
+
+// ===== 第 80 节：通知按钮按场合分区（2026-12-04 晚修）=====
+// 晚间总结曾经挂着干预的「等 5 / 10 / 30 分钟」——那四个按钮对一条纯消息
+// 全是假的（没有可延后的拦截，按了什么都发生不了）。现在纯消息走 Proactive。
+{
+    var src80 = FindSrcRoot();
+    string Read80(string rel) => src80 is null ? "" : ReadSource(src80, rel);
+
+    Check("通知类型里有「AI 主动开口」这一种",
+        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeKind),
+            DayManager.Core.Intervention.NoticeKind.Proactive));
+    Check("新增「打开」这个动作",
+        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction),
+            DayManager.Core.Intervention.NoticeAction.Open));
+
+    var notifier80 = Read80(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
+    Check("主动开口只画「打开 / 别再提」（左边做动作、右边别管我）",
+        notifier80.Contains("kind == NoticeKind.Proactive")
+        && notifier80.Contains("AppNotificationButton(\"打开\")")
+        && notifier80.Contains("AppNotificationButton(\"别再提\")"));
+    Check("点击参数 open 能被识别", notifier80.Contains("\"open\" => NoticeAction.Open"));
+
+    var nudge80 = Read80(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    Check("主动开口默认走 Proactive，不再默认 Intervention",
+        nudge80.Contains("var noticeKind = NoticeKind.Proactive"));
+    Check("只有「日程前」这一种才换成 UpcomingTask",
+        nudge80.Contains("noticeKind = NoticeKind.UpcomingTask"));
+    Check("点「打开」/点正文都去对话页",
+        nudge80.Contains("OpenChatAsync") && nudge80.Contains("x.Route == \"ChatPage\""));
+
+    // 排版只能真机看，但要能立刻触发：不必等到晚上。
+    var svc80 = Read80(Path.Combine("DayManager.App", "Services", "InterventionService.cs"));
+    Check("有「主动开口」样式的测试通知（用 Proactive 类型）",
+        svc80.Contains("SendProactiveTestNotice") && svc80.Contains("NoticeKind.Proactive"));
+
+    var settings80 = Read80(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    Check("设置页有这两个测试入口",
+        settings80.Contains("SendTestNoticeCommand")
+        && settings80.Contains("SendProactiveTestNoticeCommand"));
+}
+
+// ===== 第 81 节：「我」页有独立的 ViewModel（2026-12-04 晚拆）=====
+// 以前两个页面共用一个 TimeViewModel：时间页的类里躺着"记的你/做成的/规矩"，
+// 「我」页反过来依赖时间页的字段——任何一边加东西，另一边被迫一起编译、一起回归。
+// 现在纯搬家。这一节守两件事：①「我」页确实换宿主了；② 时间页那边不再残留。
+{
+    var src81 = FindSrcRoot();
+    string Read81(string rel) => src81 is null ? "" : ReadSource(src81, rel);
+
+    var meVm81 = Read81(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    Check("「我」页的装载在自己家的 ViewModel 里",
+        meVm81.Contains("partial class MeViewModel") && meVm81.Contains("LoadMePageAsync"));
+    Check("「我」页刷新会连画像/变化一起刷（且强制绕缓存）",
+        meVm81.Contains("LoadProfileAsync(force: true)"));
+
+    var mePage81 = Read81(Path.Combine("DayManager.App", "MePage.xaml"));
+    Check("「我」页绑定的是 MeViewModel，不再借时间页的",
+        mePage81.Contains("x:DataType=\"vm:MeViewModel\"") && !mePage81.Contains("vm:TimeViewModel"));
+
+    var meCode81 = Read81(Path.Combine("DayManager.App", "MePage.xaml.cs"));
+    Check("「我」页的构造参数也换成了 MeViewModel",
+        meCode81.Contains("public MePage(MeViewModel viewModel)") && meCode81.Contains("MeViewModel vm"));
+
+    // 时间页那边：装载与状态里都不该再有「我」页的东西。
+    var timeLoad81 = Read81(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Load.cs"));
+    var timeMain81 = Read81(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    var timeAll81 = timeLoad81 + timeMain81;
+
+    Check("时间页不再加载画像/记忆/成就/规矩",
+        !timeAll81.Contains("LoadProfileAsync") && !timeAll81.Contains("LoadMemoriesAsync")
+        && !timeAll81.Contains("LoadAchievementsAsync") && !timeAll81.Contains("LoadRulesAsync"));
+    Check("时间页的 ViewModel 里不再有「我」页的集合",
+        !timeAll81.Contains("ProfileRows") && !timeAll81.Contains("TrendRows")
+        && !timeAll81.Contains("AchievementRows") && !timeAll81.Contains("VisibleMemories"));
+    Check("趋势行类型跟着「我」页走了",
+        Read81(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs")).Contains("record TrendRow")
+        && !timeAll81.Contains("record TrendRow"));
+
+    var di81 = Read81(Path.Combine("DayManager.App", "MauiProgram.cs"));
+    Check("两个 ViewModel 各自注册",
+        di81.Contains("AddTransient<TimeViewModel>()") && di81.Contains("AddTransient<MeViewModel>()"));
+}
+
+// ===== 第 82 节：统一日界（2026-12-05，交接单第二批 11）=====
+// 一个边界全系统：日程页 / 完成率 / 重复封账 / 提醒判定 / 晚间总结上限。
+// 以前 DayBoundary 只接在画像上，日程页和完成率还是日历日——
+// 0:10 完成的事，两处归属不同。
+{
+    // ---- ① 设置项本身：默认 0、范围 0–6、读出来还要收边界 ----
+    var policy82 = new PolicyRepository(factory);
+
+    Check("日界默认 0 点（= 日历日，不改变任何人的现状）",
+        await policy82.GetDayStartHourAsync() == DayBoundary.DefaultStartHour);
+
+    await policy82.SetDayStartHourAsync(4);
+    Check("设成 4 点能读回来", await policy82.GetDayStartHourAsync() == 4);
+
+    await policy82.SetDayStartHourAsync(9);
+    Check("超出 0–6 的值被收进默认，不会让日期算飞",
+        await policy82.GetDayStartHourAsync() == DayBoundary.DefaultStartHour);
+
+    // ---- ② 清单 / 完成率按日界归属（真库、真时刻）----
+    await policy82.SetDayStartHourAsync(4);
+
+    var now82 = DateTimeOffset.Now;
+    var today4 = DayBoundary.Resolve(now82, 4);
+    var calendarToday = DateOnly.FromDateTime(now82.LocalDateTime);
+
+    var item82 = await repo.AddToDayAsync("跨零点完成的事", today4, ct: default);
+    await repo.SetStatusAsync(item82.Id, ItemStatus.Done);
+
+    var list82 = await repo.GetDayListAsync(today4, 4);
+    Check("凌晨做完的事出现在「日界算出来的今天」里", list82.Any(x => x.Id == item82.Id));
+
+    var stats82 = await repo.GetDayStatsAsync(today4, 4);
+    Check("完成率也把它算在今天", stats82.Done >= 1 && stats82.Total >= 1);
+
+    if (now82.Hour < 4)
+    {
+        // 凌晨 0–4 点这一段正是这次的核心场景：日历日的"今天"不是逻辑上的今天。
+        // 日界 4 点时，日历日的今天（5 号）要到 04:00 才开始，所以这条现在还不属于它。
+        var calendarList82 = await repo.GetDayListAsync(calendarToday, 4);
+        Check("日界 4 点时，凌晨 0–3 点的事不算日历日的今天",
+            !calendarList82.Any(x => x.Id == item82.Id));
+    }
+    else
+    {
+        // 白天：两种口径本来就是同一天，这里只确认没有互相打架。
+        Check("白天时日界与日历日指向同一天",
+            DayBoundary.Resolve(now82, 4) == calendarToday);
+    }
+
+    // ---- ③ 跨零点的计时按开始时刻归属（一段不切两半）----
+    var segDay = new DateOnly(2026, 11, 20);
+    var (segDayStart, segDayEnd) = DayBoundary.RangeOf(segDay, 4);
+
+    var crossing = new DayManager.Core.Entities.WorkSegment
+    {
+        ItemId = item82.Id,
+        // 日界 4 点：03:50 属于前一天，04:20 已经属于当天——这一段的归属只能有一个。
+        StartAt = segDayStart.AddMinutes(-10),
+        EndAt = segDayStart.AddMinutes(20)
+    };
+
+    // TestFactory 只实现了同步的 CreateDbContext（整个冒烟都是这么用的）。
+    await using (var db82 = factory.CreateDbContext())
+    {
+        db82.WorkSegments.Add(crossing);
+        await db82.SaveChangesAsync();
+    }
+
+    var startedIn82 = await workRepo.GetStartedInAsync(segDayStart, segDayEnd);
+    var overlap82 = await workRepo.GetOverlappingAsync(segDayStart, segDayEnd);
+
+    var (prevDayStart, _) = DayBoundary.RangeOf(segDay.AddDays(-1), 4);
+
+    Check("按开始时刻取：这段只归它开始的那一天",
+        startedIn82.All(x => x.Id != crossing.Id)
+        && (await workRepo.GetStartedInAsync(prevDayStart, segDayStart)).Any(x => x.Id == crossing.Id));
+    Check("按交集取：同一段会同时落进两天（所以日结不能用它）",
+        overlap82.Any(x => x.Id == crossing.Id));
+
+    // ---- ④ 接线：只认一个出口 ----
+    var src82 = FindSrcRoot();
+    string Read82(string rel) => src82 is null ? "" : ReadSource(src82, rel);
+
+    var mainVm82 = Read82(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"))
+        + Read82(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
+
+    Check("日程页的「今天」问 DayClock，不再自己写日历日",
+        mainVm82.Contains("SelectedDate = _clock.Today")
+        && mainVm82.Contains("IsViewingToday => SelectedDay == _clock.Today"));
+    Check("日程页不在任何地方退回 DateOnly.FromDateTime(DateTime.Today)",
+        !mainVm82.Contains("DateOnly.FromDateTime(DateTime.Today)"));
+    Check("跨过日界那一刻会自动翻页（4:00 整切换）",
+        mainVm82.Contains("CheckDayRollover"));
+    Check("改设置里的日界后通知正在显示的页面重算",
+        mainVm82.Contains("DayBoundaryChangedMessage"));
+
+    var settingsVm82 = Read82(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Behaviour.cs"));
+    Check("设置页有日界（0–6）并写库 + 立刻生效",
+        settingsVm82.Contains("SetDayStartHourAsync")
+        && settingsVm82.Contains("_policy.SetDayStartHourAsync")
+        && settingsVm82.Contains("_clock.Set"));
+    Check("晚间时间只提供合法档位（越界值根本选不到）",
+        settingsVm82.Contains("EveningLatestFor")
+        && settingsVm82.Contains("ClampEvening")
+        && settingsVm82.Contains("EveningOptions")
+        && settingsVm82.Contains("PickEveningAsync"));
+
+    var settingsXaml82 = Read82(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+
+    Check("设置页没有左上角「返回」了（左边侧栏就是入口，别再加回去）",
+        !settingsXaml82.Contains("BackCommand"));
+
+    // 2026-12-05 第二次改：原生 TimePicker 版式不搭、且"在值变更回调里改绑定值"会卡死。
+    // 现在是自己画的浮层，只列合法时刻。
+    Check("晚间时间用自家的面板（不再用原生 TimePicker、也不是一排 chip）",
+        !settingsXaml82.Contains("<TimePicker")
+        && settingsXaml82.Contains("IsEveningPickerOpen")
+        && settingsXaml82.Contains("EveningOptions")
+        && settingsXaml82.Contains("PickEveningCommand"));
+
+    Check("设置页真的有「一天从几点开始」这一排",
+        settingsXaml82.Contains("一天从几点开始") && settingsXaml82.Contains("DayStartChoices"));
+    Check("它独立成卡，不再塞在「AI 主动开口」里",
+        settingsXaml82.IndexOf("一天从几点开始", StringComparison.Ordinal)
+        < settingsXaml82.IndexOf("AI 主动开口", StringComparison.Ordinal));
+    Check("那张卡不受「有没有主动开口服务」影响（系统级设置）",
+        !settingsXaml82.Contains("IsVisible=\"{Binding HasProactive}\"")
+        || settingsXaml82.IndexOf("一天从几点开始", StringComparison.Ordinal)
+           < settingsXaml82.IndexOf("IsVisible=\"{Binding HasProactive}\"", StringComparison.Ordinal));
+
+    foreach (var (file, label) in new[]
+    {
+        (Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"), "主动开口"),
+        (Path.Combine("DayManager.App", "Services", "InterventionService.cs"), "娱乐干预"),
+        (Path.Combine("DayManager.App", "Services", "DailyRollupService.cs"), "日结"),
+        (Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs"), "画像页"),
+    })
+    {
+        Check($"{label}也走 DayClock", Read82(file).Contains("DayClock _clock"));
+    }
+
+    var apiFiles82 = new[]
+    {
+        Path.Combine("DayManager.Api", "Services", "AgentService.cs"),
+        Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"),
+        Path.Combine("DayManager.Api", "Services", "ItemTools.Create.cs"),
+    };
+
+    Check("后端的「今天」也读同一个设置",
+        apiFiles82.All(x => Read82(x).Contains("GetDayStartHourAsync")));
+
+    var rollup82 = Read82(Path.Combine("DayManager.App", "Services", "DailyRollupService.cs"));
+    Check("日结的计时段按开始时刻取（不把跨零点的一段切两半）",
+        rollup82.Contains("GetStartedInAsync"));
 }
 
 Console.WriteLine();

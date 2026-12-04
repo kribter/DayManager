@@ -51,7 +51,10 @@ public partial class ItemTools
             return (Fail("create", "date 和 dueDate 只能给一个，别同时给。"), null);
         }
 
-        var day = ParseDate(action.Date) ?? DateOnly.FromDateTime(DateTime.Now);
+        // 没说日期就是"今天"——而这个今天必须按日界算（日界 4 点时，凌晨 1 点还是昨天）。
+        var day = ParseDate(action.Date)
+            ?? DayManager.Core.Planning.DayBoundary.Resolve(
+                DateTimeOffset.Now, await _policy.GetDayStartHourAsync(ct));
         var time = ParseTime(action.Time);
 
         // 阶段性目标不能同时是「只有截止日」：一个是不属于任何一天的壳，
@@ -116,8 +119,9 @@ public partial class ItemTools
         }
 
         // AddToDayAsync 不支持带项目（它是给用户手动添加用的），
-        // 所以项目归属和估时都在这里补一次写。
-        if (action.EstimateMinutes is > 0 || projectId is not null)
+        // 所以项目归属、估时、备注都在这里补一次写。
+        var notes = action.Notes?.Trim();
+        if (action.EstimateMinutes is > 0 || projectId is not null || !string.IsNullOrEmpty(notes))
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
             var entity = await db.Items.FirstAsync(x => x.Id == item.Id, ct);
@@ -131,6 +135,13 @@ public partial class ItemTools
             if (projectId is not null)
             {
                 entity.ProjectId = projectId;
+            }
+
+            if (!string.IsNullOrEmpty(notes))
+            {
+                // 上限和界面那边一致（4000）：超长的备注在卡片上只显示一行摘要，
+                // 但点开要能看全，所以留着不截。
+                entity.Notes = notes.Length > 4000 ? notes[..4000] : notes;
             }
 
             await db.SaveChangesAsync(ct);

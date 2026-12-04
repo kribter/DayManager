@@ -99,10 +99,13 @@
                                FontSize="13"
                                IsVisible="{Binding IsImportant}"
                                VerticalOptions="Center" />
+                        <!-- 标题单行截断：AI 以前会把材料塞进标题，一条占三行、清单没法扫。
+                             现在提示词已经要求标题 ≤20 字，这里是第二道保险。 -->
                         <Label Text="{Binding Title}"
                                TextColor="{Binding TitleColor}"
                                TextDecorations="{Binding TitleDecorations}"
                                FontSize="15"
+                               MaxLines="1"
                                LineBreakMode="TailTruncation"
                                VerticalOptions="Center" />
 
@@ -124,6 +127,11 @@
                     <!-- 第 2 行：形态词 · 预计（或实际）/ 计时 -->
                     <Label Text="{Binding Subtitle}"
                            Style="{StaticResource Caption}" />
+
+                    <!-- 推进：停在哪（写过才显示，是"下次从哪接着做"的种子） -->
+                    <Label Text="{Binding ProgressText}"
+                           Style="{StaticResource Caption}"
+                           IsVisible="{Binding HasProgress}" />
 
                     <!-- 第 3 行：note 摘要（有 note 才显示） -->
                     <Label Text="{Binding NoteSummary}"
@@ -374,8 +382,15 @@
             </ScrollView>
 
             <!-- 正常：左右分栏（今天｜以后） -->
-            <Grid IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}"
-                  ColumnDefinitions="*,Auto,*" ColumnSpacing="0">
+            <Grid x:Name="SplitGrid"
+                  IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}"
+                  ColumnSpacing="0">
+                <!-- 两栏宽度跟着比例走（可拖，见下面那条分隔条）。 -->
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{Binding LeftColumnWidth}" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="{Binding RightColumnWidth}" />
+                </Grid.ColumnDefinitions>
 
                 <!-- 左：今天 -->
                 <ScrollView Grid.Column="0" Padding="0,0,24,0">
@@ -392,6 +407,48 @@
                                     Style="{StaticResource ChipButton}"
                                     Command="{Binding ToggleTodayExpandedCommand}" />
                         </Grid>
+
+                    <!-- 今天还剩多少"没排时段"：这是拖延的根因，不是提醒不够 -->
+                    <Border IsVisible="{Binding HasUnplaced}"
+                            Padding="8,6"
+                            Stroke="{StaticResource ProgressOrange}"
+                            StrokeThickness="1">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="8" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="{Binding UnplacedText}"
+                                   Style="{StaticResource Caption}"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="现在排"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding PlaceUnplacedCommand}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 明显超载才说一句（不给精确余额——假精确会变成压力） -->
+                    <Border IsVisible="{Binding IsOverloaded}"
+                            Padding="8,6"
+                            Stroke="{StaticResource ProgressOrange}"
+                            StrokeThickness="1">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="8" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="{Binding OverloadText}"
+                                   Style="{StaticResource Caption}"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="怎么处理"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding ResolveOverloadCommand}" />
+                        </Grid>
+                    </Border>
+
+
 
                 <!-- ② 今天还没做的 -->
                 <VerticalStackLayout Spacing="8" Margin="12,0,0,0"
@@ -462,11 +519,16 @@
 
             </VerticalStackLayout>
             </ScrollView>
-                <!-- 分栏竖线 -->
-                <BoxView Grid.Column="1"
-                         WidthRequest="1"
-                         Color="{AppThemeBinding Light=#E5E5E5, Dark=#333333}"
-                         VerticalOptions="Fill" />
+                <!-- 分栏竖线（可拖：抓住这条线左右移动，比例会记住） -->
+                <Grid Grid.Column="1" WidthRequest="9" BackgroundColor="Transparent">
+                    <BoxView WidthRequest="1"
+                             HorizontalOptions="Center"
+                             VerticalOptions="Fill"
+                             Color="{AppThemeBinding Light=#E5E5E5, Dark=#333333}" />
+                    <Grid.GestureRecognizers>
+                        <PanGestureRecognizer PanUpdated="OnSplitPanUpdated" />
+                    </Grid.GestureRecognizers>
+                </Grid>
                 <!-- 右：以后 -->
                 <ScrollView Grid.Column="2" Padding="24,0,0,0">
                     <VerticalStackLayout Spacing="4">
@@ -604,6 +666,43 @@
                 Margin="0,0,20,20"
                 Command="{Binding OpenCreateCommand}" />
 
+
+        <!-- ============ 成就候选（学习类任务勾完成时问一句）============
+             设计定稿 2026-12-04 F：给一个**可改的候选**，不是静默生成。
+             浮层放在根 Grid 里面（放外面会盖住整页、或尺寸算错——踩过两次）。 -->
+        <Grid Grid.RowSpan="99"
+              IsVisible="{Binding IsAchievementPromptOpen}"
+              BackgroundColor="#66000000">
+            <Border Style="{StaticResource CardStyle}"
+                    Padding="16"
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    MaximumWidthRequest="420">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="记成一条成就？"
+                           Style="{StaticResource CardTitle}"
+                           FontSize="15" />
+                    <Label Text="{Binding AchievementCandidate}"
+                           FontSize="14" />
+                    <Label Text="这是你做成的事，会进你的展柜。普通买菜、交作业这种不会问。"
+                           Style="{StaticResource Caption}" />
+                    <HorizontalStackLayout Spacing="8">
+                        <Button Text="记下来"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding SaveAchievementCandidateCommand}" />
+                        <Button Text="改一下"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding EditAchievementCandidateCommand}" />
+                        <Button Text="不用"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding DismissAchievementPromptCommand}" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
 
     </Grid>
 

@@ -118,7 +118,47 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
                 .AddText(title)
                 .AddText(body);
 
-            if (kind == NoticeKind.RunawayTimer)
+            if (kind == NoticeKind.UpcomingTask)
+            {
+                // 定稿 5.3：左边 = 做一个动作（开始），右边 = 别管我（推后 10 分钟）。
+                builder
+                    .AddButton(new AppNotificationButton("开始")
+                        .AddArgument("action", "start")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("推后 10 分钟")
+                        .AddArgument("action", "delay")
+                        .AddArgument("app", appId));
+            }
+            else if (kind == NoticeKind.Standup)
+            {
+                builder
+                    .AddButton(new AppNotificationButton("起来走走")
+                        .AddArgument("action", "ok")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("再坐 30 分钟")
+                        .AddArgument("action", "later30")
+                        .AddArgument("app", appId));
+            }
+            else if (kind == NoticeKind.Proactive)
+            {
+                // 早晨计划 / 晚间总结 / 委托追问：一段话，按了只是"去读它"。
+                //
+                // 【为什么不是干预那套 5/10/30】那些按钮的意思是"先别拦我，X 分钟再说"，
+                // 而这里根本没有拦的动作可以延后——四个按钮按下去只会是四种什么都没发生。
+                // 左边「打开」把窗口叫到前面并切到对话页（那段话就存在那儿），
+                // 右边「知道了」纯收起，仍然符合"左边做动作、右边别管我"。
+                // 【为什么右边是「别再提」而不是「知道了」】右边那一格按定稿永远是"别管我"；
+                // 而"知道了"和点 X 收起是同一件事，占一个按钮不增加任何信息。
+                // 「别再提」是唯一能改变之后行为的动作，也保住了原来的整日赦免。
+                builder
+                    .AddButton(new AppNotificationButton("打开")
+                        .AddArgument("action", "open")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("别再提")
+                        .AddArgument("action", "snooze")
+                        .AddArgument("app", appId));
+            }
+            else if (kind == NoticeKind.RunawayTimer)
             {
                 // 忘停保护问的是"表还要不要继续走"，两个按钮对应两个动作。
                 // 这里不能沿用「知道了 / 今天别再提了」——用户按「知道了」
@@ -133,14 +173,26 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
             }
             else
             {
-                // 两个按钮就是需求里说的那两种收场：
-                // 「知道了」是这次到此为止；「今天别再提了」是今天都别再提。
-                // 后者的存在是这套功能能被长期留着的前提——没有赦免权的提醒，最终会被整个关掉。
+                // 【「等会儿」必须量化】（定稿：给选择，不给反问）
+                // 旧版只有「知道了 / 今天别再提」：前者等于什么都没做，后者太狠。
+                // 现实里最常见的是"我还在忙/我正看到一半，等一会儿"——
+                // 给他 5/10/30 三档具体时间，比让他自己回来重新触发一次有用得多。
+                // 右边仍然是「别管我」（整日赦免），符合"左做动作、右别管我"。
+                //
+                // 【文案为什么短到只有三个字】2026-12-04 实测截图：四个按钮挤在通知
+                // 那一条窄带里，系统按按钮均分宽度，「等 5 分钟」被折成两行（"等 5 分 / 钟"）。
+                // 按钮宽度我们控制不了，只能压字数；语义靠标题里的"你已经刷了 X 分钟"补。
                 builder
-                    .AddButton(new AppNotificationButton("知道了")
-                        .AddArgument("action", "ok")
+                    .AddButton(new AppNotificationButton("5 分钟")
+                        .AddArgument("action", "later5")
                         .AddArgument("app", appId))
-                    .AddButton(new AppNotificationButton("今天别再提了")
+                    .AddButton(new AppNotificationButton("10 分钟")
+                        .AddArgument("action", "later10")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("30 分钟")
+                        .AddArgument("action", "later30")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("别再提")
                         .AddArgument("action", "snooze")
                         .AddArgument("app", appId));
             }
@@ -203,7 +255,13 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
             {
                 "snooze" => NoticeAction.Snooze,
                 "keep" => NoticeAction.KeepGoing,
+                "later5" => NoticeAction.Later5,
+                "start" => NoticeAction.Start,
+                "delay" => NoticeAction.Delay,
+                "later10" => NoticeAction.Later10,
+                "later30" => NoticeAction.Later30,
                 "stop" => NoticeAction.Stopped,
+                "open" => NoticeAction.Open,
                 _ => NoticeAction.Dismissed
             }
             : NoticeAction.Dismissed;

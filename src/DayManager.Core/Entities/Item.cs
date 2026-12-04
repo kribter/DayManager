@@ -142,6 +142,15 @@ public class Item : SyncEntityBase
     /// </summary>
     public DateTimeOffset? AutoStoppedAt { get; set; }
 
+    /// <summary>
+    /// 停在哪（推进）：一句位置，比如「第三节第一段」「已改到第 4 题」。
+    ///
+    /// 【为什么是"位置"不是"百分比"】百分比要人自己估，估完还是个假数；
+    /// 一句位置下次打开就能接着做，而且能给下一个 10 分钟当种子。
+    /// 它是可选的：不写不影响完成，也不影响任何统计。
+    /// </summary>
+    public string? ProgressNote { get; set; }
+
     /// <summary>完成时间。统计完成分布、生成每日总结时要用。</summary>
     public DateTimeOffset? CompletedAt { get; set; }
 

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
+using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
 using DayManager.Data.Repositories;
 
@@ -24,6 +25,9 @@ public sealed partial class FocusSessionService : ObservableObject, IDisposable
     private readonly ChatRepository _chat;
     private readonly ProactiveDraftService _drafts;
 
+    /// <summary>日界：专注收尾那句草稿算哪一天，跟全系统同一个答案。</summary>
+    private readonly DayClock _clock;
+
     /// <summary>
     /// 一轮的时长。写死 10 分钟，不做设置项。
     ///
@@ -40,12 +44,14 @@ public sealed partial class FocusSessionService : ObservableObject, IDisposable
         ItemRepository items,
         IInterventionNotifier notifier,
         ChatRepository chat,
-        ProactiveDraftService drafts)
+        ProactiveDraftService drafts,
+        DayClock clock)
     {
         _items = items;
         _notifier = notifier;
         _chat = chat;
         _drafts = drafts;
+        _clock = clock;
     }
 
     /// <summary>
@@ -62,7 +68,7 @@ public sealed partial class FocusSessionService : ObservableObject, IDisposable
 
         var updated = await _items.SetStatusAsync(id, ItemStatus.InProgress);
 
-        var session = new FocusSession(id, title, minutes, _items, _notifier, _chat, _drafts);
+        var session = new FocusSession(id, title, minutes, _items, _notifier, _chat, _drafts, _clock);
         Sessions.Add(session);
 
         return updated;

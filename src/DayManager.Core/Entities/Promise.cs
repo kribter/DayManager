@@ -24,4 +24,16 @@ public class Promise : SyncEntityBase
 
     /// <summary>关联到哪个任务，可空。</summary>
     public Guid? RelatedItemId { get; set; }
+
+    /// <summary>靠时间到点，还是等某条任务做完。</summary>
+    public PromiseTriggerKind TriggerKind { get; set; } = PromiseTriggerKind.Time;
+
+    /// <summary>
+    /// TriggerKind = ItemDone 时，等的是哪条任务。
+    ///
+    /// 【为什么它和 RelatedItemId 分开】RelatedItemId 是"这条委托跟哪件事有关"（记账用）；
+    /// 这个是"什么事件发生才开口"（触发用）。两件事经常是同一条，但语义不能合并——
+    /// 合并之后，"关联"改了会顺手改掉触发条件，而界面上看不出这种改动。
+    /// </summary>
+    public Guid? TriggerItemId { get; set; }
 }

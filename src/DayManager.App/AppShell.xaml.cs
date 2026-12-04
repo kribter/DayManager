@@ -27,6 +27,8 @@ public partial class AppShell : Shell
 
     void OnNavTime(object? sender, TappedEventArgs e) => CurrentItem = TimeItem;
 
+    void OnNavMe(object? sender, TappedEventArgs e) => CurrentItem = MeItem;
+
     void OnNavSettings(object? sender, TappedEventArgs e) => CurrentItem = SettingsItem;
 
     /// <summary>
@@ -45,6 +47,7 @@ public partial class AppShell : Shell
         SetNav(NavSchedule, NavScheduleText, title == "日程");
         SetNav(NavProjects, NavProjectsText, title == "大任务");
         SetNav(NavTime, NavTimeText, title == "时间");
+        SetNav(NavMe, NavMeText, title == "我");
         SetNav(NavSettings, NavSettingsText, title == "设置");
     }
 

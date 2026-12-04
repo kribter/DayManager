@@ -55,6 +55,37 @@ public class WorkSegmentRepository
         return rows;
     }
 
+    /// <summary>
+    /// 取**开始时刻**落在 [from, to) 里的计时段。
+    ///
+    /// 【为什么日结要用这个，而不是上面的"有交集"（2026-12-05）】
+    /// 定稿：跨零点的计时**按开始时刻归属**，不把一段切两半。
+    /// 用"有交集"的话，一段 03:50–04:20 在日界 4 点时会同时落进两天：
+    /// 前一天算 30 分钟、后一天也算 30 分钟，同一次工作被记了两遍。
+    /// 按开始时刻取，它只属于 03:50 那一天。
+    /// （时间页的"时长占比"仍用有交集——那是"这段时间我有没有在做事"，
+    ///  和"这件事算哪天的成绩"是两回事。）
+    /// </summary>
+    public async Task<List<WorkSegment>> GetStartedInAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var rows = await db.WorkSegments
+            .Where(x => x.StartAt >= from && x.StartAt < to)
+            .ToListAsync(ct);
+
+        var now = DateTimeOffset.Now;
+        foreach (var row in rows)
+        {
+            row.EndAt ??= now;
+        }
+
+        return rows;
+    }
+
     /// <summary>某一条任务分了几段做完。冒烟测试用它验证「启动→暂停」是否真接上了 work_segments 表。</summary>
     public async Task<int> CountSegmentsAsync(Guid itemId, CancellationToken ct = default)
     {

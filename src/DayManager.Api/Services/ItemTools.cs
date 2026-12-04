@@ -34,16 +34,21 @@ public sealed partial class ItemTools
     private readonly ActionLogRepository _logs;
     private readonly ProjectRepository _projects;
 
+    /// <summary>日界（0–6）：AI 建日程时"今天"必须和界面同一个答案。</summary>
+    private readonly PolicyRepository _policy;
+
     public ItemTools(
         IDbContextFactory<AppDbContext> dbFactory,
         ItemRepository items,
         ActionLogRepository logs,
-        ProjectRepository projects)
+        ProjectRepository projects,
+        PolicyRepository policy)
     {
         _dbFactory = dbFactory;
         _items = items;
         _logs = logs;
         _projects = projects;
+        _policy = policy;
     }
 
     /// <summary>

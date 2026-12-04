@@ -11,6 +11,38 @@ namespace DayManager.Core.Planning;
 /// </summary>
 public static class RepeatRule
 {
+    /// <summary>每天。</summary>
+    public const string Daily = "FREQ=DAILY";
+
+    /// <summary>工作日（周一至周五）。</summary>
+    public const string Workdays = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
+
+    /// <summary>周末（周六日）。</summary>
+    public const string Weekend = "FREQ=WEEKLY;BYDAY=SA,SU";
+
+    /// <summary>
+    /// 界面上那三个预设：显示名 → RRule。
+    ///
+    /// 【为什么只有三个】设计定稿 B5：只做"每天 / 工作日 / 周末"，
+    /// 每周几、每月几暂缓。再多就是给一个没人用的旋钮加界面。
+    /// </summary>
+    public static readonly IReadOnlyList<(string Label, string Value)> Presets = new[]
+    {
+        ("每天", Daily),
+        ("工作日", Workdays),
+        ("周末", Weekend)
+    };
+
+    /// <summary>把某条记录现有的 RRule 认回预设名（认不回就返回 null）。</summary>
+    public static string? PresetLabelOf(string? rrule) => rrule switch
+    {
+        null or "" => null,
+        Daily => "每天",
+        Workdays => "工作日",
+        Weekend => "周末",
+        _ => null
+    };
+
     /// <summary>
     /// 判断 RRule 规则在某一天是否命中（该不该有实例）。
     /// rrule 为空 = 不重复（单次），返回 false，由调用方处理。

@@ -1,10 +1,14 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.Messaging;
+using DayManager.App.Messages;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Drawables;
 using DayManager.App.Services;
 using DayManager.Core.Ai;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
+using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
 using DayManager.Data.Repositories;
 
@@ -52,41 +56,279 @@ public partial class SettingsViewModel
     public bool HasProactive => _proactive is not null;
 
     public string ProactiveRuleText =>
-        "早晨（8–11 点首次启动）说今天的计划；有开始时间的日程提前 10 分钟提醒；"
-        + "21 点后说一句晚间总结；连着三天完成率不到三成时会来谈一次。"
+        "今天第一次看见你时打个招呼（口吻按时段变，不说错「早上好」）；"
+        + "有开始时间的日程提前 10 分钟提醒；你委托它到点问的事，到点会来问；"
+        + $"到 {EveningStartText} 说一句晚间总结；连着三天完成率不到三成时会来谈一次。"
         + "同一种一天只说一次，两次之间至少隔一小时。";
 
-    /// <summary>现在就让 AI 说一句（否则只能干等到晚上九点才知道它说得好不好）。</summary>
-    [RelayCommand]
-    private async Task TestProactiveAsync()
+    // ==================== 晚间总结时间 ====================
+
+    /// <summary>
+    /// 晚间总结的时刻。落库在 <c>proactive.evening_start</c>（HH:mm）。
+    ///
+    /// 【为什么是"点开一个只列合法时刻的面板"，而不是系统 TimePicker（2026-12-05 第二次改）】
+    /// 第一版是一排 chip（日界可调后涨到 14 个以上，横着排不下）；
+    /// 第二版换了 MAUI 的 <c>TimePicker</c>，结果两个问题：
+    ///   ① WinUI 那个滚轮/表盘和这个软件的版式完全不搭（用户原话"好丑"）；
+    ///   ② 它没有 min/max，选到越界值时要在 setter 里把值写回去，
+    ///      **在控件自己的值变更回调里改它绑定的值**会把原生选择器卡死（用户实测"卡死了"）。
+    /// 现在改成自己的面板：只列出日界之内、20:00 之后的时刻——
+    /// **非法时间根本选不到**，也就不存在"选完再纠回来"这一步。版式沿用卡片/chip 那套。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EveningStartText))]
+    public partial TimeSpan EveningStartTime { get; set; } = TimeSpan.FromHours(21.5);
+
+    /// <summary>行为说明里那句"到 X 说一句晚间总结"。</summary>
+    public string EveningStartText => ClockText(EveningStartTime);
+
+    partial void OnEveningStartTimeChanged(TimeSpan value)
     {
-        if (_proactive is null)
+        // 只在"值真的变了"时落库。这里**不做纠边界**：
+        // 能进来这个 setter 的值只来自两个地方——面板里合法的档位、或者从库里读出来的值
+        // （读的那条在 LoadPolicyAsync 里已经收过边界了）。少一条热路径就少一类卡死。
+        if (_suppressPolicySave)
         {
             return;
         }
 
-        ProactiveStatusText = "正在让 AI 想一句……";
+        _ = SavePolicyAsync(PolicyKeys.ProactiveEveningStart, ClockText(value));
+    }
 
-        try
+    /// <summary>一句话说清晚间时间能被日界卡到哪儿。</summary>
+    public string EveningLatestText =>
+        $"最晚能设到 {ProactiveDecider.EveningLatestFor(DayStartHour):HH:mm}——再往后就跨过日界，"
+        + "那句总结会被算进新的一天，说不出去。";
+
+    /// <summary>晚间时间面板是否打开。</summary>
+    [ObservableProperty]
+    public partial bool IsEveningPickerOpen { get; set; }
+
+    /// <summary>面板里列出的合法档位（跟着日界变，不含任何"说不出去"的时刻）。</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ChipChoice> EveningOptions { get; } = new();
+
+    [RelayCommand]
+    private void OpenEveningPicker()
+    {
+        RebuildEveningOptions();
+        IsEveningPickerOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseEveningPicker() => IsEveningPickerOpen = false;
+
+    /// <summary>
+    /// 选了某一档。参数是字符串（XAML 的 CommandParameter 永远是字符串，同一个坑踩过）。
+    /// </summary>
+    [RelayCommand]
+    private async Task PickEveningAsync(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) ||
+            !TimeOnly.TryParseExact(value, new[] { "HH:mm", "H:mm" },
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
         {
-            var kind = DateTime.Now.Hour is >= 8 and < 11
-                ? DayManager.Core.Proactive.ProactiveKind.Morning
-                : DateTime.Now.Hour >= 21
-                    ? DayManager.Core.Proactive.ProactiveKind.Evening
-                    : DayManager.Core.Proactive.ProactiveKind.LowRate;
-
-            var text = await _proactive.SpeakNowAsync(kind, markAsFired: false);
-
-            ProactiveStatusText = string.IsNullOrWhiteSpace(text)
-                ? _proactive.StatusText
-                : $"说了：{text}";
+            return;
         }
-        catch (Exception ex)
+
+        IsEveningPickerOpen = false;
+        EveningStartTime = parsed.ToTimeSpan();
+
+        // 值没变时 setter 里那条保存不会触发（属性没变），所以这里补一次，
+        // 保证"点回原来那一档"也算一次明确的选择。
+        await SavePolicyAsync(PolicyKeys.ProactiveEveningStart, ClockText(parsed.ToTimeSpan()));
+    }
+
+    /// <summary>
+    /// 按当前日界生成档位：晚上 20:00 起、每半小时一档，最后一档是"日界前一分钟"。
+    ///
+    /// 【为什么最后一档精确到分钟】日界 0 点时，用户想设的是"睡前最后一刻"（23:59），
+    /// 半小时粒度会把这一档丢掉。
+    /// </summary>
+    private void RebuildEveningOptions()
+    {
+        EveningOptions.Clear();
+
+        var hour = DayStartHour;
+        var latest = ProactiveDecider.EveningLatestFor(hour);
+        var current = ClockText(EveningStartTime);
+
+        int Offset(TimeOnly t) => ((t.Hour * 60 + t.Minute) - hour * 60 + 24 * 60) % (24 * 60);
+
+        var earliest = Offset(ProactiveDecider.EveningEarliest);
+        var last = Offset(latest);
+
+        for (var off = earliest; off < last; off += 30)
         {
-            CrashLogger.Write("试一句主动开口", ex);
-            ProactiveStatusText = $"没说出来：{ex.Message}";
+            AddEveningOption(new TimeOnly(((hour * 60 + off) % (24 * 60)) / 60,
+                ((hour * 60 + off) % (24 * 60)) % 60), current);
+        }
+
+        AddEveningOption(latest, current);
+    }
+
+    /// <summary>
+    /// 把晚间时间收进 [20:00, 日界前一分钟]。
+    ///
+    /// 【什么时候会用】只有两处：从库里读出来的历史值（可能是在旧日界下存的）、
+    /// 以及用户改了日界之后。面板本身只列合法档位，用不到它。
+    /// 【为什么用"离日界多少分钟"的偏移来比】区间跨午夜（20:00–24:00 + 00:00–日界），
+    /// 直接比大小会让 00:30 永远"小于 23:59"。
+    /// </summary>
+    private static TimeOnly ClampEvening(TimeOnly value, int dayStartHour)
+    {
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+
+        int Offset(TimeOnly t) => ((t.Hour * 60 + t.Minute) - hour * 60 + 24 * 60) % (24 * 60);
+
+        var earliest = Offset(ProactiveDecider.EveningEarliest);
+        var latest = Offset(ProactiveDecider.EveningLatestFor(hour));
+        var current = Offset(value);
+
+        var clamped = current < earliest ? earliest : current > latest ? latest : current;
+        var minuteOfDay = (hour * 60 + clamped) % (24 * 60);
+
+        return new TimeOnly(minuteOfDay / 60, minuteOfDay % 60);
+    }
+
+    private void AddEveningOption(TimeOnly value, string current)
+    {
+        var text = value.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        if (EveningOptions.Any(x => x.Value == text))
+        {
+            return;
+        }
+
+        EveningOptions.Add(new ChipChoice(text, text) { IsPicked = text == current });
+    }
+
+    /// <summary>HH:mm（本地化到分钟，不带秒——这个设置本来就只到分钟）。</summary>
+    private static string ClockText(TimeSpan value) =>
+        new TimeOnly(value.Hours, value.Minutes).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    // ==================== 起身提醒（默认关） ====================
+
+    [ObservableProperty]
+    public partial bool IsStandupOn { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StandupText))]
+    public partial int StandupMinutes { get; set; } = 90;
+
+    public string StandupText => $"连续坐满 {StandupMinutes} 分钟提醒一次";
+
+    public IReadOnlyList<int> StandupOptions { get; } = new[] { 60, 90, 120 };
+
+    partial void OnIsStandupOnChanged(bool value)
+    {
+        if (_suppressPolicySave)
+        {
+            return;
+        }
+
+        _ = SavePolicyAsync(PolicyKeys.StandupEnabled, value ? "true" : "false");
+    }
+
+    [RelayCommand]
+    private async Task SetStandupMinutesAsync(string value)
+    {
+        // 【为什么参数是 string 而不是 int】XAML 里 CommandParameter="90" 传的永远是字符串。
+        // 用 RelayCommand<int> 会在 CanExecute 阶段就抛 ArgumentException（实测：设置页一打开就崩），
+        // 因为 MAUI 会用那个字符串去问"这个命令能不能执行"。
+        if (!int.TryParse(value, out var minutes) || minutes <= 0)
+        {
+            return;
+        }
+
+        StandupMinutes = minutes;
+        await SavePolicyAsync(PolicyKeys.StandupMinutes, minutes.ToString());
+    }
+
+    // ==================== 一天从几点开始（日界） ====================
+
+    /// <summary>日界小时（0–6，0 = 日历日）。落库在 <c>day.start_hour</c>。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DayStartHourText))]
+    [NotifyPropertyChangedFor(nameof(EveningLatestText))]
+    public partial int DayStartHour { get; set; } = DayBoundary.DefaultStartHour;
+
+    /// <summary>一行说明当前档位。0 点单独解释一下，否则用户不知道"0 点"是什么意思。</summary>
+    public string DayStartHourText => DayStartHour == 0
+        ? "0 点：一天就是日历日（默认，睡前零点后就算新的一天）"
+        : $"{DayStartHour} 点：凌晨 {DayStartHour} 点前都算前一天（睡前都算今天）";
+
+    /// <summary>七个档位。</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ChipChoice> DayStartChoices { get; } = new();
+
+    /// <summary>
+    /// 改日界。**这是全系统的一条口径**，不是某一个页面的显示偏好。
+    ///
+    /// 【为什么改完要立即告诉正在跑的页面】设置保存后，日程页可能正停在
+    /// "旧今天"上。不通知它的话，界面显示旧今天、逾期滚入按新边界算，
+    /// 又变回这次要消灭的两套口径。
+    /// </summary>
+    [RelayCommand]
+    private async Task SetDayStartHourAsync(string value)
+    {
+        // XAML 的 CommandParameter 永远是字符串（同一个坑摔过一次，见 SetStandupMinutes）。
+        if (!int.TryParse(value, out var hour))
+        {
+            return;
+        }
+
+        hour = DayBoundary.ClampSetting(hour);
+
+        if (hour == DayStartHour)
+        {
+            return;
+        }
+
+        DayStartHour = hour;
+        _clock.Set(hour);
+
+        // 晚间时间可能因此越界（比如刚从 4 点调回 0 点，原来选的 00:30 就不成立了）：
+        // 收进边界并写回去，而不是留一个永远说不出去的值。
+        // 【为什么用抑制标志】赋值的 setter 会自己再走一遍保存，
+        // 这里只要一次写入，否则同一条设置会被写两次。
+        var previousEvening = EveningStartTime;
+        var clampedEvening = ClampEvening(TimeOnly.FromTimeSpan(previousEvening), hour);
+
+        _suppressPolicySave = true;
+        EveningStartTime = clampedEvening.ToTimeSpan();
+        RebuildDayStartChoices();
+        _suppressPolicySave = false;
+        IsEveningPickerOpen = false;
+
+        if (clampedEvening.ToTimeSpan() != previousEvening)
+        {
+            await SavePolicyAsync(PolicyKeys.ProactiveEveningStart, ClockText(clampedEvening.ToTimeSpan()));
+        }
+
+        // 专用方法里已经带 0–6 收边界和来源标记，不要再走一遍通用的 SavePolicyAsync。
+        await _policy.SetDayStartHourAsync(hour);
+
+        // 界面跟着重算"今天"。
+        WeakReferenceMessenger.Default.Send(new DayBoundaryChangedMessage());
+    }
+
+    /// <summary>按当前日界重建七个档位。</summary>
+    private void RebuildDayStartChoices()
+    {
+        DayStartChoices.Clear();
+
+        for (var hour = 0; hour <= DayBoundary.MaxSettingHour; hour++)
+        {
+            DayStartChoices.Add(new ChipChoice(hour == 0 ? "0 点（日历日）" : $"{hour} 点", hour.ToString())
+            {
+                IsPicked = hour == DayStartHour
+            });
         }
     }
+
+    // ==================== 娱乐超时提醒的其余部分 ====================
+
+    private bool _suppressPolicySave;
+    private bool _policyLoaded;
 
     partial void OnIsProactiveOnChanged(bool value)
     {
@@ -97,9 +339,6 @@ public partial class SettingsViewModel
 
         _ = SavePolicyAsync(PolicyKeys.ProactiveEnabled, value ? "true" : "false");
     }
-
-    private bool _suppressPolicySave;
-    private bool _policyLoaded;
 
     partial void OnIsReminderOnChanged(bool value)
     {
@@ -144,6 +383,28 @@ public partial class SettingsViewModel
             return;
         }
 
+        await ShowNoticeFailedAsync();
+    }
+
+    /// <summary>
+    /// 发一条「AI 主动开口」样式的测试通知（打开 / 别再提）。
+    ///
+    /// 【为什么要多这一个按钮】那套按钮一天才出现一两次，而"文字折成两行"
+    /// 只有真机看得见；等自然出现再发现，代价是一整天的排版难看。
+    /// </summary>
+    [RelayCommand]
+    private async Task SendProactiveTestNoticeAsync()
+    {
+        if (_intervention?.SendProactiveTestNotice() == true)
+        {
+            return;
+        }
+
+        await ShowNoticeFailedAsync();
+    }
+
+    private async Task ShowNoticeFailedAsync()
+    {
         var page = CurrentPage;
         if (page is not null)
         {
@@ -151,6 +412,39 @@ public partial class SettingsViewModel
                 "没发出去",
                 "系统通知被拦住了。到 Windows 设置 → 系统 → 通知里看看 DayManager 是不是被关掉或静音了。",
                 "好");
+        }
+    }
+
+    /// <summary>现在就让 AI 说一句（否则只能干等到晚上九点才知道它说得好不好）。</summary>
+    [RelayCommand]
+    private async Task TestProactiveAsync()
+    {
+        if (_proactive is null)
+        {
+            return;
+        }
+
+        ProactiveStatusText = "正在让 AI 想一句……";
+
+        try
+        {
+            // 手动测试只是"让它说一句"，场合按当前时段挑一个像样的即可。
+            var now = DateTimeOffset.Now;
+            var kind = ProactiveDecider.IsEveningDue(
+                    now, ProactiveDecider.DefaultEveningStart, _clock.StartHour)
+                ? ProactiveKind.Evening
+                : ProactiveKind.Morning;
+
+            var text = await _proactive.SpeakNowAsync(kind, markAsFired: false);
+
+            ProactiveStatusText = string.IsNullOrWhiteSpace(text)
+                ? _proactive.StatusText
+                : $"说了：{text}";
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("试一句主动开口", ex);
+            ProactiveStatusText = $"没说出来：{ex.Message}";
         }
     }
 
@@ -168,11 +462,31 @@ public partial class SettingsViewModel
             var enabled = await _policy.GetBoolAsync(PolicyKeys.InterventionEnabled, true);
             var threshold = await _policy.GetIntAsync(PolicyKeys.ThresholdMinutes, 30);
             var proactive = await _policy.GetBoolAsync(PolicyKeys.ProactiveEnabled, true);
+            var eveningStart = await _policy.GetRawAsync(PolicyKeys.ProactiveEveningStart);
+            var standupOn = await _policy.GetBoolAsync(PolicyKeys.StandupEnabled, false);
+            var standupMinutes = await _policy.GetIntAsync(PolicyKeys.StandupMinutes, 90);
+            var dayStartHour = await _policy.GetDayStartHourAsync();
 
             _suppressPolicySave = true;
             IsReminderOn = enabled;
             ThresholdMinutes = threshold;
             IsProactiveOn = proactive;
+
+            // 存进去的值可能在新日界下越界（比如以前存过 00:30，现在日界是 0 点）：
+            // 收进边界再显示，否则面板里一个当前档位都不亮。
+            var evening = TimeOnly.TryParseExact(eveningStart, new[] { "HH:mm", "H:mm" },
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedEvening)
+                ? parsedEvening
+                : ProactiveDecider.DefaultEveningStart;
+
+            EveningStartTime = ClampEvening(evening, dayStartHour).ToTimeSpan();
+
+            IsStandupOn = standupOn;
+            StandupMinutes = standupMinutes;
+            DayStartHour = dayStartHour;
+
+            // 日界档位按读出来的值重建；晚间面板的档位在打开时才生成（依赖日界）。
+            RebuildDayStartChoices();
             _suppressPolicySave = false;
 
             if (_proactive is not null)
@@ -188,5 +502,4 @@ public partial class SettingsViewModel
 
     private static Page? CurrentPage =>
         Application.Current?.Windows.Count > 0 ? Application.Current.Windows[0].Page : null;
-
 }

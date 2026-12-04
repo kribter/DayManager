@@ -5,6 +5,7 @@ using DayManager.App.Services;
 using DayManager.Core.Ai;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
+using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
 using DayManager.Data.DbBackup;
 using DayManager.Data.Export;
@@ -25,7 +26,7 @@ namespace DayManager.App.ViewModels;
 /// Tab 的顺序是优先级的表达（对话放第一）。设置不是工作流目的地，
 /// 是"偶尔去一次"的地方——占一个 Tab 等于天天给它留着一块没人看的位子。
 /// 所以和「拆解」一样注册成普通页面，从时间页底部一行入口进来，
-/// 系统的返回箭头和底部 Tab 都还在。
+/// 左侧侧边栏就是入口，来回都走它。
 /// </summary>
 public partial class SettingsViewModel : ObservableObject
 {
@@ -33,6 +34,9 @@ public partial class SettingsViewModel : ObservableObject
     private readonly AiSettings _ai;
     private readonly ApiClient? _api;
     private readonly AvatarService _avatars;
+
+    /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
+    private readonly DayClock _clock;
 
     /// <summary>
     /// 托盘与开机自启。可空：这是 Windows 特有的能力，
@@ -49,6 +53,7 @@ public partial class SettingsViewModel : ObservableObject
         PolicyRepository policy,
         AiSettings ai,
         AvatarService avatars,
+        DayClock clock,
         ApiClient? api = null,
         IWindowShell? shell = null,
         IAutoStartService? autoStart = null,
@@ -64,6 +69,7 @@ public partial class SettingsViewModel : ObservableObject
         _ai = ai;
         _api = api;
         _avatars = avatars;
+        _clock = clock;
         _shell = shell;
         _autoStart = autoStart;
         _theme = theme ?? new ThemeService(policy);
@@ -84,11 +90,10 @@ public partial class SettingsViewModel : ObservableObject
                 });
         }
 
-        // 娱乐提醒 / 主动开口设置从库里读一次（构造函数不能 await，后台跑）。
-        if (_intervention is not null || _proactive is not null)
-        {
-            _ = LoadPolicyAsync();
-        }
+        // 设置从库里读一次（构造函数不能 await，后台跑）。
+        // 【为什么不再按"有没有干预/主动开口"来条件加载】2026-12-05 起「一天从几点开始」
+        // 是一张独立的系统卡，任何平台都要能改——它不属于那两个可选服务。
+        _ = LoadPolicyAsync();
     }
 
     // ==================== AI 接入（密钥） ====================
@@ -384,17 +389,8 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// 返回上一页。
-    ///
-    /// 【为什么自己做返回按钮而不是用系统导航栏】
-    /// 大任务详情页踩过一次：系统那个箭头又小又浅，
-    /// 而"进了设置出不来"是最让人怀疑自己点错的一类体验。
-    /// 详见 ProjectDetailPage.xaml 顶部的说明。
-    /// </summary>
-    [RelayCommand]
-    private async Task BackAsync() => await Shell.Current.GoToAsync("..");
-
+    // 【2026-12-05 删掉 BackCommand】设置页是侧边栏的常驻入口，
+    // 左边点一下就能来回；左上角再放一个「< 返回」是同一个动作的第二遍。
     private async Task SavePolicyAsync(string key, string value)
     {
         try

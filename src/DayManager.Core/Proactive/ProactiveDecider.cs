@@ -1,3 +1,5 @@
+using DayManager.Core.Planning;
+
 namespace DayManager.Core.Proactive;
 
 /// <summary>
@@ -36,6 +38,16 @@ public enum ProactiveKind
     Nudge = 5,
 
     /// <summary>
+    /// 委托到点：他让你「到点问我」的那件事，时间到了。
+    ///
+    /// 【为什么单独一种，而不是并在日程前提醒里】
+    /// 话的来源不同：日程前提醒说的是"你排的事要开始了"，
+    /// 这条说的是"你让我问你的那件事"。混在一起，模型会把它说成催促，
+    /// 而委托的全部意思是"我记着你说过的话"。
+    /// </summary>
+    FollowUp = 7,
+
+    /// <summary>
     /// 专注到点：一轮「先做 10 分钟」跑完时的收尾。
     ///
     /// 【为什么它要单独算一种场合，而不是沿用 nudge】
@@ -72,6 +84,9 @@ public sealed record ProactiveUpcoming(
     string? MinimalStep,
     DateTimeOffset StartAt);
 
+/// <summary>一条到点的委托。</summary>
+public sealed record ProactiveDelegation(Guid PromiseId, string Content, DateTimeOffset DueAt);
+
 /// <summary>
 /// 某一天的完成情况。
 ///
@@ -96,8 +111,43 @@ public sealed record ProactiveContext
     /// <summary>上一次开口的时刻。用来做冷却，避免几种话挤在一起说。</summary>
     public DateTimeOffset? LastFiredAt { get; init; }
 
+    /// <summary>
+    /// 他现在是不是真的在用电脑（采集器最近几分钟还有记录）。
+    ///
+    /// 【为什么必须这个条件】开机自启时程序先起来了、人还没坐过来。
+    /// 那时说"早上好，今天你有三件事"是说给空房间听的——等他回来，
+    /// 那句话既过期又尴尬。只有"看见他"才打招呼。
+    /// </summary>
+    public bool ActiveNow { get; init; }
+
+    /// <summary>
+    /// 晚间总结的时刻（默认 21:30，设置里可改，上限是「日界那一刻」）。
+    ///
+    /// 【为什么上限跟着日界走（2026-12-05）】日界 0 点时只能设到 23:59；
+    /// 设 4 点可以到 03:59。否则 00:30 的"晚间总结"在 0 点边界下会被算进新的一天，
+    /// 那一条永远说不出去了。
+    /// </summary>
+    public TimeOnly EveningStart { get; init; } = ProactiveDecider.DefaultEveningStart;
+
+    /// <summary>
+    /// 判定用的日界（0–6 点，默认 0）。
+    ///
+    /// 【为什么放进来而不是让 Decider 自己读设置】
+    /// 它是纯函数：同一个时刻 + 同一个日界 → 同一个结论，冒烟才能把任意组合都跑一遍。
+    /// 服务那边从 <c>DayClock</c> 拿值传进来。
+    /// </summary>
+    public int DayStartHour { get; init; } = DayBoundary.DefaultStartHour;
+
     /// <summary>还没提醒过的、即将开始的日程。</summary>
     public IReadOnlyList<ProactiveUpcoming> Upcoming { get; init; } = Array.Empty<ProactiveUpcoming>();
+
+    /// <summary>
+    /// 已经到点、还没开口的委托（他让你到点问他的事）。
+    ///
+    /// 【为什么按"到点"筛，而不是把全部委托都传进来】
+    /// 没到点就开口等于提前打扰，而且判定层不该知道"委托"这个概念之外的任何事。
+    /// </summary>
+    public IReadOnlyList<ProactiveDelegation> DueDelegations { get; init; } = Array.Empty<ProactiveDelegation>();
 
     /// <summary>
     /// 最近几天（不含今天）的完成情况，按日期升序。
@@ -109,8 +159,13 @@ public sealed record ProactiveContext
 /// <summary>判定结果。</summary>
 /// <param name="Kind">要开口的场合。</param>
 /// <param name="ItemId">场合为「日程前提醒」时，是那一条的 id；否则为空。</param>
+/// <param name="PromiseId">场合为「委托到点」时，是哪一条委托；否则为空。</param>
 /// <param name="Reason">没开口的原因。</param>
-public sealed record ProactiveDecision(ProactiveKind Kind, Guid? ItemId, ProactiveSkipReason Reason)
+public sealed record ProactiveDecision(
+    ProactiveKind Kind,
+    Guid? ItemId,
+    ProactiveSkipReason Reason,
+    Guid? PromiseId = null)
 {
     /// <summary>要不要开口。</summary>
     public bool ShouldSpeak => Kind != ProactiveKind.None;
@@ -135,12 +190,94 @@ public sealed record ProactiveDecision(ProactiveKind Kind, Guid? ItemId, Proacti
 /// </summary>
 public static class ProactiveDecider
 {
-    /// <summary>早晨计划的窗口：[8:00, 11:00)。</summary>
-    public const int MorningStartHour = 8;
-    public const int MorningEndHour = 11;
+    /// <summary>
+    /// 口吻的分界点：5 点起叫"早晨"，11 点起"下午"，18 点起"傍晚"。
+    ///
+    /// 【为什么这三个数是死的，不跟日界走（2026-12-05 拆开）】
+    /// 以前 `DayStartHour = 5` 一个常量同时干两件事：算"今天是哪一天"、以及
+    /// "几点起说早上好"。日界一变成可调（用户会设 4 点），4 点就会被叫成"早晨"——
+    /// 凌晨四点说"早上好"是错的。所以口吻用固定的 5 / 11 / 18，
+    /// 日界只负责日期归属（见 <see cref="ProactiveContext.DayStartHour"/>）。
+    /// </summary>
+    public const int GreetingMorningStart = 5;
 
-    /// <summary>晚间总结从 21:00 开始。</summary>
-    public const int EveningStartHour = 21;
+    /// <summary>口吻分界：11 点起算"下午"。</summary>
+    public const int GreetingAfternoonStart = 11;
+
+    /// <summary>口吻分界：18 点起算"傍晚"。</summary>
+    public const int GreetingEveningStart = 18;
+
+    /// <summary>
+    /// 晚间总结的默认时刻（21:30）。
+    ///
+    /// 【为什么可配】人的睡前时间差别很大；把它写死成 21:00，
+    /// 对熬夜的人偏早、对早睡的人偏晚。范围 20:00–「日界那一刻的前一分钟」
+    /// （见 <see cref="NormalizeEveningStart"/>）。
+    /// </summary>
+    public static readonly TimeOnly DefaultEveningStart = new(21, 30);
+
+    /// <summary>晚间时间允许的范围下限（晚上八点收工，再早就不是"晚间总结"了）。</summary>
+    public static readonly TimeOnly EveningEarliest = new(20, 0);
+
+    /// <summary>
+    /// 把用户填的晚间时间收进允许范围：[20:00, 日界那一刻)。
+    ///
+    /// 【为什么不是直接拒绝非法值】设置项来自策略库（字符串），历史值、手改值都可能越界。
+    /// 收进边界比让整条判断崩掉好——最坏结果只是"时间不太合他意"，而不是"晚上不说话"。
+    ///
+    /// 【为什么上限是"日界那一刻"（2026-12-05）】
+    /// 晚间总结必须落在**它自己那个逻辑日**里。日界 4 点时，
+    /// 03:59 仍属于前一天的晚上，所以可以设；04:00 已经是新的一天，设了也永远说不出去。
+    /// 日界 0 点 → 只能到 23:59。用户 12-05 的验收原话就是这个。
+    ///
+    /// 【为什么用"从日界起算的偏移"来比，而不是直接比大小】
+    /// 允许区间跨越午夜（20:00–24:00 和 00:00–日界前）。直接比 21:30 与 23:59 这种
+    /// 会漏掉 00:30，直接比 00:30 与 23:59 又会永远为真。换算成"离日界多少分钟"
+    /// 之后，区间就变成一条直的，判断只有一句。
+    /// </summary>
+    public static TimeOnly NormalizeEveningStart(
+        TimeOnly value, int dayStartHour = DayBoundary.DefaultStartHour)
+    {
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+
+        var offset = ((value.Hour * 60 + value.Minute) - hour * 60 + 24 * 60) % (24 * 60);
+        var earliestOffset = ((EveningEarliest.Hour * 60) - hour * 60 + 24 * 60) % (24 * 60);
+
+        return offset >= earliestOffset ? value : DefaultEveningStart;
+    }
+
+    /// <summary>
+    /// 晚间时间能设到的最晚一刻（日界前一分钟）：日界 0 → 23:59，日界 4 → 03:59。
+    /// 设置页拿它写一句"最晚能到 X"，也用它生成可点的档位。
+    /// </summary>
+    public static TimeOnly EveningLatestFor(int dayStartHour)
+    {
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+        var earliestOffset = ((EveningEarliest.Hour * 60) - hour * 60 + 24 * 60) % (24 * 60);
+        var latestOffset = 24 * 60 - 1;
+
+        // 日界 6 点时 20:00 已经越过了 05:59 的上限：这时"晚间"整个不成立，
+        // 退回默认时刻，别返回一个比上限还晚的值。
+        return latestOffset >= earliestOffset
+            ? MinuteOfDay((hour * 60 + latestOffset) % (24 * 60))
+            : DefaultEveningStart;
+    }
+
+    private static TimeOnly MinuteOfDay(int minutes) => new(minutes / 60, minutes % 60);
+
+    /// <summary>
+    /// 这一刻打招呼该用什么口吻：早晨 / 下午 / 傍晚。
+    ///
+    /// 【为什么按这个切】5–11 说"早上好"不奇怪，11–18 再说就是错的；
+    /// 18–21 是"今天还剩…"最自然的时段；21 点后并进晚间总结，不再单独打招呼。
+    /// 这条规则写在 Core，界面/AI 不各写一遍。
+    /// </summary>
+    public static string GreetingSlot(DateTimeOffset now) => now.Hour switch
+    {
+        >= GreetingMorningStart and < GreetingAfternoonStart => "早晨",
+        >= GreetingAfternoonStart and < GreetingEveningStart => "下午",
+        _ => "傍晚"
+    };
 
     /// <summary>日程前提醒提前多少分钟。</summary>
     public const int BeforeMinutes = 10;
@@ -202,6 +339,20 @@ public static class ProactiveDecider
             }
         }
 
+        // ② 委托到点：他让我问的事，到点了。**不受冷却管**——
+        // 和日程前提醒同理，它只在"到点之后的一小段时间"里成立，
+        // 被 60 分钟冷却挡掉就再也不会说了（委托还挂在账上，用户只会觉得它忘了）。
+        // 它天然被限制：每条委托只开口一次，说完系统就结账。
+        var dueDelegation = ctx.DueDelegations
+            .OrderBy(x => x.DueAt)
+            .FirstOrDefault();
+
+        if (dueDelegation is not null)
+        {
+            return new ProactiveDecision(
+                ProactiveKind.FollowUp, null, ProactiveSkipReason.None, dueDelegation.PromiseId);
+        }
+
         // 冷却：刚说过就别再说。只管剩下那几种"什么时候说都行"的场合。
         if (ctx.LastFiredAt is { } last &&
             ctx.Now - last < TimeSpan.FromMinutes(CooldownMinutes))
@@ -209,27 +360,59 @@ public static class ProactiveDecider
             return ProactiveDecision.Skip(ProactiveSkipReason.CoolingDown);
         }
 
-        var hour = ctx.Now.Hour;
-
-        // ② 早晨计划。
-        if (hour >= MorningStartHour && hour < MorningEndHour && !fired.Contains(ProactiveKind.Morning))
-        {
-            return ProactiveDecision.Speak(ProactiveKind.Morning);
-        }
-
-        // ③ 晚间总结。
-        if (hour >= EveningStartHour && !fired.Contains(ProactiveKind.Evening))
+        // ③ 晚间总结：到点后（或错过之后）第一次轮询就说。
+        //
+        // 【为什么晚间排在早晨前面判】
+        // 21 点后不再单独打招呼（设计定稿 E1）。如果先判早晨，
+        // 一个晚上 22 点才打开电脑的人会先收到"今天你有…"，然后才收到总结——
+        // 同一件事说两遍，而且第一句还是错的。
+        if (!fired.Contains(ProactiveKind.Evening) && IsEveningDue(ctx.Now, ctx.EveningStart, ctx.DayStartHour))
         {
             return ProactiveDecision.Speak(ProactiveKind.Evening);
         }
 
-        // ④ 连续几天完成率很低。
+        // ④ 第一次打招呼：今天还没打过 + 现在他人在。
+        //   不设"几点到几点"的窗口，问的是"今天第一次看见他"。
+        if (!fired.Contains(ProactiveKind.Morning)
+            && ctx.ActiveNow
+            && !IsEveningDue(ctx.Now, ctx.EveningStart, ctx.DayStartHour))
+        {
+            return ProactiveDecision.Speak(ProactiveKind.Morning);
+        }
+
+        // ⑤ 连续几天完成率很低。
         if (!fired.Contains(ProactiveKind.LowRate) && IsConsistentlyLow(ctx.RecentDays))
         {
             return ProactiveDecision.Speak(ProactiveKind.LowRate);
         }
 
         return ProactiveDecision.Skip(ProactiveSkipReason.NothingToSay);
+    }
+
+    /// <summary>
+    /// 这一刻该不该说晚间总结了。
+    ///
+    /// 【为什么不能直接比"当前时刻 ≥ 21:30"】
+    /// 晚间时间允许设到半夜之后（20:00–02:00）。设成 00:30 时，
+    /// 直接比时间大小会在当晚 20:00 就判成"到点了"（20:00 ≥ 00:30 为真）。
+    /// 所以要把它锚在**逻辑日的起点**上：先算出今天的 5:00，
+    /// 再加上"晚间时刻离起点多久"（20:00–24:00 是当天内，00:00–02:00 属于次日凌晨）。
+    /// 错过也不补发到第二天：凌晨 5 点一过，逻辑日就换了。
+    /// </summary>
+    public static bool IsEveningDue(
+        DateTimeOffset now, TimeOnly eveningStart, int dayStartHour = DayBoundary.DefaultStartHour)
+    {
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+        var start = NormalizeEveningStart(eveningStart, hour);
+
+        var minutesFromDayStart = ((start.Hour * 60 + start.Minute) - hour * 60 + 24 * 60) % (24 * 60);
+
+        // 先找到"现在属于哪个逻辑日"（日界之前的小时仍算前一天），
+        // 否则 00:35 在日界 4 点时会被算成新一天的开头，晚间就永远判不到点。
+        var (dayStart, _) = DayBoundary.RangeOf(DayBoundary.Resolve(now, hour), hour);
+        var dueAt = dayStart.AddMinutes(minutesFromDayStart);
+
+        return now >= dueAt;
     }
 
     /// <summary>

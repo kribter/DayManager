@@ -21,24 +21,16 @@
       而设置不是工作流目的地，是"偶尔去一次"的地方。
       和大任务详情页一样注册成普通页面：进得去也出得来。
 
-      【为什么返回按钮自己做】
-      系统导航栏那个箭头又小又浅，详情页踩过一次。
-      这一页唯一的出口要一眼看得见，所以放左上、用 BackButton 样式。
+      【为什么没有返回按钮（2026-12-05 删）】
+      这一页现在是侧边栏的一项，点左边的「设置」就能来回，左上角再放一个「< 返回」
+      是同一个动作的第二遍。它原来存在是因为设置页是从时间页"钻"进去的，
+      现在有了常驻入口，那个按钮就成了噪音。
       ============================================================
     -->
 
-    <Grid RowDefinitions="Auto,*"
-          Padding="18,14,18,0"
-          RowSpacing="12">
+    <Grid Padding="18,14,18,0">
 
-        <!-- 第 0 行：返回 -->
-        <Button Grid.Row="0"
-                Text="&lt; 返回"
-                Style="{StaticResource BackButton}"
-                Command="{Binding BackCommand}"
-                HorizontalOptions="Start" />
-
-        <ScrollView Grid.Row="1">
+        <ScrollView>
             <VerticalStackLayout Spacing="0">
 
                 <Label Text="AI 设置"
@@ -213,14 +205,27 @@
                         <Label Text="外观"
                                Style="{StaticResource CardTitle}" />
 
-                        <HorizontalStackLayout Spacing="12">
-                            <RadioButton Content="浅色"
-                                         IsChecked="True"
-                                         IsEnabled="False" />
-                            <Label Text="深色模式暂未支持，后续再开"
-                                   Style="{StaticResource Caption}"
-                                   VerticalOptions="Center" />
-                        </HorizontalStackLayout>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                <Label Text="深色界面"
+                                       VerticalOptions="Center" />
+                                <Border Padding="5,1"
+                                        Stroke="{StaticResource MutedText}"
+                                        StrokeThickness="1"
+                                        VerticalOptions="Center">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="9" />
+                                    </Border.StrokeShape>
+                                    <Label Text="实验性"
+                                           FontSize="10"
+                                           TextColor="{StaticResource MutedText}" />
+                                </Border>
+                            </HorizontalStackLayout>
+                            <Switch Grid.Column="1"
+                                    IsToggled="{Binding IsExperimentalDark}" />
+                        </Grid>
+                        <Label Text="开了就是全局深色。有些页面还没逐个调过对比度，可能不好看——先收集问题，别指望它完美。"
+                               Style="{StaticResource Caption}" />
                     </VerticalStackLayout>
                 </Border>
 
@@ -340,10 +345,82 @@
                                 </Button.Triggers>
                             </Button>
                         </HorizontalStackLayout>
-                        <Button Text="发一条测试通知"
-                                Style="{StaticResource ChipButton}"
-                                HorizontalOptions="Start"
-                                Command="{Binding SendTestNoticeCommand}" />
+                        <HorizontalStackLayout Spacing="6">
+                            <Button Text="测试干预通知"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding SendTestNoticeCommand}" />
+                            <Button Text="测试主动开口通知"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding SendProactiveTestNoticeCommand}" />
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- ================= 起身提醒（健康，默认关） ================= -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="起身提醒"
+                                   Style="{StaticResource CardTitle}"
+                                   VerticalOptions="Center" />
+                            <Switch Grid.Column="1"
+                                    IsToggled="{Binding IsStandupOn}" />
+                        </Grid>
+                        <Label Text="连续坐在电脑前太久时提醒一句。默认关——这条管的是身体，不是你的日程。"
+                               Style="{StaticResource Caption}" />
+                        <HorizontalStackLayout Spacing="6">
+                            <Button Text="60 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="60" />
+                            <Button Text="90 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="90" />
+                            <Button Text="120 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="120" />
+                        </HorizontalStackLayout>
+                        <Label Text="{Binding StandupText}"
+                               Style="{StaticResource Caption}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- ================= 一天从几点开始（日界，独立卡） =================
+                     2026-12-05：这张卡不属于「AI 主动开口」——它是全系统的一条口径：
+                     日程页的「今天」、完成率、每天的任务封账、提醒判定、甚至晚间总结的上限，
+                     全都跟着它走。塞在主动开口卡里会让人以为"关掉主动开口它就不生效了"，
+                     也会让人在找"今天算到几点"时想不到去 AI 那一格里翻。
+                     默认 0 点 = 日历日，不改变任何人的现状。 -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="一天从几点开始"
+                               Style="{StaticResource CardTitle}" />
+                        <Label Text="睡前都算今天：日程页的「今天」、完成率、每天的任务封账、提醒判定都用这一条。默认 0 点就是日历日。"
+                               Style="{StaticResource Caption}" />
+                        <Label Text="{Binding DayStartHourText}"
+                               Style="{StaticResource Caption}" />
+                        <HorizontalStackLayout Spacing="6"
+                                               BindableLayout.ItemsSource="{Binding DayStartChoices}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipChoice">
+                                    <Button Text="{Binding Text}"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SetDayStartHourCommand}"
+                                            CommandParameter="{Binding Value}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsPicked}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
                     </VerticalStackLayout>
                 </Border>
 
@@ -367,6 +444,23 @@
                         <Label Text="{Binding ProactiveRuleText}"
                                Style="{StaticResource Caption}" />
 
+                        <!-- 晚间总结时间：点开一个只列合法时刻的面板。
+                             【为什么不是系统 TimePicker】试过，两个问题：WinUI 那个滚轮和本软件版式
+                             完全不搭（"好丑"）；它没有 min/max，选到越界值要把值写回去，
+                             而在控件自己的值变更回调里改它绑定的值会把原生选择器卡死（"卡死了"）。
+                             现在这个面板只列日界之内、20:00 之后的时刻——非法时间根本选不到。 -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Label Text="晚间总结时间"
+                                   Style="{StaticResource Caption}"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="{Binding EveningStartText}"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding OpenEveningPickerCommand}" />
+                        </Grid>
+                        <Label Text="{Binding EveningLatestText}"
+                               Style="{StaticResource Caption}" />
+
                         <Label Text="{Binding ProactiveStatusText}"
                                Style="{StaticResource Caption}" />
 
@@ -378,5 +472,62 @@
                 </Border>
             </VerticalStackLayout>
         </ScrollView>
+
+        <!-- ========== 晚间时间面板（2026-12-05：避开原生 TimePicker 的坑） ==========
+             只列合法档位：日界之前、20:00 之后的半小时档 + 最后一档"日界前一分钟"。
+             遮罩点一下 = 取消；点卡片内部不会冒泡到遮罩（两个平级元素，不是嵌套手势）。 -->
+        <Grid IsVisible="{Binding IsEveningPickerOpen}">
+            <BoxView Color="#66000000">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseEveningPickerCommand}" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
+            <Border Style="{StaticResource CardStyle}"
+                    Padding="16,14"
+                    Margin="24"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    WidthRequest="280">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="14" />
+                </Border.StrokeShape>
+
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="几点说晚间总结"
+                           Style="{StaticResource CardTitle}" />
+                    <Label Text="{Binding EveningLatestText}"
+                           Style="{StaticResource Caption}" />
+
+                    <ScrollView MaximumHeightRequest="320">
+                        <VerticalStackLayout Spacing="4"
+                                             BindableLayout.ItemsSource="{Binding EveningOptions}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipChoice">
+                                    <Button Text="{Binding Text}"
+                                            Style="{StaticResource ChipButton}"
+                                            HorizontalOptions="Fill"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=PickEveningCommand}"
+                                            CommandParameter="{Binding Value}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsPicked}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <Button Text="取消"
+                            Style="{StaticResource ChipButton}"
+                            HorizontalOptions="End"
+                            Command="{Binding CloseEveningPickerCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
     </Grid>
 </ContentPage>

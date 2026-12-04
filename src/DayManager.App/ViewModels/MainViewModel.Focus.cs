@@ -72,6 +72,49 @@ public partial class MainViewModel
         {
             await _focus.EndAsync(session);
             await LoadAsync();
+
+            // 【停在哪：这时候问最有价值】
+            // 刚做完一轮 10 分钟、脑子还在这件事里，"停在哪里"一句话就能写出来；
+            // 等晚上再问，他只能回一句"写了一些"。而且是可选的——跳过不影响任何东西。
+            await PromptProgressAsync(session.ItemId, session.ItemTitle);
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
+
+    /// <summary>
+    /// 问一句「停在哪」并存下来。可跳过（直接取消 / 留空都行）。
+    ///
+    /// 【为什么用一句话输入，不做位置选择器】位置是自由的（"第三节第一段""第 4 题"），
+    /// 任何预置选项都覆盖不了；输一句话的成本比翻选项低。
+    /// </summary>
+    private async Task PromptProgressAsync(Guid itemId, string itemTitle)
+    {
+        var page = Application.Current is { Windows.Count: > 0 } app ? app.Windows[0].Page : null;
+
+        if (page is null)
+        {
+            return;
+        }
+
+        var note = await page.DisplayPromptAsync(
+            "停在哪？",
+            $"「{itemTitle}」推进到哪了？一句位置就行（第三节第一段 / 第 4 题）。不写也没事。",
+            accept: "记下",
+            cancel: "跳过",
+            maxLength: 200);
+
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            return;
+        }
+
+        try
+        {
+            await _itemRepository.SetProgressNoteAsync(itemId, note.Trim());
+            await LoadAsync();
         }
         catch (Exception ex)
         {

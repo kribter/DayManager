@@ -297,6 +297,12 @@ public partial class ItemViewModel : ObservableObject
     /// 换成字，"点下去会发生什么"就写在那儿了——这也是把二级菜单挪出来的前提：
     /// 挪出来之后每个按钮都得自己说清楚自己是干什么的。
     /// </summary>
+    /// <summary>「推进到：第三节第一段」。空 = 没写过。</summary>
+    public string ProgressText { get; private set; } = string.Empty;
+
+    /// <summary>有没有写过"停在哪"（卡片上那一行只在写了时才显示）。</summary>
+    public bool HasProgress { get; private set; }
+
     public string StartButtonText =>
         IsCounting ? "暂停" : IsPaused ? "继续" : "启动";
 

@@ -58,17 +58,31 @@ public partial class ItemRepository
     /// 同一条任务在同一天里显示两次，是最难解释的那类 bug：数据没错，界面看着像错。
     /// 清单的量级是几十条，查回来按 Id 去重是最省事也最可靠的做法。
     /// </summary>
-    public Task<List<Item>> GetTodayListAsync(DateOnly? day = null, CancellationToken ct = default)
+    /// <param name="dayStartHour">日界（0–6）。"今天"由它算，不再写死日历日。</param>
+    public Task<List<Item>> GetTodayListAsync(
+        DateOnly? day = null, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
-        return GetDayListAsync(day ?? DateOnly.FromDateTime(DateTime.Now), ct);
+        return GetDayListAsync(
+            day ?? DayBoundary.Resolve(DateTimeOffset.Now, dayStartHour), dayStartHour, ct);
     }
 
     /// <summary>取指定日期的清单。翻到任意一天（过去或未来）都走这里。</summary>
-    public async Task<List<Item>> GetDayListAsync(DateOnly day, CancellationToken ct = default)
+    public async Task<List<Item>> GetDayListAsync(
+        DateOnly day, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
-        var dayStart = DateHelper.StartOfDay(day);
-        var dayEnd = dayStart.AddDays(1);
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+
+        // 【2026-12-05：清单的"这一天"也按日界切】
+        // 以前是日历日 00:00–24:00。日界 4 点时，5 号 00:10 完成的事
+        // 属于 4 号，但按日历日范围它会从 4 号的清单里消失、出现在 5 号——
+        // 这正是"同一个动作两个归属"最明显的一处。
+        var (dayStart, dayEnd) = DayBoundary.RangeOf(day, hour);
+
+        // 【2026-12-05：今天由日界算，不再写死日历日】
+        // 日界 4 点时，5 号 01:00 的"今天"仍是 4 号——清单、逾期滚入、
+        // 以及下面 IsHiddenOn 的跳过判定必须用同一个答案，否则会出现
+        // "翻的是昨天、逾期却按今天滚"这种两套口径。
+        var today = DayBoundary.Resolve(DateTimeOffset.Now, hour);
         var isFuture = day > today;
         var isToday = day == today;
 
@@ -197,7 +211,7 @@ public partial class ItemRepository
             // "跳过"的判定放在内存里做：
             // 它需要拿 SkippedAt 和"这一天"比较，写成自定义方法 EF 翻译不了，
             // 而一天的清单是几十条，内存过滤的代价可以忽略。
-            .Where(x => !IsHiddenOn(x, day))
+            .Where(x => !IsHiddenOn(x, day, hour))
             .OrderBy(x => x.StartAt != null ? 0 : x.DueAt != null ? 1 : 2)
             .ThenBy(x => x.StartAt ?? x.DueAt ?? x.CreatedAt)
             .ThenBy(x => x.SortOrder)
@@ -224,10 +238,11 @@ public partial class ItemRepository
     /// 同一条可能同时满足 ① 和 ②（当天排、当天做完），UNION ALL 不去重；
     /// 和 GetDayListAsync 保持同一套写法，口径好对照。
     /// </summary>
-    public async Task<List<Item>> GetDayReviewAsync(DateOnly day, CancellationToken ct = default)
+    public async Task<List<Item>> GetDayReviewAsync(
+        DateOnly day, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
-        var dayStart = DateHelper.StartOfDay(day);
-        var dayEnd = dayStart.AddDays(1);
+        // 回顾和清单用同一个日界，否则"AI 说的那天"和"界面上那天"会是两份事实。
+        var (dayStart, dayEnd) = DayBoundary.RangeOf(day, dayStartHour);
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -266,10 +281,10 @@ public partial class ItemRepository
     /// 状态只有一个值，昨天跳过的到今天仍然是 Skipped；
     /// 只有 SkippedAt 能回答"这是哪一天跳过的"。这也是 IsHiddenOn 的同一套口径。
     /// </summary>
-    public async Task<List<Item>> GetSkippedOnAsync(DateOnly day, CancellationToken ct = default)
+    public async Task<List<Item>> GetSkippedOnAsync(
+        DateOnly day, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
-        var dayStart = DateHelper.StartOfDay(day);
-        var dayEnd = dayStart.AddDays(1);
+        var (dayStart, dayEnd) = DayBoundary.RangeOf(day, dayStartHour);
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -362,7 +377,7 @@ public partial class ItemRepository
     /// 但万一数据不完整（同步、手工改库），藏起来就是静默丢失——
     /// 用户会以为任务凭空消失了。宁可多显示一条，也不能让它消失。
     /// </summary>
-    private static bool IsHiddenOn(Item x, DateOnly day)
+    private static bool IsHiddenOn(Item x, DateOnly day, int dayStartHour)
     {
         if (x.Status == ItemStatus.Abandoned)
         {
@@ -376,7 +391,9 @@ public partial class ItemRepository
 
         // 跳过发生在这天或之后 → 这一天它被跳过了，藏起来。
         // 跳过发生在更早的日子 → 那是以前的事，今天照常出现。
-        return DateOnly.FromDateTime(x.SkippedAt.Value.LocalDateTime) >= day;
+        // 【为什么按日界算而不是按日历日】日界 4 点时，01:00 跳过的事属于前一天；
+        // 按日历日算的话，熬夜的人会看到"昨天跳过的东西今天又回来了"。
+        return DayBoundary.Resolve(x.SkippedAt.Value, dayStartHour) >= day;
     }
 
     /// <summary>
@@ -389,9 +406,11 @@ public partial class ItemRepository
     /// 我们是在对抗挫败，不是在制造它。
     /// 放弃必须计入分母：那是真的没做，藏起来就是自欺。
     /// </summary>
-    public async Task<DayStats> GetDayStatsAsync(DateOnly day, CancellationToken ct = default)
+    public async Task<DayStats> GetDayStatsAsync(
+        DateOnly day, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
-        var items = await GetDayListAsync(day, ct);
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+        var items = await GetDayListAsync(day, hour, ct);
 
         // 【为什么"跳过几条"要另外查一次，不能用 items 数】
         // GetDayListAsync 已经把当天跳过的过滤掉了——它们不在清单里。
@@ -400,8 +419,7 @@ public partial class ItemRepository
         // 所以这一条单独查，条件就是"跳过时刻落在这一天"。
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-        var dayStart = DateHelper.StartOfDay(day);
-        var dayEnd = dayStart.AddDays(1);
+        var (dayStart, dayEnd) = DayBoundary.RangeOf(day, hour);
 
         var skippedToday = await db.Items.CountAsync(x =>
             x.Status == ItemStatus.Skipped
@@ -411,8 +429,6 @@ public partial class ItemRepository
             // 和清单同一个口径：容器、提醒本就不进清单，也不该算进"跳过 N 件"。
             && x.CompletionMode != CompletionMode.ByChildren
             && x.VerdictMode != VerdictMode.Never, ct);
-
-        var done = items.Count(x => x.Status == ItemStatus.Done);
 
         // 放弃的条目从清单消失了（GetDayListAsync 排除 Abandoned），但要计入分母——那是真的没做。
         // 设计定稿：分母 = 今天该做的 + 今天放弃的；放弃算"没做成"，不该从分母里藏起来。
@@ -428,15 +444,20 @@ public partial class ItemRepository
             && ((x.DueAt != null && x.DueAt < dayEnd)
                 || (x.StartAt != null && x.StartAt >= dayStart && x.StartAt < dayEnd)), ct);
 
+        // 【为什么最后还要按 ItemAxes 过一遍】
+        // 上面两条查询已经按"清单口径 / 今天放弃"筛过一次了，但完成率的分母
+        // 是一条**独立的产品口径**（设计定稿 A2），不该由这两个查询顺带决定。
+        // 让它走 CountsInDailyRate，口径就只有一个出处：
+        // 以后规则再变（比如期限项要不要算），改 Core 一处，界面/AI/统计同时跟上。
+        var counted = items.Where(x => ItemAxes.CountsInDailyRate(x, day, hour)).ToList();
+
         return new DayStats
         {
-            // 分母：清单里的 + 今天放弃的。
-            //   当天跳过的已经被 IsHiddenOn 过滤掉了，天然不进分母（口径见需求 2.2）；
+            // 分母 = 该计入的清单条目 + 今天放弃的。
+            //   当天跳过的已经被 IsHiddenOn 过滤掉了，天然不进分母；
             //   而"昨天跳过、今天回来"的那些**要**计入——它们今天是真的要做。
-            //   这两句不写清楚，改查询规则的人很容易把后面这一类也一起排除掉，
-            //   于是完成率会凭空变好，而实际上事情一件没做。
-            Total = items.Count + abandonedToday,
-            Done = done,
+            Total = counted.Count + abandonedToday,
+            Done = counted.Count(x => x.Status == ItemStatus.Done),
             SkippedToday = skippedToday,
             TotalMinutes = items.Sum(x => x.EstimateMinutes ?? 0)
         };

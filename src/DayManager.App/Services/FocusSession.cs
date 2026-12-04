@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 using DayManager.Core.Entities;
 using DayManager.Core.Intervention;
+using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
 using DayManager.Data.Repositories;
 using Microsoft.Maui.Dispatching;
@@ -26,6 +27,9 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
     private readonly IInterventionNotifier _notifier;
     private readonly ChatRepository _chat;
     private readonly ProactiveDraftService _drafts;
+
+    /// <summary>「今天」从日界算（草稿会按天合并）。</summary>
+    private readonly DayClock _clock;
 
     public Guid ItemId { get; }
     public string ItemTitle { get; }
@@ -59,7 +63,8 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
         ItemRepository items,
         IInterventionNotifier notifier,
         ChatRepository chat,
-        ProactiveDraftService drafts)
+        ProactiveDraftService drafts,
+        DayClock clock)
     {
         ItemId = id;
         ItemTitle = title;
@@ -68,6 +73,7 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
         _notifier = notifier;
         _chat = chat;
         _drafts = drafts;
+        _clock = clock;
         StartRound();
     }
 
@@ -140,7 +146,7 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
 
     private void WarmUpDraft()
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var today = _clock.Today;
         var elapsed = Minutes - (int)Math.Ceiling((_endsAt - DateTimeOffset.Now).TotalMinutes);
 
         _drafts.WarmUp(

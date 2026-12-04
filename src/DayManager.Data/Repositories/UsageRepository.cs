@@ -193,6 +193,52 @@ public class UsageRepository
     }
 
     /// <summary>
+    /// 到现在为止，他一口气在电脑前坐了多久（分钟）。起身提醒用。
+    ///
+    /// 【怎么算"一口气"】从最近一条会话往前数，会话之间的空档不超过 breakMinutes
+    /// 就算连着；一超过就停——那说明他中间离开过（或者睡了），不该继续累计。
+    /// 采集器本来就把空闲切开成多段会话，所以这里只是把它们按"有没有真的离开"接起来。
+    /// </summary>
+    public async Task<int> GetContinuousForegroundMinutesAsync(
+        DateTimeOffset now,
+        int breakMinutes = 5,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        // 只取最近 12 小时：连续坐超过 12 小时的记录没有意义（那不是"坐太久"，是忘关电脑）。
+        var since = now.AddHours(-12);
+
+        var sessions = await db.UsageSessions
+            .Where(x => x.EndAt >= since)
+            .OrderByDescending(x => x.EndAt)
+            .Take(600)
+            .ToListAsync(ct);
+
+        if (sessions.Count == 0)
+        {
+            return 0;
+        }
+
+        var total = 0.0;
+        var expectedEnd = now;
+
+        foreach (var s in sessions)
+        {
+            // 和"上一段"的间隔太大 → 中间离开过，连续段到此为止。
+            if (expectedEnd - s.EndAt > TimeSpan.FromMinutes(breakMinutes))
+            {
+                break;
+            }
+
+            total += Math.Max(0, (s.EndAt - s.StartAt).TotalMinutes);
+            expectedEnd = s.StartAt;
+        }
+
+        return (int)total;
+    }
+
+    /// <summary>
     /// 最后一次"他人在电脑前"的时刻。忘停保护拿它当独立证据。
     ///
     /// 【为什么这个数能代表"人在"】

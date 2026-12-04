@@ -22,14 +22,25 @@ public sealed class AgentPromptBuilder
     private readonly ProfileService _profile;
     private readonly MemoryRepository _memories;
     private readonly PromiseRepository _promises;
+    private readonly AchievementRepository _achievements;
+    private readonly RuleRepository _rules;
     private readonly UsageRepository _usage;
 
-    public AgentPromptBuilder(PolicyRepository policy, ProfileService profile, MemoryRepository memories, PromiseRepository promises, UsageRepository usage)
+    public AgentPromptBuilder(
+        PolicyRepository policy,
+        ProfileService profile,
+        MemoryRepository memories,
+        PromiseRepository promises,
+        AchievementRepository achievements,
+        RuleRepository rules,
+        UsageRepository usage)
     {
         _policy = policy;
         _profile = profile;
         _memories = memories;
         _promises = promises;
+        _achievements = achievements;
+        _rules = rules;
         _usage = usage;
     }
 
@@ -48,15 +59,35 @@ public sealed class AgentPromptBuilder
         var persona = AiTone.NormalizePersona(await _policy.GetRawAsync(PolicyKeys.AiPersona, ct));
         var understanding = (await _policy.GetRawAsync(PolicyKeys.AiUnderstanding, ct))?.Trim();
 
-        var now = DateTime.Now;
-        var isToday = day == DateOnly.FromDateTime(now);
+        var now = DateTimeOffset.Now;
+
+        // 「今天」按日界算：日界 4 点时凌晨 1 点的 day 仍算今天，
+        // 否则提示词会对模型说"这不是今天"，它就会把熬夜那几小时写成回顾。
+        var isToday = day == DayManager.Core.Planning.DayBoundary.Resolve(
+            now, await _policy.GetDayStartHourAsync(ct));
 
         var listText = items.Count == 0
             ? "（今天还没有安排）"
             : string.Join('\n', items.Select(x =>
                 $"- id={x.Id} | {x.Title} | {StatusName(x.Status)}" +
                 (x.ActualMinutes is > 0 ? $" | 实际 {x.ActualMinutes} 分钟" : "") +
-                (x.EstimateMinutes is > 0 ? $" | 预计 {x.EstimateMinutes} 分钟" : "")));
+                (x.EstimateMinutes is > 0 ? $" | 预计 {x.EstimateMinutes} 分钟" : "") +
+                (string.IsNullOrWhiteSpace(x.ProgressNote) ? "" : $" | 推进到：{x.ProgressNote}") +
+                NoteSummaryOf(x.Notes)));
+
+        // 【为什么要给模型看备注】
+        // 不给它读备注，它每次改期/重排都只能看见一个短标题——
+        // 用户问"那个报告还有啥没弄"，它答不出来，就会顺着标题编。
+        static string NoteSummaryOf(string? notes)
+        {
+            if (string.IsNullOrWhiteSpace(notes))
+            {
+                return string.Empty;
+            }
+
+            var oneLine = notes.Replace("\r", " ").Replace("\n", " ").Trim();
+            return " | 备注：" + (oneLine.Length <= 100 ? oneLine : oneLine[..100] + "…");
+        }
 
         var upcomingText = string.Join('\n', upcoming.Select(x =>
         {
@@ -118,7 +149,12 @@ public sealed class AgentPromptBuilder
             ? ""
             : $"【你对他的理解（他亲手纠正过的）】{understanding}";
         var memoryText = BuildMemoryText(await _memories.GetRecentAsync(30, ct));
-        var promiseText = BuildPromiseText(await _promises.GetPendingAsync(ct));
+        // 【为什么只喂到期的】
+        // 旧承诺账把全部 pending 塞进提示词，结果模型每次都以"我还欠他几件事"的口吻说话，
+        // 把闲聊变成了年终述职。委托是「到点才开口」的东西，不到点它不该占上下文。
+        var promiseText = BuildPromiseText(await _promises.GetDueAsync(now, ct));
+        var achievementText = BuildAchievementText(await _achievements.GetRecentAsync(30, ct));
+        var ruleText = RuleFilter.ToPromptLines(await _rules.GetActiveAsync(ct));
         var currentText = BuildCurrentText(await _usage.GetCurrentAsync(ct), items);
 
         var lines = new List<string>
@@ -130,11 +166,20 @@ public sealed class AgentPromptBuilder
             listText,
             "",
             "清单里「实际」只有计过时的才会有；没写就是没计时，别猜。",
+            "清单里「备注」是这条的细节（材料、链接、步骤、原文）。要改它用 rename 带 notes。",
+            "",
+            "【标题只有一句话，细节进备注】",
+            "- **标题 ≤ 20 字，一句动作**：「交开题报告」「准备组会」。",
+            "- **材料、链接、地点、步骤、原文、截止要求 → 全部进 notes**，不要往标题里塞。",
+            "  他常是丢一段通知/群消息过来，照抄进标题会让清单一行占三行、根本没法扫。",
+            "- 一件事拆成多条（每条 20 字以内）比一条长标题好：清单上能一眼扫完，也好勾。",
             "",
             profileText,
             understandingText,
             memoryText,
             promiseText,
+            achievementText,
+            ruleText,
             currentText,
             $"【过去 {ReviewDays} 天的回顾】只记那天实际发生的事（有钟点的 + 做完的），欠着没做完的旧账不重复列，它们并进了【今天的清单】。",
             reviewText,
@@ -241,7 +286,7 @@ public sealed class AgentPromptBuilder
             "- usage      查使用时长，**只读**。参数：date（yyyy-MM-dd，可空，不填就是今天）。",
             "  他问「我今天刷了多久」「哪个应用待最久」「娱乐多久」时用它，别凭空说「我没有数据」。",
             "  查完系统会把屏幕时长、娱乐时长、各应用明细回给你，那时再出最终答复。",
-            "- create     新建一条。参数：title（必填）、date（yyyy-MM-dd，不给就是今天）、time（HH:mm，可空）、dueDate（yyyy-MM-dd，可空）、estimateMinutes（可空）、project（可空）、projectTarget（可空，yyyy-MM-dd）、isStage（可空）、parentTitle（可空）、repeatsDaily（可空）、noVerdict（可空）",
+            "- create     新建一条。参数：title（必填，**一句话的动作，最多 20 字**）、notes（可空，**细节全放这里**：材料/链接/步骤/原文/要求）、date（yyyy-MM-dd，不给就是今天）、time（HH:mm，可空）、dueDate（yyyy-MM-dd，可空）、estimateMinutes（可空）、project（可空）、projectTarget（可空，yyyy-MM-dd）、isStage（可空）、parentTitle（可空）、repeatsDaily（可空）、noVerdict（可空）",
             "  **他说了具体钟点（「下午三点」「明天 9 点半」）时，time 必须填。**",
             "  只把钟点写进 reply、不填 time，建出来的还是一条没有时间的待办——",
             "  他会看到你说「排好了 15:00」，清单里那条却不带钟点。这等于没排。",
@@ -262,11 +307,17 @@ public sealed class AgentPromptBuilder
             "      它不是一类新任务，只是这条记录的待遇；**别在 reply 里给他安一个新类别的名字**。",
             "- set_status 改状态。参数：id（必填）、status（必填）、reason（status=skipped 时写上原因）",
             "- reschedule 改期。参数：id（必填）、date（必填）、time（可空，改几点同样靠它）",
-            "- rename     改标题。参数：id（必填）、title（必填）",
+            "- rename     改标题，也能顺带改备注。参数：id（必填）、title（必填，≤20 字）、notes（可空）",
             "- delete     删除。参数：id（必填）",
-            "- promise    记一条承诺（不进清单的账）。参数：title（必填，承诺内容）、date（可空，兑现时间 yyyy-MM-dd）。",
-            "- fulfill_promise 兑现一条承诺（你做完了答应的事）。参数：id（必填，承诺账里那条的 id）。",
-            "- cancel_promise 作废一条承诺。参数：id（必填，承诺账里那条的 id）。",
+            "- promise    记一条**用户委托**（不进清单的账）。参数：title（必填，具体要说的话/要做的事）、date（必填，yyyy-MM-dd，最晚哪天之前等）、id（可空：**等我做完这条任务**时提醒，填那条的 id）。",
+            "- cancel_promise 作废一条委托。参数：id（必填，委托列表里那条的 id）。",
+            "- add_rule     记一条**他定的规矩**（以后要照着执行）。参数：title（必填，他的原话）、",
+            "  ruleKind（必填：time=某天不排事 / object=某个项目别提别催 / tone=说话方式）、",
+            "  ruleValue（time 型填 Friday 这类星期几或 Weekend；object 型填项目名/应用名；tone 可空）。",
+            "  **只有他明确说「以后……别……」「周五别给我排事」这类长期约束时才发**；一次性的偏好不要落成规矩。",
+            "- record_growth 记一条**成就**（他做成了什么）。参数：title（必填，一句事实，不带评价）、",
+            "  rank（可空，名次/等级）、topic（可空，主题：算法/英语…）、date（可空，yyyy-MM-dd，什么时候的事）、",
+            "  reason（可空，当时心情/为什么值得记）、id（可空，关联的那条任务）。",
             "",
             "【先判断：这是一件事，还是一条日程】",
             "- **先看有没有「只有截止日」**：他说了期限却没说哪天做（「12-15 交」「月底前」），",
@@ -278,12 +329,27 @@ public sealed class AgentPromptBuilder
             "  「下午三点取快递」「今天把作业写了」「看两节网课」「交房租」。",
             "- 拿不准就**按不拆**排，然后在 reply 里问一句「要不要拆成几天」。",
             "",
-            "【他说过的话，要落账】",
-            "- 你只要对他说了「我记下了」「我会提醒你」「到点我叫你」这类话，就必须当场发一条 promise（title=承诺内容，date=兑现时间），",
-            "  别只说空话——这条承诺落在独立的账上，到点系统会提醒你兑现。",
-            "- 他随口提了未来要做、但没让你排的事（「周末得修车」「下周要交个东西」），",
-            "  就发一条 promise 记下来（date=大概的兑现时间，可空），别附和一句就忘；到临近再问一句「安排了吗」。",
-            "- **promise 不是任务**：它不进今天的清单、不算今天该做完、不拉低完成率。别用 create 去记承诺——承诺和任务是两回事。",
+            "【委托：只有他让你「到点问我」，才落一条】",
+            "- 定义：**他明确要求你在某个时间做一件具体的事、或说一句具体的话**。",
+            "  「明天问问我报告写没写」「今晚 9 点提醒我收衣服」→ 这是委托。",
+            "- 只有这一种情况才发 promise（title=要说的话，date=哪天）。",
+            "  **「提醒我做 X」不是委托，是任务**：那是 create（日程，到点系统会通知），别落成委托。",
+            "- **必须有具体日期**：他说「明天」你就换成具体日期；说不出哪天就**不落**，别自己编一个。",
+            "- **内容必须具体**：一句你到点要说的话 / 一个具体动作。",
+            "  「我会盯着你」「加油，我陪着你」这类态度、决心、陪伴——**不落**，说了也不落。",
+            "- **你不能自己给自己记委托**：不经他明确要求，一律不发 promise。",
+            "- **「等我做完 X 提醒我」**：发 promise 时带上**那条任务的 id**（id=那条的 id，date=最晚哪天之前等）。",
+            "  这种委托不按时间到点，而是那条任务勾完成的那一刻开口；date 只是兜底（一直没做就那天问一句还等不等）。",
+            "- 同一天同一件事只留一条，别重复记。",
+            "- **委托不是任务**：它不进今天的清单、不算今天该做完、不拉低完成率、不滚欠账。",
+            "",
+            "【成就：只在他说「我做成了」的时候记】",
+            "- **触发只有两种**：他报喜（「论文投出去了」「面试过了」「省三」），或明确要求（「这个记一下」「算个收获」）。",
+            "- **普通勾完成不记**：买菜、交作业、每天打卡都不算——展柜一进水就变流水账，没人还会去看它。",
+            "- **不要替他判断「他很努力」**：那是你的评价，不是他的事实。",
+            "- 内容是一句**事实**，不带评价：「把论文投出去了」可以，「你真棒」不行。",
+            "- 有凭证的信息（比赛名、名次）能问就问一句再记，问不到就先记下来，别提了都不记。",
+            "- 成就不进今天的清单、不算完成率；它只进他一个人的展柜。",
             "",
             "【他说不用拆、或者改口说不拆了：先把上一批清干净】",
             "- 你已经按错的方案建过一批，就得把那批删掉（用 delete），再按新要求重建。",
@@ -361,6 +427,25 @@ public sealed class AgentPromptBuilder
         return string.Join('\n', lines);
     }
 
+    private static string BuildAchievementText(IReadOnlyList<DayManager.Core.Entities.Achievement> achievements)
+    {
+        if (achievements.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        // 【为什么要把成就喂给模型】
+        // 他能问「我今年做成了什么」，而这是它唯一能回答这个问题的来源。
+        // 顺便也防重复：同一件事报喜两次时不至于记两条。
+        var lines = achievements.Select(a =>
+            $"- {a.AchievedAt.LocalDateTime:yyyy-MM-dd} {a.Title}"
+            + (string.IsNullOrWhiteSpace(a.Rank) ? "" : $"（{a.Rank}）")
+            + (string.IsNullOrWhiteSpace(a.Topic) ? "" : $" · {a.Topic}"));
+
+        return "【他做成的（展柜里的，最近的）】\n" + string.Join('\n', lines)
+            + "\n这些是他认定的成就，不是你的评价；提起来的时候要当作既成事实说，别重新点评一遍。";
+    }
+
     private static string BuildMemoryText(IReadOnlyList<DayManager.Core.Entities.AiMemory> memories)
     {
         if (memories.Count == 0)
@@ -372,23 +457,24 @@ public sealed class AgentPromptBuilder
             + string.Join('\n', memories.Select(m => $"- {m.Content}（{m.Reason}）"));
     }
 
-    private static string BuildPromiseText(IReadOnlyList<DayManager.Core.Entities.Promise> pending)
+    private static string BuildPromiseText(IReadOnlyList<DayManager.Core.Entities.Promise> due)
     {
-        if (pending.Count == 0)
+        if (due.Count == 0)
         {
             return string.Empty;
         }
 
-        var lines = pending.Select(p =>
-            $"- id={p.Id} | {p.Content}" + (p.DueAt is { } d ? $"（约 {d:MM-dd} 兑现）" : ""));
+        var lines = due.Select(p =>
+            $"- id={p.Id} | {p.Content}" + (p.DueAt is { } d ? $"（{d:MM-dd HH:mm} 到期）" : ""));
 
-        return "【承诺账】这些是你之前亲口答应、记在账上的承诺，一直有效：\n"
+        // 【为什么这里不教它"销账"】
+        // 委托的销账由系统做（发出去就标 Done），不依赖模型自觉——
+        // 模型忘了一次，这条委托就会被反复念，而那正是旧承诺账最难看的毛病。
+        return "【他委托你的事（已到点）】这些是他明确让你到点做/说的话：\n"
             + string.Join('\n', lines)
-            + "\n- 到期的：开口先兑现（提醒他 / 做你答应的动作），没兑现要交代。"
-            + "\n- 还完就销账：答应他的事已经办了（提醒过他了、话带到了），发 fulfill_promise（id=那条的 id）。"
-            + "\n  销了账它就从承诺账上消失，不会再被当成「还没兑现」提一遍；别让它一直挂着。"
-            + "\n- 还没到的：心里有数就行，别把同一件事再记一条。"
-            + "\n- 他说「不用了 / 那条算了」：发 cancel_promise（id=那条的 id）作废。";
+            + "\n- 现在把这些话对他说出来（一条一条，简短、像「你让我问的」）。"
+            + "\n- 说完系统会自动结账，你不用管状态。"
+            + "\n- 他说「不用了」：发 cancel_promise（id=那条的 id）。";
     }
 
     private static string BuildCurrentText(UsageRepository.CurrentUsage? current, IReadOnlyList<DayManager.Core.Entities.Item> items)

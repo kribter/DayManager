@@ -258,17 +258,19 @@ public class ProjectRepository
             var abandoned = Stat(stat, ItemStatus.Abandoned);
 
             //
-            // 【项目进度的分母为什么不把"放弃"算进去】
+            // 【项目进度的分母为什么不把"放弃/跳过"算进去】（设计定稿 A2）
             // 完成率的分母要包含放弃（那是承认失败，必须计入），
             // 但这里的进度条回答的是另一个问题："这件事还剩多少要做"。
-            // 一条已经明确不做了的子任务，不属于"还要做"的部分。
+            // 已经明确不做、或者只是那天没做的，都不属于"还要做"的部分。
             // 算进去的后果很具体：一个做了八条、放弃两条的项目，
             // 进度条永远卡在 80%，看着像永远做不完——
             // 而"永远做不完的进度条"正是这个软件要消灭的那种挫败感。
-            //
+            // 口径的唯一出处是 ItemAxes.CountsInProjectProgress；这里只有状态计数，
+            // 所以按"不在它排除名单里"的方式来算，改规则时两处要一起改。
             var active = stat is null
                 ? 0
-                : stat.Where(x => x.Key != ItemStatus.Abandoned).Sum(x => x.Value);
+                : stat.Where(x => x.Key is not (ItemStatus.Abandoned or ItemStatus.Skipped))
+                      .Sum(x => x.Value);
 
             return new ProjectSummary(
                 p.Id, p.Name, p.Color, p.TargetDate,
@@ -521,15 +523,16 @@ public class ProjectRepository
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-        var counts = await db.Items
+        // 【为什么取回来在内存里数，而不是 GroupBy】
+        // 分母规则（容器不算、放弃/跳过不算）现在只写在 ItemAxes 一处。
+        // 用 GroupBy 就得把规则翻译成 SQL 里的一套 if，等于又抄一遍。
+        // 一个项目的任务数是几十条，内存过滤的代价可以忽略。
+        var items = await db.Items
             .Where(x => x.ProjectId == projectId)
-            .GroupBy(x => x.Status)
-            .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
-        var total = counts.Sum(x => x.Count);
-        var done = counts.Where(x => x.Status == ItemStatus.Done).Sum(x => x.Count);
+        var counted = items.Where(ItemAxes.CountsInProjectProgress).ToList();
 
-        return (done, total);
+        return (counted.Count(x => x.Status == ItemStatus.Done), counted.Count);
     }
 }

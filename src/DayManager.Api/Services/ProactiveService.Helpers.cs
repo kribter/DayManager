@@ -251,16 +251,17 @@ public partial class ProactiveService
         var thisWeek = await _usage.GetRangeAsync(weekStart, today.AddDays(1), ct);
         var lastWeek = await _usage.GetRangeAsync(lastStart, weekStart, ct);
 
+        var dayStartHour = await _policy.GetDayStartHourAsync(ct);
         var thisDone = 0; var thisTotal = 0; var lastDone = 0; var lastTotal = 0;
         for (var i = 0; i < 7; i++)
         {
             var d = weekStart.AddDays(i);
-            var s = await _items.GetDayStatsAsync(d, ct);
+            var s = await _items.GetDayStatsAsync(d, dayStartHour, ct);
             thisDone += s.Done;
             thisTotal += s.Total;
 
             var ld = lastStart.AddDays(i);
-            var ls = await _items.GetDayStatsAsync(ld, ct);
+            var ls = await _items.GetDayStatsAsync(ld, dayStartHour, ct);
             lastDone += ls.Done;
             lastTotal += ls.Total;
         }
@@ -295,6 +296,7 @@ public partial class ProactiveService
         string weeklyText,
         NudgeRequest? nudge,
         FocusFinishRequest? focus,
+        string? delegationContent,
         CancellationToken ct)
     {
         // 和对话页共用同一份语气档：两边各写一套的话，
@@ -410,11 +412,32 @@ public partial class ProactiveService
 
         switch (kind)
         {
-            case ProactiveKind.Morning:
+            case ProactiveKind.FollowUp:
                 lines.AddRange(new[]
                 {
                     "",
-                    "【这次要说：早晨计划】",
+                    "【这次要说：他委托你到点问的事】",
+                    delegationContent is null || delegationContent.Trim().Length == 0
+                        ? "- （没拿到具体内容，就说一句你记着这件事，问一句怎么样了。）"
+                        : $"- 他让你到点说的原话：「{delegationContent.Trim()}」",
+                    "- **这是他自己交代的事，不是你的观察**。开口就是「你让我问的」，别绕。",
+                    "- 一句就够，**不要引申**：不要顺带评价他今天过得怎么样、也不要追加建议。",
+                    "- 不要问「要不要我帮你安排」这类反问，也不要复述一遍再问——那是两句话。",
+                    "- **默认 40 字以内**。这是「我记着你说过的话」的证据，不是一次谈话的开场。"
+                });
+                break;
+
+            case ProactiveKind.Morning:
+                // 【口吻按时段】旧版只在 8–11 点说，所以写死"早上好"没问题；
+                // 现在改成"今天第一次看见他"，下午 3 点也可能是这句话的第一次。
+                lines.Add($"- 现在是**{ProactiveDecider.GreetingSlot(now)}**。"
+                          + (ProactiveDecider.GreetingSlot(now) == "早晨"
+                              ? "可以说「早」。"
+                              : "**不要说「早上好」/「早」**——这个点说它，人会立刻知道这句是定时发的。"));
+                lines.AddRange(new[]
+                {
+                    "",
+                    "【这次要说：今天的第一句】",
                     "- 告诉他今天有什么，然后**只挑一件**建议他先动——挑最可能启动的那件，",
                     "  不是最重要那件。他的问题不是不知道轻重，是启动不了。",
                     "- 有开始时间的，把时间带上；没有的，就说明它今天到期。",

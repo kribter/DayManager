@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Messaging;
+using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 
 namespace DayManager.App;
@@ -94,6 +94,10 @@ public partial class ChatPage : ContentPage
         // 从设置页回到这里必然触发 OnAppearing，正好补上这一刀——
         // 就算换主题的广播消息没送到 ViewModel，回来时也能修正。
         _viewModel.RefreshBubblesForTheme();
+
+        // 每次回到这一页都重读一次委托：到点开口被系统结账之后，
+        // 入口应该跟着消失；而"回到对话页"正是用户会确认这件事的时刻。
+        await _viewModel.RefreshDelegationsAsync();
 
         // 只探一次：切个 Tab 回来就再等一轮健康检查，既慢又没意义。
         if (_serverChecked)

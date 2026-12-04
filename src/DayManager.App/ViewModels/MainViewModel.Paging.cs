@@ -39,7 +39,8 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task GoTodayAsync()
     {
-        SelectedDate = DateTime.Today;
+        // 「今天」按日界算，不是日历日：日界 4 点时凌晨 1 点按这个键仍停在昨天。
+        SelectedDate = _clock.Today.ToDateTime(TimeOnly.MinValue);
         await LoadAsync();
     }
 
@@ -169,6 +170,13 @@ public partial class MainViewModel
                 return;
             }
 
+            // 勾完成的那一刻才问"要不要记成成就"（学习类才有候选，见 AchievementSuggestion）。
+            // 放在分支之前：常驻项和普通条目两条路都走得到。
+            if (updated.Status == ItemStatus.Done)
+            {
+                OfferAchievement(updated);
+            }
+
             if (wasFloating)
             {
                 // 【常驻项提前完成，必须整页重查，不能就地改这一行】
@@ -204,6 +212,7 @@ public partial class MainViewModel
             }
 
             UpdateSummary();
+            UpdateDayLoad();
             OnPropertyChanged(nameof(ShowDoneSection));
             OnPropertyChanged(nameof(ShowEmptyHint));
         }

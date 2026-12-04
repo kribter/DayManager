@@ -40,6 +40,8 @@ public sealed partial class AgentService
     private readonly WeatherService _weather;
     private readonly UsageRepository _usage;
     private readonly PromiseRepository _promises;
+    private readonly AchievementRepository _achievements;
+    private readonly RuleRepository _rules;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -67,6 +69,8 @@ public sealed partial class AgentService
         WeatherService weather,
         UsageRepository usage,
         PromiseRepository promises,
+        AchievementRepository achievements,
+        RuleRepository rules,
         ILogger<AgentService> logger)
     {
         _proxy = proxy;
@@ -80,6 +84,8 @@ public sealed partial class AgentService
         _weather = weather;
         _usage = usage;
         _promises = promises;
+        _achievements = achievements;
+        _rules = rules;
         _logger = logger;
     }
 
@@ -92,12 +98,15 @@ public sealed partial class AgentService
         AiOverride? ai = null,
         CancellationToken ct = default)
     {
-        var day = today ?? DateOnly.FromDateTime(DateTime.Now);
+        // 日界读设置（0–6）：AI 看到的"今天"必须和日程页同一个答案，
+        // 否则它会说"今天你还有三件"而界面上是另一份清单。
+        var dayStartHour = await _policy.GetDayStartHourAsync(ct);
+        var day = today ?? DayBoundary.Resolve(DateTimeOffset.Now, dayStartHour);
 
         // ---------- ① 准备上下文 ----------
 
-        var items = await _items.GetDayListAsync(day, ct);
-        var stats = await _items.GetDayStatsAsync(day, ct);
+        var items = await _items.GetDayListAsync(day, dayStartHour, ct);
+        var stats = await _items.GetDayStatsAsync(day, dayStartHour, ct);
 
         // 「一直悬着、还没到截止日的事」单独取。它们不在【今天的清单】里
         // （不算今天该做完），可 AI 必须看得见：5.2 定了这类事允许提醒、给动力，
@@ -129,7 +138,7 @@ public sealed partial class AgentService
         for (var i = 1; i <= AgentPromptBuilder.UpcomingDays; i++)
         {
             var future = day.AddDays(i);
-            upcoming.Add(new AgentPromptBuilder.DayList(future, await _items.GetDayListAsync(future, ct)));
+            upcoming.Add(new AgentPromptBuilder.DayList(future, await _items.GetDayListAsync(future, dayStartHour, ct)));
         }
 
         // 过去几天的回顾。走的是 GetDayReviewAsync（那天实际发生了什么），
@@ -138,7 +147,7 @@ public sealed partial class AgentService
         for (var i = AgentPromptBuilder.ReviewDays; i >= 1; i--)
         {
             var past = day.AddDays(-i);
-            review.Add(new AgentPromptBuilder.DayList(past, await _items.GetDayReviewAsync(past, ct)));
+            review.Add(new AgentPromptBuilder.DayList(past, await _items.GetDayReviewAsync(past, dayStartHour, ct)));
         }
 
         // ---------- ② 拼提示 ----------
@@ -363,40 +372,163 @@ public sealed partial class AgentService
         // ---------- ④ 执行 ----------
         // query 是只读动作，ItemTools 不认识它，必须在这里剔掉，
         // 否则会多出一条「不认识这个操作」的失败结果显示给他看。
-        // 承诺操作单独处理：写进承诺账（promises 表），不进 items、不进撤销批次。
+        // 委托（promise）单独处理：写进 promises 表，不进 items、不进撤销批次。
+        var growths = reply!.Actions.Where(IsRecordGrowth).ToList();
+        var ruleActions = reply!.Actions.Where(IsAddRule).ToList();
         var promises = reply!.Actions.Where(IsPromise).ToList();
         var cancels = reply!.Actions.Where(IsCancelPromise).ToList();
-        var fulfilled = reply!.Actions.Where(IsFulfillPromise).ToList();
         var actions = reply!.Actions
             .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a)
-                        && !IsPromise(a) && !IsCancelPromise(a) && !IsFulfillPromise(a))
+                        && !IsPromise(a) && !IsCancelPromise(a) && !IsFulfillPromise(a)
+                        && !IsRecordGrowth(a) && !IsAddRule(a))
             .ToList();
 
         var outcomes = new List<ActionOutcome>();
         Guid? batchId = null;
 
+        // 【规矩：落成结构化约束，之后由代码执行】
+        foreach (var r in ruleActions)
+        {
+            var kindText = r.RuleKind?.Trim().ToLowerInvariant();
+            var value = r.RuleValue?.Trim() ?? string.Empty;
+
+            var kind = kindText switch
+            {
+                "time" => RuleKind.TimeUnavailable,
+                "object" => RuleKind.ObjectExempt,
+                _ => RuleKind.Tone
+            };
+
+            // 时间型必须有具体星期几，否则这条规矩执行不了——宁可回一句"没听懂"。
+            if (kind == RuleKind.TimeUnavailable && value.Length == 0)
+            {
+                outcomes.Add(new ActionOutcome { Op = "add_rule", Ok = false, Detail = "没听清是哪天，没记这条规矩" });
+                continue;
+            }
+
+            var created = await _rules.AddAsync(
+                kind,
+                kind == RuleKind.TimeUnavailable ? RuleScope.Weekday
+                    : kind == RuleKind.ObjectExempt ? RuleScope.Project : RuleScope.Global,
+                value,
+                r.Title?.Trim() ?? string.Empty,
+                ct: ct);
+
+            outcomes.Add(new ActionOutcome
+            {
+                Op = "add_rule",
+                Ok = true,
+                Detail = created is null ? "这条规矩没落成" : $"记下了规矩：{created.Summary}",
+                Title = created?.Summary
+            });
+        }
+
+        // 【成就：只进 achievements 表，不进 items、不进撤销批次】
+        // 校验放在这里同样是不指望模型自觉：标题空的"成就"落进去，
+        // 展柜里就会出现一条谁也看不懂的空条目，而它删起来还得用户动手。
+        foreach (var g in growths)
+        {
+            var title = g.Title?.Trim() ?? string.Empty;
+
+            if (title.Length == 0)
+            {
+                outcomes.Add(new ActionOutcome { Op = "record_growth", Ok = false, Detail = "没说是哪件事，没有记" });
+                continue;
+            }
+
+            var created = await _achievements.AddAsync(
+                title,
+                rank: g.Rank,
+                topic: g.Topic,
+                note: g.Reason,
+                achievedAt: ParseAchievedAt(g.Date),
+                relatedItemId: g.Id,
+                ct: ct);
+
+            outcomes.Add(created is null
+                ? new ActionOutcome { Op = "record_growth", Ok = false, Detail = "没说是哪件事，没有记" }
+                : new ActionOutcome { Op = "record_growth", Ok = true, Detail = "已记下这件事", Title = title });
+        }
+
+        // 【委托的准入校验放在服务端，不指望模型自觉】
+        // 提示词已经写明"要有具体日期、内容要具体"，但模型会漏。
+        // 漏掉的后果不是一个错误提示，而是列表里多一条到点问不出来的空委托，
+        // 所以这里宁可拒收并告诉它原因（模型会据此重发一条合格的）。
         foreach (var p in promises)
         {
-            await _promises.AddAsync(p.Title?.Trim() ?? "", ParsePromiseDue(p.Date), "对话", null, ct);
-            outcomes.Add(new ActionOutcome { Op = "promise", Ok = true, Detail = "已记下承诺", Title = p.Title });
+            var content = p.Title?.Trim() ?? "";
+            var due = ParseDelegationDue(p.Date, p.Time);
+
+            if (content.Length == 0)
+            {
+                outcomes.Add(new ActionOutcome { Op = "promise", Ok = false, Detail = "委托内容为空，没有记" });
+                continue;
+            }
+
+            if (due is null)
+            {
+                outcomes.Add(new ActionOutcome { Op = "promise", Ok = false, Detail = "委托缺具体日期，没有记" });
+                continue;
+            }
+
+            // 带 id = 「等我做完那条再提醒我」：触发条件从时间换成事件。
+            var triggerKind = p.Id is null ? PromiseTriggerKind.Time : PromiseTriggerKind.ItemDone;
+
+            var created = await _promises.AddDelegationAsync(
+                content, due.Value, null, triggerKind, p.Id, ct);
+
+            outcomes.Add(created is null
+                ? new ActionOutcome { Op = "promise", Ok = true, Detail = "同一天已经有这条委托了，没重复记" }
+                : new ActionOutcome { Op = "promise", Ok = true, Detail = "已记下委托", Title = content });
         }
 
         foreach (var c in cancels)
         {
             var ok = c.Id is { } pid && await _promises.CancelAsync(pid, ct);
             outcomes.Add(ok
-                ? new ActionOutcome { Op = "cancel_promise", Ok = true, Detail = "已作废这条承诺", Id = c.Id }
-                : new ActionOutcome { Op = "cancel_promise", Ok = false, Detail = "没找到这条承诺，没法作废" });
+                ? new ActionOutcome { Op = "cancel_promise", Ok = true, Detail = "已作废这条委托", Id = c.Id }
+                : new ActionOutcome { Op = "cancel_promise", Ok = false, Detail = "没找到这条委托，没法作废" });
         }
 
-        // 兑现也是 AI 自己判的：他说过「弄好了 / 已经提醒你了」，就该销账，
-        // 免得同一件事在账上挂着、每天都被当成"还没兑现"重新提一遍。
-        foreach (var f in fulfilled)
+        // 【时间型规矩：在排程候选被执行之前拦】
+        // 他说过"周五别给我排事"，那 AI 自己排到周五的就要拦下来并说清原因；
+        // 但手动在界面上排到周五照做（手动操作优先，这条只拦"系统自己决定"的路径）。
+        var activeRules = await _rules.GetActiveAsync(ct);
+
+        if (activeRules.Count > 0)
         {
-            var ok = f.Id is { } fid && await _promises.MarkDoneAsync(fid, ct);
-            outcomes.Add(ok
-                ? new ActionOutcome { Op = "fulfill_promise", Ok = true, Detail = "已兑现这条承诺", Id = f.Id }
-                : new ActionOutcome { Op = "fulfill_promise", Ok = false, Detail = "没找到这条承诺，没法兑现" });
+            var blocked = new List<AiAction>();
+
+            foreach (var a in actions)
+            {
+                if (!string.Equals(a.Op?.Trim(), "create", StringComparison.OrdinalIgnoreCase)
+                    || string.IsNullOrWhiteSpace(a.Date))
+                {
+                    continue;
+                }
+
+                if (!DateOnly.TryParseExact(a.Date.Trim(), "yyyy-MM-dd", out var targetDay))
+                {
+                    continue;
+                }
+
+                var rule = RuleFilter.BlockingRuleFor(activeRules, targetDay);
+
+                if (rule is not null)
+                {
+                    blocked.Add(a);
+                    outcomes.Add(new ActionOutcome
+                    {
+                        Op = "create",
+                        Ok = false,
+                        Detail = $"你说过「{rule.Summary}」，所以 {targetDay:MM-dd} 这条没有排。"
+                                 + "要排的话你手动加一次，或者说一句「这次例外」。",
+                        Title = a.Title
+                    });
+                }
+            }
+
+            actions = actions.Except(blocked).ToList();
         }
 
         if (actions.Count > 0)

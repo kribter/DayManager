@@ -112,6 +112,8 @@ builder.Services.AddSingleton<MemoryService>();
 
 // AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。
 builder.Services.AddSingleton<DayManager.Data.Repositories.PromiseRepository>();
+builder.Services.AddSingleton<DayManager.Data.Repositories.AchievementRepository>();
+builder.Services.AddSingleton<DayManager.Data.Repositories.RuleRepository>();
 
 // AI 说话的语气和自定义人设存在这张表里（时间页改，后端读）。
 builder.Services.AddSingleton<DayManager.Data.Repositories.PolicyRepository>();
@@ -178,7 +180,13 @@ using (var scope = app.Services.CreateScope())
 using (var scope = app.Services.CreateScope())
 {
     var items = scope.ServiceProvider.GetRequiredService<DayManager.Data.Repositories.ItemRepository>();
-    var created = await items.EnsureDailyInstancesAsync(DateOnly.FromDateTime(DateTime.Now));
+    var policy = scope.ServiceProvider.GetRequiredService<DayManager.Data.Repositories.PolicyRepository>();
+    var dayStartHour = await policy.GetDayStartHourAsync();
+
+    // 日界读设置：补「每天」的那一天必须和客户端算出来的是同一天，
+    // 否则后端起得早时会多补一条、或者补到错的那天去。
+    var created = await items.EnsureDailyInstancesAsync(
+        DayManager.Core.Planning.DayBoundary.Resolve(DateTimeOffset.Now, dayStartHour));
 
     if (created > 0)
     {

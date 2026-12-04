@@ -14,7 +14,9 @@ public partial class ItemEditPage : ContentPage
 {
     private static readonly string[] HourOptions = BuildOptions(0, 23, 1);
     private static readonly string[] MinuteOptions = BuildOptions(0, 55, 5);
-    private static readonly string[] ShapeOptions = { "一次", "截止日", "每天" };
+    // 后三个都是"重复"，区别只在 RRule（设计定稿 B5）：
+    // 界面不新增形态词，只在「每天」旁边多给两个预设。
+    private static readonly string[] ShapeOptions = { "一次", "截止日", "每天", "工作日", "周末" };
 
     private readonly IItemStore _items;
     private readonly Guid? _itemId;
@@ -70,7 +72,12 @@ public partial class ItemEditPage : ContentPage
     {
         if (item.CompletionMode == CompletionMode.PerOccurrence)
         {
-            return 2; // 每天
+            return DayManager.Core.Planning.RepeatRule.PresetLabelOf(item.RRule) switch
+            {
+                "工作日" => 3,
+                "周末" => 4,
+                _ => 2 // 每天
+            };
         }
 
         return item.Shape switch
@@ -143,7 +150,14 @@ public partial class ItemEditPage : ContentPage
         var endTime = startTime is null ? null : ParseTime(EndHourLabel.Text, EndMinuteLabel.Text);
 
         var shapeIndex = ShapePicker.SelectedIndex;
-        var daily = shapeIndex == 2;
+        var daily = shapeIndex >= 2;
+        var rrule = shapeIndex switch
+        {
+            3 => DayManager.Core.Planning.RepeatRule.Workdays,
+            4 => DayManager.Core.Planning.RepeatRule.Weekend,
+            2 => DayManager.Core.Planning.RepeatRule.Daily,
+            _ => (string?)null
+        };
         var shape = shapeIndex switch
         {
             1 => ItemShape.DeadlineOnly,
@@ -156,12 +170,12 @@ public partial class ItemEditPage : ContentPage
             {
                 var created = await _items.AddAsync(TitleEntry.Text);
                 await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority);
-                await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily);
+                await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily, rrule);
             }
             else
             {
                 await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, NotesEditor.Text, estimate, priority);
-                await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily);
+                await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily, rrule);
             }
 
             _onSaved();

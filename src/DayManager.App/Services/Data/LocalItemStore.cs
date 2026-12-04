@@ -1,4 +1,5 @@
 using DayManager.Core.Entities;
+using DayManager.Core.Planning;
 using DayManager.Core.Enums;
 using DayManager.Data.Repositories;
 
@@ -12,13 +13,16 @@ namespace DayManager.App.Services.Data;
 /// 桌面版和将来的手机版就会各有一套规则，两边行为不一致而且都不报错。
 /// 规则只能待在 Data / Core 那一层（只有一份），这里只负责转手。
 /// </summary>
-public sealed class LocalItemStore(ItemRepository items) : IItemStore
+public sealed class LocalItemStore(ItemRepository items, DayClock clock) : IItemStore
 {
+    // 【日界为什么在这一层补】界面只知道"我要看哪一天"，不知道"今天算到几点"；
+    // 日界是进程级的设置，问 DayClock 就是唯一答案。让它跟着每个读清单的调用一起下去，
+    // 清单里的"逾期滚入 / 跳过是否生效"才会和日程页显示的"今天"是同一个口径。
     public Task<List<Item>> GetDayListAsync(DateOnly day, CancellationToken ct = default) =>
-        items.GetDayListAsync(day, ct);
+        items.GetDayListAsync(day, clock.StartHour, ct);
 
     public Task<List<Item>> GetSkippedOnAsync(DateOnly day, CancellationToken ct = default) =>
-        items.GetSkippedOnAsync(day, ct);
+        items.GetSkippedOnAsync(day, clock.StartHour, ct);
 
     public Task<List<Item>> GetFloatingDeadlinesAsync(DateOnly today, CancellationToken ct = default) =>
         items.GetFloatingDeadlinesAsync(today, ct);
@@ -60,7 +64,10 @@ public sealed class LocalItemStore(ItemRepository items) : IItemStore
         int? estimateMinutes, Priority priority, CancellationToken ct = default) =>
         items.UpdateDetailsAsync(id, title, notes, estimateMinutes, priority, ct);
 
+    public Task<Item?> SetProgressNoteAsync(Guid id, string? note, CancellationToken ct = default) =>
+        items.SetProgressNoteAsync(id, note, ct);
+
     public Task<Item?> SaveScheduleAsync(Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
-        ItemShape shape, bool daily, CancellationToken ct = default) =>
-        items.SaveScheduleAsync(id, day, startTime, endTime, shape, daily, ct);
+        ItemShape shape, bool daily, string? rrule = null, CancellationToken ct = default) =>
+        items.SaveScheduleAsync(id, day, startTime, endTime, shape, daily, rrule, ct);
 }

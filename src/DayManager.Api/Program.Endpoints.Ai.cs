@@ -77,6 +77,7 @@ internal static class ProgramEndpointsAi
         app.MapPost("/api/ai/proactive", async Task<IResult> (
             ProactiveRequest request,
             ProactiveService proactive,
+            DayManager.Data.Repositories.PolicyRepository policy,
             CancellationToken cancellationToken) =>
         {
             if (!Enum.TryParse<DayManager.Core.Proactive.ProactiveKind>(
@@ -85,7 +86,9 @@ internal static class ProgramEndpointsAi
                 return Results.BadRequest(new { error = $"kind 不认识：{request.Kind}" });
             }
 
-            var today = request.Today ?? DateOnly.FromDateTime(DateTime.Now);
+            var today = request.Today
+                ?? DayManager.Core.Planning.DayBoundary.Resolve(
+                    DateTimeOffset.Now, await policy.GetDayStartHourAsync(cancellationToken));
 
             // nudge（娱乐干预）才需要现场信息；其余四种场合传 null，
             // 让 SpeakAsync 里的分支自己空着，省得这里替它判断。
@@ -102,7 +105,9 @@ internal static class ProgramEndpointsAi
                     request.FocusMinutes ?? 0)
                 : null;
 
-            var result = await proactive.SpeakAsync(kind, request.ItemId, today, request.Ai, nudge, focus, cancellationToken);
+            var result = await proactive.SpeakAsync(
+                kind, request.ItemId, today, request.Ai, nudge, focus,
+                request.DelegationContent, cancellationToken);
 
             // 【为什么失败也返回 200】
             // 和 /api/ai/agent 同一个道理：说不出话是"这次没说"，不是网络故障。

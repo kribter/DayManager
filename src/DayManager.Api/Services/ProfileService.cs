@@ -26,6 +26,9 @@ public class ProfileService
     private readonly ProfileRepository _profile;
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
 
+    /// <summary>日界（0–6）。画像的"一天"和日程页/完成率必须同一个答案。</summary>
+    private readonly PolicyRepository _policy;
+
     /// <summary>画像看最近多少天。复用共享层那个常量，免得两边说得不一样。</summary>
     public const int WindowDays = ProfileRepository.WindowDays;
 
@@ -37,15 +40,20 @@ public class ProfileService
 
     public ProfileService(
         ProfileRepository profile,
-        IDbContextFactory<AppDbContext> dbFactory)
+        IDbContextFactory<AppDbContext> dbFactory,
+        PolicyRepository policy)
     {
         _profile = profile;
         _dbFactory = dbFactory;
+        _policy = policy;
     }
 
     /// <summary>最近一段时间的画像。</summary>
-    public Task<UserProfile> BuildAsync(DateOnly today, CancellationToken ct = default) =>
-        _profile.BuildAsync(today, ct);
+    public async Task<UserProfile> BuildAsync(DateOnly today, CancellationToken ct = default)
+    {
+        var hour = await _policy.GetDayStartHourAsync(ct);
+        return await _profile.BuildAsync(today, hour, ct);
+    }
 
     /// <summary>
     /// 最近七天对比前七天。

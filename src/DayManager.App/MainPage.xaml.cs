@@ -50,6 +50,9 @@ public partial class MainPage : ContentPage
     {
         base.OnAppearing();
         await _viewModel.LoadCommand.ExecuteAsync(null);
+
+        // 「今天的量」：读一次可用时长（没问过就问一次），然后算超载/未排时段。
+        await _viewModel.EnsureDayLoadAsync();
     }
 
     /// <summary>
@@ -106,6 +109,41 @@ public partial class MainPage : ContentPage
                 {
                     _viewModel.DelayToTomorrowCommand.Execute(card.BindingContext);
                 }
+                break;
+        }
+    }
+
+    // ================= 分栏分隔条拖动（2026-12-03 B3） =================
+
+    /// <summary>按下那一刻的左栏比例。拖动时用"累计位移"算新值，避免一帧一帧累加误差。</summary>
+    private double _splitRatioAtStart;
+
+    private void OnSplitPanUpdated(object? sender, PanUpdatedEventArgs e)
+    {
+        switch (e.StatusType)
+        {
+            case GestureStatus.Started:
+                _splitRatioAtStart = _viewModel.LeftColumnWidth.Value;
+                break;
+
+            case GestureStatus.Running:
+                // 【为什么用"起始比例 + 位移 / 可用宽度"】
+                // 直接累加每帧的位移会积累误差，而且手指不动时也会漂。
+                // 用起点重算，松手前任何一帧都是同一个公式算出来的，不会越拖越偏。
+                var width = SplitGrid.Width;
+                if (width <= 0)
+                {
+                    return;
+                }
+
+                // 分隔条自己占 9 px，两栏可用宽度要把它扣掉。
+                var usable = Math.Max(1, width - 9);
+                _viewModel.SetSplitRatio(_splitRatioAtStart + e.TotalX / usable);
+                break;
+
+            case GestureStatus.Completed:
+            case GestureStatus.Canceled:
+                _viewModel.SaveSplitRatio();
                 break;
         }
     }

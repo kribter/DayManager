@@ -60,6 +60,13 @@
                     <Label x:Name="NavTimeText" Text="时间" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
                 </Border>
 
+                <Border x:Name="NavMe" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavMe" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavMeText" Text="我" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
+
                 <Border x:Name="NavSettings" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnNavSettings" />
@@ -84,6 +91,10 @@
 
     <FlyoutItem x:Name="TimeItem" Title="时间" Route="TimePage">
         <ShellContent ContentTemplate="{DataTemplate local:TimePage}" />
+    </FlyoutItem>
+
+    <FlyoutItem x:Name="MeItem" Title="我" Route="MePage">
+        <ShellContent ContentTemplate="{DataTemplate local:MePage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="SettingsItem" Title="设置" Route="SettingsPage">

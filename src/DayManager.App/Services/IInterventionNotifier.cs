@@ -27,8 +27,9 @@ public interface IInterventionNotifier
 
     /// <summary>发一条提醒。返回是否真的发出去了。</summary>
     /// <param name="kind">
-    /// 哪一类通知。决定平台方画哪两个按钮：干预是「知道了 / 今天别再提了」，
-    /// 忘停保护是「还在做 / 已经停了」。默认按干预处理，老调用点不用改。
+    /// 哪一类通知。决定平台方画哪两个按钮（定稿 5.3：左边做动作，右边别管我）：
+    /// 干预「知道了 / 今天别再提了」；忘停「还在做 / 已经停了」；
+    /// 日程前「开始 / 推后 10 分钟」。默认按干预处理，老调用点不用改。
     /// </param>
     bool Show(string appId, string title, string body, NoticeKind kind = NoticeKind.Intervention);
 

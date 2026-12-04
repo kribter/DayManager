@@ -171,7 +171,7 @@ public partial class ChatViewModel
             // 而一旦成功拿到结果（turn.Ok）就立刻停，绝不重发——
             // 那一轮可能已经改了数据，再问一遍会把动作做两次。
             // 每轮之间隔 1 秒，最多再问两遍，总共等 2 秒。
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var today = _clock.Today;
             AgentTurn? okTurn = null;
             string? lastError = null;
 

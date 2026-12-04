@@ -171,7 +171,7 @@ public static class ProjectTree
                 done += childDone;
                 total += childTotal;
             }
-            else if (kid.Status != ItemStatus.Abandoned)
+            else if (ItemAxes.CountsInProjectProgress(kid))
             {
                 total++;
                 if (kid.Status == ItemStatus.Done)

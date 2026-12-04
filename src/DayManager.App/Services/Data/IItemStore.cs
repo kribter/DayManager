@@ -72,6 +72,9 @@ public interface IItemStore
         int? estimateMinutes, Priority priority, CancellationToken ct = default);
 
     /// <summary>改日期 + 起止时刻（有开始时刻=定点，没有=定日）。</summary>
+    /// <summary>记一句「停在哪」。传空 = 清掉。</summary>
+    Task<Item?> SetProgressNoteAsync(Guid id, string? note, CancellationToken ct = default);
+
     Task<Item?> SaveScheduleAsync(Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
-        ItemShape shape, bool daily, CancellationToken ct = default);
+        ItemShape shape, bool daily, string? rrule = null, CancellationToken ct = default);
 }

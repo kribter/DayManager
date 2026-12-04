@@ -338,6 +338,64 @@ public static class ItemStatusDisplay
 /// 到期是"挂起 + 兑现时间已过"派生出来的触发点，不是存进库的离散状态。
 /// 系统在兑现时间到时，把"挂起"的承诺送去兑现：兑现成功 → Done，没兑现 → Expired。
 /// </summary>
+/// <summary>
+/// 委托靠什么触发。
+///
+/// 【为什么要两种】「明天 20:00 问我报告」是按时间；
+/// 「等我写完报告提醒我交」是按事件——时间说不准，那条做完了才有意义。
+/// 两种都走同一个 FollowUp 开口（不新开场合），区别只在"什么时候算到点"。
+/// </summary>
+public enum PromiseTriggerKind
+{
+    /// <summary>按时间到点。</summary>
+    Time = 0,
+
+    /// <summary>等他做完某条任务（TriggerItemId）时触发。</summary>
+    ItemDone = 1
+}
+
+/// <summary>规矩的类别（定稿 2026-12-04）：时间免打扰 / 对象豁免 / 说话方式。</summary>
+public enum RuleKind
+{
+    /// <summary>某段时间不排事（周五、考试周）。</summary>
+    TimeUnavailable = 0,
+
+    /// <summary>某些对象别提、别催（某个项目 / 某类应用）。</summary>
+    ObjectExempt = 1,
+
+    /// <summary>说话方式（短一点、别报数字）。只影响措辞，不拦行为。</summary>
+    Tone = 2
+}
+
+/// <summary>规矩的作用范围。</summary>
+public enum RuleScope
+{
+    /// <summary>按星期几（ScopeValue = Monday…Sunday / Weekend）。</summary>
+    Weekday = 0,
+
+    /// <summary>按时间段（考试周之类，用 FromAt/ToAt 圈）。</summary>
+    DateRange = 1,
+
+    /// <summary>按项目名。</summary>
+    Project = 2,
+
+    /// <summary>按应用名。</summary>
+    App = 3,
+
+    /// <summary>全局（主要是语气类）。</summary>
+    Global = 4
+}
+
+/// <summary>规矩的状态。停用 ≠ 删除。</summary>
+public enum RuleStatus
+{
+    /// <summary>生效中。</summary>
+    Active = 0,
+
+    /// <summary>停用了（这周先不管）。</summary>
+    Disabled = 1
+}
+
 public enum PromiseStatus
 {
     /// <summary>挂起：等着到期兑现。</summary>

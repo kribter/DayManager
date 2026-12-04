@@ -36,11 +36,13 @@ public partial class ProjectDetailViewModel : ObservableObject
     public ProjectDetailViewModel(
         IProjectStore projects,
         IItemStore items,
-        ItemActionService actions)
+        ItemActionService actions,
+        AchievementRepository? achievements = null)
     {
         _projects = projects;
         _items = items;
         _actions = actions;
+        _achievements = achievements;
 
         // AI 在对话里给这个项目加了任务，这一页要跟着变。
         WeakReferenceMessenger.Default.Register<ItemsChangedMessage>(
@@ -48,7 +50,22 @@ public partial class ProjectDetailViewModel : ObservableObject
             (_, _) => _ = LoadCommand.ExecuteAsync(null));
     }
 
+    private readonly AchievementRepository? _achievements;
+
     public ObservableCollection<ItemViewModel> Items { get; } = new();
+
+    /// <summary>
+    /// 这个项目下的「收获」（挂在这些任务上的成就），按发生时间倒序。
+    ///
+    /// 【为什么按任务查而不是给成就加 ProjectId】
+    /// 成就属于"做成了那件事"的瞬间，它天然挂在任务上；
+    /// 项目只是任务的容器。多一个 ProjectId 就多一处要保持同步的东西
+    /// （任务换项目时成就跟不跟），而按任务批量查是一句话的事。
+    /// </summary>
+    public ObservableCollection<Achievement> Achievements { get; } = new();
+
+    [ObservableProperty]
+    public partial bool HasAchievements { get; set; }
 
     /// <summary>
     /// 导航带过来的项目 id。

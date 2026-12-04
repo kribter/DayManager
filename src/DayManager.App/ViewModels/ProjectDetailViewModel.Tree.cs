@@ -116,6 +116,26 @@ public partial class ProjectDetailViewModel
                 Items.Add(vm);
             }
 
+            // 收获：这个项目下任务挂着的成就。失败不影响页面其他部分。
+            if (_achievements is not null)
+            {
+                try
+                {
+                    var list = await _achievements.GetByItemIdsAsync(items.Select(x => x.Id).ToList());
+
+                    Achievements.Clear();
+                    foreach (var a in list)
+                    {
+                        Achievements.Add(a);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Write("加载项目收获", ex);
+                }
+            }
+
+            HasAchievements = Achievements.Count > 0;
             IsEmpty = Items.Count == 0;
             RefreshStageProgress();
             UpdateProgress();

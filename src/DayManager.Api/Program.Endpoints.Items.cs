@@ -1,3 +1,4 @@
+using DayManager.Core.Planning;
 ﻿using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
@@ -23,14 +24,16 @@ internal static class ProgramEndpointsItems
         app.MapGet("/api/items", async (
             string? date,
             DayManager.Data.Repositories.ItemRepository items,
+            DayManager.Data.Repositories.PolicyRepository policy,
             CancellationToken ct) =>
         {
+            var hour = await policy.GetDayStartHourAsync(ct);
             var day = DateTime.TryParse(date, out var parsed)
                 ? DateOnly.FromDateTime(parsed)
-                : DateOnly.FromDateTime(DateTime.Now);
+                : DayBoundary.Resolve(DateTimeOffset.Now, hour);
 
-            var list = await items.GetDayListAsync(day, ct);
-            var stats = await items.GetDayStatsAsync(day, ct);
+            var list = await items.GetDayListAsync(day, hour, ct);
+            var stats = await items.GetDayStatsAsync(day, hour, ct);
 
             return Results.Ok(new { date = day, items = list, stats });
         });
@@ -38,6 +41,7 @@ internal static class ProgramEndpointsItems
         app.MapPost("/api/items", async (
             CreateItemRequest request,
             DayManager.Data.Repositories.ItemRepository items,
+            DayManager.Data.Repositories.PolicyRepository policy,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title))
@@ -47,7 +51,7 @@ internal static class ProgramEndpointsItems
 
             var day = DateTime.TryParse(request.Date, out var parsed)
                 ? DateOnly.FromDateTime(parsed)
-                : DateOnly.FromDateTime(DateTime.Now);
+                : DayBoundary.Resolve(DateTimeOffset.Now, await policy.GetDayStartHourAsync(ct));
 
             TimeSpan? time = TimeSpan.TryParse(request.Time, out var t) ? t : null;
 
@@ -64,11 +68,13 @@ internal static class ProgramEndpointsItems
         app.MapPost("/api/items/ensure-daily", async (
             string? date,
             DayManager.Data.Repositories.ItemRepository items,
+            DayManager.Data.Repositories.PolicyRepository policy,
             CancellationToken ct) =>
         {
+            var hour = await policy.GetDayStartHourAsync(ct);
             var day = DateTime.TryParse(date, out var parsed)
                 ? DateOnly.FromDateTime(parsed)
-                : DateOnly.FromDateTime(DateTime.Now);
+                : DayBoundary.Resolve(DateTimeOffset.Now, hour);
 
             var created = await items.EnsureDailyInstancesAsync(day, ct);
             return Results.Ok(new { date = day, created });

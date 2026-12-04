@@ -50,10 +50,12 @@ internal static class ProgramEndpointsMemory
         app.MapPost("/api/memories/distill", async (
             DistillRequest request,
             MemoryService memoryService,
+            DayManager.Data.Repositories.PolicyRepository policy,
             CancellationToken ct) =>
         {
             var count = Math.Clamp(request.Days ?? 1, 1, 7);
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var today = DayManager.Core.Planning.DayBoundary.Resolve(
+                DateTimeOffset.Now, await policy.GetDayStartHourAsync(ct));
             var total = 0;
             for (var i = 1; i <= count; i++)
             {

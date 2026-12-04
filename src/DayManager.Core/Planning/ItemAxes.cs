@@ -98,6 +98,68 @@ public static class ItemAxes
     public static bool IsLeaf(Item item) => !IsContainer(item);
 
     /// <summary>
+    /// 这一条要不要进**某一天的完成率**（分母 + 分子都走它）。
+    ///
+    /// 【口径（2026-12-02 设计定稿 A2）】
+    /// 日完成率 = 已完成 ÷（已完成 + 到期未完成 + 当天放弃）。
+    /// 不进分母的三类：**跳过**（当天说好了不做）、**提醒/守住类**（没有完成动作）、
+    /// **未到期的期限项**（它的那一天还没到）；容器也不进（由叶子汇总）。
+    /// 放弃**进分母、不进分子**：那是真的没做，藏起来就是自欺。
+    ///
+    /// 【为什么"当天跳过"在这里判不出来】
+    /// 跳过只对跳过那一天有效，判定要拿 SkippedAt 和那一天比；
+    /// 那一步在查询层就做掉了（当天的跳过根本不会出现在清单里，见 IsHiddenOn）。
+    /// 所以到这里还看得见的 Skipped，都是"昨天跳过、今天回来"的——那些今天真的要做。
+    /// </summary>
+    /// <param name="dayStartHour">
+    /// 日界（0–6）。到期日按它归属：日界 4 点时，00:30 到期的期限项属于前一天。
+    /// 默认 0 = 日历日，老的调用方/测试不受影响。
+    /// </param>
+    public static bool CountsInDailyRate(
+        Item item, DateOnly viewingDay, int dayStartHour = DayBoundary.DefaultStartHour)
+    {
+        if (!EntersDayList(item))
+        {
+            return false;
+        }
+
+        // 【做完的一律算】
+        // 提前做完的期限项也出现在"今天做完的事"里。它虽然还没到期，
+        // 但"今天完成了一件"是既成事实——把它排除，分子的条数会比
+        // 「今天做完的事」那段显示的少一条，用户一眼就能看出两处打架。
+        if (item.Status == ItemStatus.Done)
+        {
+            return true;
+        }
+
+        // 未到期的期限项：它不属于这一天（到期那天才滚进今天）。
+        if (item.Shape == ItemShape.DeadlineOnly && item.DueAt is { } due)
+        {
+            var dueDay = DayBoundary.Resolve(due, dayStartHour);
+
+            if (dueDay > viewingDay)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 这一条要不要进**大任务进度**（分母）。
+    ///
+    /// 【为什么和日完成率不同】
+    /// 日完成率要诚实（放弃算没做完），项目进度要宽容（放弃 = 不再需要做）。
+    /// 一个做了八条、放弃两条的项目，若把放弃算进分母，进度条永远卡在 80%，
+    /// 而"永远走不完的进度条"正是这个软件要消灭的挫败感。
+    /// 跳过同理：那是"那天没做"，不是"这件事不用做"，但也不该永远拖住项目。
+    /// </summary>
+    public static bool CountsInProjectProgress(Item item) =>
+        IsLeaf(item)
+        && item.Status is not (ItemStatus.Abandoned or ItemStatus.Skipped);
+
+    /// <summary>
     /// 这条能不能被 AI / 离线兜底点名去「先做 10 分钟」。
     ///
     /// 【为什么不许点名守住类】

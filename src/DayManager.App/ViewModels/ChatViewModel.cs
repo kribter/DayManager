@@ -72,6 +72,9 @@ public partial class ChatViewModel : ObservableObject
     private readonly AiSettings _ai;
     private readonly PromiseRepository _promises;
 
+    /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
+    private readonly DayClock _clock;
+
     /// <summary>历史只加载一次。切 Tab 回来时 Shell 会再触发，重复加载会把列表翻倍。</summary>
     private bool _loaded;
 
@@ -94,8 +97,9 @@ public partial class ChatViewModel : ObservableObject
     /// <summary>正在往列表**顶部**插旧消息。页面读到它就跳过"新消息滚到底"。</summary>
     public bool IsPrepending { get; private set; }
 
-    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises)
+    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises, DayClock clock)
     {
+        _clock = clock;
         _api = api;
         _guard = guard;
         _chat = chat;
