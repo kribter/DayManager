@@ -1200,7 +1200,11 @@ InterventionContext Ctx(
     DateOnly? snoozed = null,
     int remaining = 0,
     string? first = null)
-    => new(appId, appName, minutes, kind, enabled, threshold, cooldown,
+    // 【2026-12-05】Kind 在服务层已经过 Classify 变成"最终算什么"；
+    // 测试里传 Neutral 表示"没手动标记"，所以这里替它算一遍，别直接传进去。
+    => new(appId, appName, minutes,
+        kind == AppKind.Neutral ? EntertainmentApps.Classify(appId, null) : kind,
+        enabled, threshold, cooldown,
         lastNotified, snoozed, iToday, remaining, first, iNow);
 
 // ---- 名单 ----
@@ -1222,10 +1226,10 @@ Check("用户标成工作就压过名单（用 B 站看网课）",
     EntertainmentApps.Classify("bilibili", AppKind.Work) == AppKind.Work);
 
 Check("没标记时由名单决定",
-    EntertainmentApps.Classify("bilibili", AppKind.Neutral) == AppKind.Entertainment);
+    EntertainmentApps.Classify("bilibili", null) == AppKind.Entertainment);
 
 Check("名单外的应用保持未标记（不打扰）",
-    EntertainmentApps.Classify("notepad", AppKind.Neutral) == AppKind.Neutral);
+    EntertainmentApps.Classify("notepad", null) == AppKind.Neutral);
 
 // ---- 判定 ----
 
@@ -2548,8 +2552,9 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
     // ① 纯函数：这一格属不属于「还悬着」。
     // 【11-21 改版】第一句判据从「StartAt 空 + DueAt 未来」换成 Shape == DeadlineOnly，
     // 形态不再靠推断。下面每条都显式给形态，正是这次事故要钉死的地方。
-    bool Floating(ItemShape shape, VerdictMode mode, DateTimeOffset? due, ItemStatus status) =>
-        ItemPresence.IsFloatingDeadline(shape, mode, due, status, anchor32);
+    bool Floating(ItemShape shape, VerdictMode mode, DateTimeOffset? due, ItemStatus status,
+        DateTimeOffset? skippedAt = null) =>
+        ItemPresence.IsFloatingDeadline(shape, mode, due, status, skippedAt, anchor32);
 
     Check("定段、未来截止、待办 → 常驻",
         Floating(ItemShape.DeadlineOnly, VerdictMode.Judged, Local(6), ItemStatus.Pending));
@@ -6284,6 +6289,337 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var rollup82 = Read82(Path.Combine("DayManager.App", "Services", "DailyRollupService.cs"));
     Check("日结的计时段按开始时刻取（不把跨零点的一段切两半）",
         rollup82.Contains("GetStartedInAsync"));
+}
+
+// ===== 第 83 节：AI 看不到钟点（交接单第十一条，12-05 用户报）=====
+// 提示词的行里只有标题/状态/预计/实际/备注，没有 StartAt/EndAt。
+// 结果模型被问"今天几点做什么"会自己造时间——用户会以为它在读日程。
+// 规则：四种情况一个都不能省，尤其是「未排时间」必须显式写出来。
+{
+    Item Item83(ItemShape shape, DateTimeOffset? start = null, DateTimeOffset? end = null,
+        DateTimeOffset? due = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        Title = "测试",
+        Shape = shape,
+        StartAt = start,
+        EndAt = end,
+        DueAt = due
+    };
+
+    var at9 = new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.FromHours(8));
+    var at10 = at9.AddMinutes(90);
+
+    Check("有起止：14:00–15:30 这种一段",
+        ItemPresence.TimeLine(Item83(ItemShape.Timed, at9, at10)) == "09:00–10:30",
+        ItemPresence.TimeLine(Item83(ItemShape.Timed, at9, at10)));
+
+    Check("只有开始：就写那个钟点",
+        ItemPresence.TimeLine(Item83(ItemShape.Timed, at9)) == "09:00");
+
+    Check("定日（只定了哪一天）：全天",
+        ItemPresence.TimeLine(Item83(ItemShape.DayTask, due: at9)) == "全天");
+
+    Check("完全没排：必须写「未排时间」，不能留空",
+        ItemPresence.TimeLine(Item83(ItemShape.Unanchored)) == "未排时间");
+
+    Check("只有截止日的定段：给截止日，不冒充全天/未排",
+        ItemPresence.TimeLine(Item83(ItemShape.DeadlineOnly, due: at9)).StartsWith("截止"));
+
+    var src83 = FindSrcRoot();
+    string Read83(string rel) => src83 is null ? "" : ReadSource(src83, rel);
+
+    var builder83 = Read83(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("今天清单的每一行都带时段", builder83.Contains("| 时段 {ItemPresence.TimeLine(x)}"));
+    Check("未来清单也带（否则「这周排不排得开」只能猜）",
+        builder83.Contains("| 时段 {ItemPresence.TimeLine(i)}"));
+    Check("过去几天的回顾也带",
+        builder83.Contains("StatusName(i.Status)} | 时段 {ItemPresence.TimeLine(i)}"));
+    Check("提示词里有硬规矩：看不到钟点不许自己补",
+        builder83.Contains("不许自己补一个时间"));
+
+    var proactive83 = Read83(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    Check("主动开口的清单也带时段（它也要说「几点有事」）",
+        proactive83.Contains("ItemPresence.TimeLine(x)"));
+    Check("主动开口同样禁止编时间", proactive83.Contains("不许自己补一个时间"));
+}
+
+// ===== 第 84 节：字段对齐（交接单第十二条，和「看不到钟点」同一个病）=====
+// 规律：它看不到的字段就会绕过或编造；它写不了的字段就会硬塞进能写的那一个。
+// 这里守「界面显示、但提示词里原本没有」的那几个：重复 / 标签 / 高优先级 /
+// 不判成败 / 第一步 / 跳过原因。
+{
+    Item Rich84(Action<Item>? tweak = null)
+    {
+        var item = new Item { Id = Guid.NewGuid(), Title = "测试" };
+        tweak?.Invoke(item);
+        return item;
+    }
+
+    Check("默认属性不往行里塞噪音",
+        ItemPresence.PromptExtras(Rich84()) == string.Empty,
+        ItemPresence.PromptExtras(Rich84()));
+
+    Check("重复规则要写成「重复 每天」这种人话",
+        ItemPresence.PromptExtras(Rich84(x => x.RRule = RepeatRule.Daily)).Contains("重复 每天"));
+
+    Check("标签从 JSON 字符串里取出来",
+        ItemPresence.PromptExtras(Rich84(x => x.Tags = "[\"深度工作\",\"外出\"]")).Contains("标签 深度工作,外出"),
+        ItemPresence.PromptExtras(Rich84(x => x.Tags = "[\"深度工作\",\"外出\"]")));
+
+    Check("高优先级要标出来（他亲手标的，重排先动它）",
+        ItemPresence.PromptExtras(Rich84(x => x.Priority = Priority.High)).Contains("优先级 高"));
+
+    Check("守住类要标「不判成败」，免得被劝去勾完成",
+        ItemPresence.PromptExtras(Rich84(x => x.VerdictMode = VerdictMode.Never)).Contains("不判成败"));
+
+    Check("第一步给了模型才不会每次重新发明",
+        ItemPresence.PromptExtras(Rich84(x => x.MinimalStep = "先打开文档写一句")).Contains("第一步 先打开文档写一句"));
+
+    Check("跳过原因要能读到（下次别用同样的方式劝）",
+        ItemPresence.PromptExtras(Rich84(x =>
+        {
+            x.Status = ItemStatus.Skipped;
+            x.SkipReason = "今天没状态";
+        })).Contains("跳过原因 今天没状态"));
+
+    var src84 = FindSrcRoot();
+    string Read84(string rel) => src84 is null ? "" : ReadSource(src84, rel);
+
+    var builder84 = Read84(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    Check("今天清单和未来清单都挂了这些属性",
+        builder84.Contains("ItemPresence.PromptExtras(x)") && builder84.Contains("ItemPresence.PromptExtras(i)"));
+    Check("提示词解释了这些属性怎么读（重复别当一次性、守住类别劝完成）",
+        builder84.Contains("别把它当一次性") && builder84.Contains("`不判成败`"));
+
+    var proactive84 = Read84(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    Check("主动开口的清单也挂了同样一份属性",
+        proactive84.Contains("ItemPresence.PromptExtras(x)"));
+}
+
+// ===== 第 85 节：每日任务的时间不能一天断一次（12-05 用户报）=====
+// 现象：「昨天设了时间的每日任务，到了今天 AI 就看不出来时间，需要再保存一遍」。
+// 原因不是不继承，而是只认"紧邻的前一条"：那条若是在"还没设时间"时生成的，时间就断在这。
+// 现在沿 RecurrenceParentId 往回找最近一条有时刻的记录。
+{
+    var dbFile85 = Path.Combine(Path.GetTempPath(), $"dm-smoke-daily-time-{Guid.NewGuid():N}.db");
+    var factory85 = new TestFactory(dbFile85);
+    var dailyRepo85 = new ItemRepository(factory85);
+
+    await using (var dbInit85 = factory85.CreateDbContext())
+    {
+        await dbInit85.Database.EnsureCreatedAsync();
+    }
+
+    var today85 = DayBoundary.Resolve(DateTimeOffset.Now);
+
+    // DateHelper 是 Data 内部类，冒烟里自己算一下"这一天 23:59:59"。
+    static DateTimeOffset StartOf(DateOnly d)
+    {
+        var local = d.ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+    }
+
+    // 造一条链：前天那条有时间（21:45），昨天那条没有（模拟"生成时还没设时间"）。
+    Guid rootId85, midId85;
+
+    await using (var db85 = factory85.CreateDbContext())
+    {
+        var root85 = new Item
+        {
+            Id = Guid.NewGuid(),
+            Title = "背单词",
+            Shape = ItemShape.Timed,
+            CompletionMode = CompletionMode.PerOccurrence,
+            RRule = RepeatRule.Daily,
+            StartAt = DayBoundary.RangeOf(today85.AddDays(-2), 0).Start.AddHours(21).AddMinutes(45),
+            DueAt = null,
+            Tags = "[\"学习\"]",
+            Priority = Priority.High
+        };
+
+        // 昨天这条：无时刻（历史数据形态），链在它后面还断着。
+        var mid85 = new Item
+        {
+            Id = Guid.NewGuid(),
+            Title = "背单词",
+            Shape = ItemShape.DayTask,
+            CompletionMode = CompletionMode.PerOccurrence,
+            RRule = RepeatRule.Daily,
+            DueAt = StartOf(today85.AddDays(-1)).AddDays(1).AddMilliseconds(-1),
+            RecurrenceParentId = root85.Id,
+            OriginalStart = root85.StartAt
+        };
+
+        db85.Items.AddRange(root85, mid85);
+        await db85.SaveChangesAsync();
+
+        rootId85 = root85.Id;
+        midId85 = mid85.Id;
+    }
+
+    var made85 = await dailyRepo85.EnsureDailyInstancesAsync(today85);
+    Check("补出了今天那一条（前置条件）", made85 >= 1, $"实际新建 {made85} 条");
+
+    var list85 = await dailyRepo85.GetDayListAsync(today85, 0);
+    var today85Item = list85.FirstOrDefault(x => x.RecurrenceParentId == midId85);
+
+    Check("今天那条补出来了", today85Item is not null);
+
+    if (today85Item is not null)
+    {
+        var localStart = today85Item.StartAt?.ToLocalTime();
+        Check("时刻从「最近一条有时刻的祖先」继承下来（爸爸没有也不会断）",
+            localStart is not null && localStart.Value.Hour == 21 && localStart.Value.Minute == 45,
+            localStart?.ToString("HH:mm") ?? "null");
+        Check("AI 的时段行能读出 21:45",
+            ItemPresence.TimeLine(today85Item) == "21:45",
+            ItemPresence.TimeLine(today85Item));
+        Check("标签和高优先级也一起继承了（以前会丢）",
+            today85Item.Tags is not null && today85Item.Priority == Priority.High);
+    }
+
+    try { File.Delete(dbFile85); } catch { }
+}
+
+// ===== 第 86 节：旧 bug 清单里已拍板的三组（2026-12-05）=====
+// 用户拍板：① 跳过段不允许启动、常驻项跳过 = 当天收起；
+// ② 应用名单四态（工作/娱乐/不算/跟随名单）；③ 娱乐口径统一。
+{
+    // ---- ① 三态分类：null 问名单、显式 Neutral 听用户的 ----
+    Check("没标记（null）才问内置名单",
+        EntertainmentApps.Classify("bilibili", null) == AppKind.Entertainment);
+    Check("用户标成「不算」就不再问名单",
+        EntertainmentApps.Classify("bilibili", AppKind.Neutral) == AppKind.Neutral);
+    Check("手动工作 / 娱乐仍然压过名单",
+        EntertainmentApps.Classify("bilibili", AppKind.Work) == AppKind.Work
+        && EntertainmentApps.Classify("notepad", AppKind.Entertainment) == AppKind.Entertainment);
+
+    // ---- ② 常驻项跳过 = 当天从「以后」收起，明天回来 ----
+    var today86 = new DateOnly(2026, 12, 5);
+    var due86 = new DateTimeOffset(2026, 12, 15, 23, 59, 0, TimeSpan.FromHours(8));
+    var skippedToday86 = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.FromHours(8));
+    var skippedYesterday86 = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.FromHours(8));
+
+    Check("期限项今天跳过 → 今天不在常驻（「以后」）里",
+        !ItemPresence.IsFloatingDeadline(
+            ItemShape.DeadlineOnly, VerdictMode.Judged, due86, ItemStatus.Skipped,
+            skippedToday86, today86));
+    Check("昨天跳过的期限项 → 今天自动回到「以后」",
+        ItemPresence.IsFloatingDeadline(
+            ItemShape.DeadlineOnly, VerdictMode.Judged, due86, ItemStatus.Skipped,
+            skippedYesterday86, today86));
+    Check("没跳过、没到期的期限项照旧悬着",
+        ItemPresence.IsFloatingDeadline(
+            ItemShape.DeadlineOnly, VerdictMode.Judged, due86, ItemStatus.Pending,
+            null, today86));
+
+    // ---- ③ 接线：改在各处 ----
+    var src86 = FindSrcRoot();
+    string Read86(string rel) => src86 is null ? "" : ReadSource(src86, rel);
+
+    var tracker86 = Read86(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsUsageTracker.cs"));
+    Check("采集时也走 Classify（不然快照还是把内置名单应用记成非娱乐）",
+        tracker86.Contains("EntertainmentApps.Classify"));
+
+    var usageRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    Check("汇总：规则里的「不算」不再被名单翻回来",
+        usageRepo86.Contains("marked == AppKind.Entertainment"));
+    Check("汇总：没规则仍按会话快照（历史不追溯）",
+        usageRepo86.Contains("return recordedAsFun;"));
+
+    var vmHelpers86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"));
+    Check("环图/徽章读同一份「算不算」，不再各自问名单",
+        vmHelpers86.Contains("app.IsEntertainment"));
+
+    var vm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    Check("应用名单有四态命令", vm86.Contains("SetAppNotCountedAsync") && vm86.Contains("SetAppFollowListAsync"));
+
+    var ruleRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "AppRuleRepository.cs"));
+    Check("「跟随名单」= 删规则，而不是写一条中性",
+        ruleRepo86.Contains("public async Task<bool> ClearAsync"));
+
+    var timeXaml86 = Read86(Path.Combine("DayManager.App", "TimePage.xaml"));
+    Check("名单浮层真的摆出了四个按钮",
+        timeXaml86.Contains("SetAppNotCountedCommand") && timeXaml86.Contains("SetAppFollowListCommand")
+        && timeXaml86.Contains("Text=\"不算\"") && timeXaml86.Contains("Text=\"跟随\""));
+
+    // ---- 跳过段：不许启动 + 勾完成不重复 + 能撤销 ----
+    var mainPaging86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
+    Check("跳过段里的条目不允许启动（兜底）", mainPaging86.Contains("if (SkippedItems.Contains(item))"));
+    Check("跳过项勾完成走整页重查（不再同时挂两段）",
+        mainPaging86.Contains("var wasSkipped = SkippedItems.Contains(item);"));
+
+    var itemVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
+    Check("跳过项的卡片不给启动按钮",
+        itemVm86.Contains("_item.Status is ItemStatus.Skipped && !_isSkippedToday"));
+
+    var actions86 = Read86(Path.Combine("DayManager.App", "Services", "ItemActionService.cs"));
+    Check("跳过之后有明确的撤销入口", actions86.Contains("撤销跳过（改回待办）"));
+    Check("跳过项的「10 分钟」也不给（另一个开始入口）",
+        Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
+            .Contains("&& !(_item.Status is ItemStatus.Skipped && _isSkippedToday)"));
+    Check("跳过项的 ⋯ 菜单不给「标记为进行中」（第三个入口）",
+        actions86.Contains("!item.IsSkippedToday"));
+
+    // 【2026-12-05 三次确认】用户否掉了"行内加⋯菜单"（太重），改成：
+    // 跳过是右滑出去的，撤销就是**再右滑一次**。入口对称，不用记第二个按钮。
+    var mainPage86 = Read86(Path.Combine("DayManager.App", "MainPage.xaml"));
+    Check("日程页行内不再塞「更多」按钮（用户嫌多余）",
+        !mainPage86.Contains("ShowActionsCommand"));
+
+    var mainPageCs86 = Read86(Path.Combine("DayManager.App", "MainPage.xaml.cs"));
+    Check("跳过的事：再右滑一次 = 撤销跳过",
+        mainPageCs86.Contains("IsSkippedToday: true") && mainPageCs86.Contains("UnskipCommand"));
+
+    Check("撤销跳过真的接到「改回待办」",
+        mainPaging86.Contains("UnskipAsync") && mainPaging86.Contains("ItemStatus.Pending")
+        && actions86.Contains("case MenuUnskip"));
+
+
+    var mainVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
+    Check("空提示不再和跳过段打架", mainVm86.Contains("&& SkippedItems.Count == 0"));
+
+    var floatingRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.DayList.cs"));
+    Check("「以后」查询接上了日界（跳过的边界按日界算）",
+        floatingRepo86.Contains("GetFloatingDeadlinesAsync") && floatingRepo86.Contains("dayStartHour"));
+
+    // ---- 顺手扫尾的几条（旧 issue 第 4 / 7.2 / 7.3 / 7.5 / 7.7）----
+    var timeVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    Check("时间页跨日界会跟着翻到新的一天（只对本来在看今天的人）",
+        timeVm86.Contains("FollowTodayIfFollowing") && timeVm86.Contains("_clock.Today"));
+    Check("时间页的自动刷新能停能重启（不再是死代码）",
+        timeVm86.Contains("_autoRefreshStarted = false;"));
+
+    var timePageCs86 = Read86(Path.Combine("DayManager.App", "TimePage.xaml.cs"));
+    Check("时间页离开时退订并停表",
+        timePageCs86.Contains("OnDisappearing") && timePageCs86.Contains("StopAutoRefresh"));
+
+    Check("应用名单浮层点外面能关（遮罩是独立元素，不是嵌套手势）",
+        timeXaml86.Contains("CloseAppRulesCommand") && timeXaml86.Contains("<BoxView Color=\"#66000000\">"));
+
+    var donut86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Donut.cs"));
+    Check("环图三段加起来不超过总计", donut86.Contains("Math.Min(entertainment"));
+
+    Check("折叠着加新任务会自动展开今日待办",
+        mainPaging86.Contains("if (!IsTodayExpanded)"));
+
+    // ---- 风险型与收尾（旧 issue 第 6 / 7.4 / 7.8 / 7.9）----
+    var frame86 = Read86(Path.Combine("DayManager.App", "Services", "ShellPageFrame.cs"));
+    Check("右裁切补偿不再抓住页面不放（弱引用 + 每页只挂一次 handler）",
+        frame86.Contains("WeakReference<ContentPage>") && frame86.Contains("ConditionalWeakTable"));
+    Check("页面都回收后停表（不再永久每 400ms 空转）",
+        frame86.Contains("LivePages") && frame86.Contains("_timer = null"));
+
+    var backend86 = Read86(Path.Combine("DayManager.App", "Services", "BackendGuard.cs"));
+    Check("确保后端串行化（启动时不会拉起两个）",
+        backend86.Contains("_startGate") && backend86.Contains("EnsureCoreAsync"));
+
+    var titlebar86 = Read86(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsTitleBar.cs"));
+    Check("标题栏诊断只记一次，不再刷屏", titlebar86.Contains("_overwriteLogged"));
+
+    Check("环图只在分段真变时重挂 Drawable（不再每 20 秒闪一下）",
+        timePageCs86.Contains("previous[i].Item1") || timePageCs86.Contains("DonutChart.Invalidate"));
 }
 
 Console.WriteLine();

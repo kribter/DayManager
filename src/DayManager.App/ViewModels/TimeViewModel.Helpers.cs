@@ -185,7 +185,7 @@ public partial class TimeViewModel
                 app.DisplayName,
                 FormatDuration(app.Seconds),
                 max == 0 ? 0 : (double)app.Seconds / max,
-                ResolveKind(app.AppId, rules));
+                ResolveKind(app, rules));
         }
 
         if (range.Apps.Count > TopCount)
@@ -209,10 +209,32 @@ public partial class TimeViewModel
     /// 两处各写一遍的话，会出现"时间页标着娱乐、干预却不拦"，
     /// 而且两边都不报错——只能靠人拿两个页面对比才发现。
     /// </summary>
-    internal static AppKind ResolveKind(string appId, IReadOnlyDictionary<string, AppKind> rules)
+    internal static AppKind ResolveKind(AppUsage app, IReadOnlyDictionary<string, AppKind> rules)
     {
-        var marked = rules.TryGetValue(appId, out var kind) ? kind : AppKind.Neutral;
-        return EntertainmentApps.Classify(appId, marked);
+        // 【2026-12-05：徽章不再自己问内置名单，而是读汇总那份"算不算"】
+        // 顶部/环图/AI 读的都是 UsageRepository 算出来的同一个布尔值（规则优先、
+        // 没规则按会话快照）。徽章如果自己再调一次 Classify，就会出现
+        // "环图说娱乐、徽章说中性"的老问题——同一个页面三个口径。
+        if (rules.TryGetValue(app.AppId, out var marked))
+        {
+            return marked;
+        }
+
+        return app.IsEntertainment ? AppKind.Entertainment : AppKind.Neutral;
+    }
+
+    /// <summary>
+    /// 只按名字判（应用名单里那些"这次没用过"的行用）。
+    /// 它们不参与统计，这里的 Kind 只是让名单看起来有依据，不与任何数字挂钩。
+    /// </summary>
+    internal static AppKind ResolveKindByName(string appId, IReadOnlyDictionary<string, AppKind> rules)
+    {
+        if (rules.TryGetValue(appId, out var marked))
+        {
+            return marked;
+        }
+
+        return EntertainmentApps.Classify(appId, marked: null);
     }
 
     // ================= 格式化 =================

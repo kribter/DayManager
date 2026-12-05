@@ -49,7 +49,13 @@ public static class ShellPageFrame
     /// </summary>
     private const double PaneWidth = 208;
 
-    private static readonly List<ContentPage> Pages = new();
+    // 【2026-12-05：弱引用 + 只挂一次】
+    // 以前这里是 List<ContentPage>：项目详情页/设置页每次导航都 new 一个并 Fit，
+    // 旧页面和它的 VM 就永远留在静态列表里（越用越占内存，还一直被 Apply 摸）。
+    // 另外 Loaded 每次 Fit 都叠一个 handler。现在：页面用弱引用收，
+    // handler 用 ConditionalWeakTable 保证每页只挂一次，页面回收后条目自动消失。
+    private static readonly List<WeakReference<ContentPage>> Pages = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContentPage, object> Wired = new();
     private static IDispatcherTimer? _timer;
 
     /// <summary>给某一页装上补偿。重复调用无副作用。</summary>
@@ -60,16 +66,22 @@ public static class ShellPageFrame
             return;
         }
 
-        if (!Pages.Contains(page))
+        if (!Wired.TryGetValue(page, out _))
         {
-            Pages.Add(page);
+            Wired.Add(page, new object());
+
+            page.Loaded += (_, _) =>
+            {
+                EnsureTimer(page.Dispatcher);
+                Apply(page);
+            };
         }
 
-        page.Loaded += (_, _) =>
+        // 同一个页面重复 Fit 不会重复入表；已经回收的条目顺手清掉。
+        if (!Pages.Any(w => w.TryGetTarget(out var existing) && ReferenceEquals(existing, page)))
         {
-            EnsureTimer(page.Dispatcher);
-            Apply(page);
-        };
+            Pages.Add(new WeakReference<ContentPage>(page));
+        }
     }
 
     private static void EnsureTimer(IDispatcher? dispatcher)
@@ -84,12 +96,42 @@ public static class ShellPageFrame
         _timer.IsRepeating = true;
         _timer.Tick += (_, _) =>
         {
-            foreach (var page in Pages)
+            var live = LivePages();
+
+            // 一页都不剩（都被回收了）：停表并释放，别让它永远每 400ms 空转。
+            if (live.Count == 0)
+            {
+                _timer?.Stop();
+                _timer = null;
+                return;
+            }
+
+            foreach (var page in live)
             {
                 Apply(page);
             }
         };
         _timer.Start();
+    }
+
+    /// <summary>把还活着的页面捞出来，顺手清掉已回收的弱引用。</summary>
+    private static List<ContentPage> LivePages()
+    {
+        var live = new List<ContentPage>();
+
+        for (var i = Pages.Count - 1; i >= 0; i--)
+        {
+            if (Pages[i].TryGetTarget(out var page))
+            {
+                live.Add(page);
+            }
+            else
+            {
+                Pages.RemoveAt(i);
+            }
+        }
+
+        return live;
     }
 
     private static void Apply(ContentPage page)

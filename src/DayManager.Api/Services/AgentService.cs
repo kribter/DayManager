@@ -112,7 +112,7 @@ public sealed partial class AgentService
         // （不算今天该做完），可 AI 必须看得见：5.2 定了这类事允许提醒、给动力，
         // 而且「软件里所有信息 AI 都能看到」是已经修过的口径。
         // 走同一个 GetFloatingDeadlinesAsync，界面和 AI 才是同一份事实。
-        var floating = await _items.GetFloatingDeadlinesAsync(day, ct);
+        var floating = await _items.GetFloatingDeadlinesAsync(day, dayStartHour, ct);
 
         // 阶段性目标（容器）同样不进今日清单，但也得让模型看见：
         // 否则他刚说过「第一章」，下一句问「我那个竞赛拆到哪了」，

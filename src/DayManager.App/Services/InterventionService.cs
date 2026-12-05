@@ -187,11 +187,13 @@ public partial class InterventionService : ObservableObject, IDisposable
         }
 
         var rule = await _rules.GetAsync(current.AppId);
-        var kind = rule?.Kind ?? AppKind.Neutral;
+
+        // 三态一次算清：用户标的工作/娱乐/不算都听用户的，没标才问内置名单。
+        var kind = EntertainmentApps.Classify(current.AppId, rule?.Kind);
 
         // 先做最便宜的一步：如果连娱乐都算不上，后面的查库都不必做。
-        if (kind == AppKind.Work ||
-            (kind == AppKind.Neutral && !EntertainmentApps.IsEntertainment(current.AppId)))
+        // （「不算」= 用户明确说过别管它，这里直接放行，不再问名单。）
+        if (kind != AppKind.Entertainment)
         {
             StatusText = $"正在用 {current.AppName}，它不算娱乐";
             return;

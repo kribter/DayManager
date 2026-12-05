@@ -33,9 +33,34 @@ public sealed class BackendGuard
     /// 过程中的状态回调："后端没在跑，正在启动……"这类话要说给用户听，
     /// 否则他看到的是点了按钮之后界面毫无反应，只能猜是不是卡住了。
     /// </param>
+    /// <summary>
+    /// 同一时刻只允许一次"确保后端"在跑。
+    ///
+    /// 【为什么需要它（2026-12-05）】启动时有两处会同时调：MauiProgram 的预热和
+    /// 对话页的首次检查。两边都"先探测端口再启动"，探测都在对方起来之前，
+    /// 于是会各自拉起一个后端进程（后起的那个因端口占用退出）。
+    /// 串行化之后，后到的那次进来时先到的那次已经起来了，探测就能直接命中。
+    /// </summary>
+    private readonly SemaphoreSlim _startGate = new(1, 1);
+
     public async Task<HealthResult> EnsureAsync(
         Action<string>? onStatus = null,
         CancellationToken cancellationToken = default)
+    {
+        await _startGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await EnsureCoreAsync(onStatus, cancellationToken);
+        }
+        finally
+        {
+            _startGate.Release();
+        }
+    }
+
+    private async Task<HealthResult> EnsureCoreAsync(
+        Action<string>? onStatus,
+        CancellationToken cancellationToken)
     {
         // 先用 socket 瞬时探一下端口，别上来就发 HTTP：
         // 端口没人监听时 HTTP 请求要等满 3 秒超时才失败，白白卡三秒。

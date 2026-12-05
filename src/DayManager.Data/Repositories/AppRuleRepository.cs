@@ -52,6 +52,36 @@ public class AppRuleRepository
     }
 
     /// <summary>
+    /// 删掉一个应用的规则 → 回到"从没表过态"，由内置名单猜。
+    ///
+    /// 【为什么要单独一个方法，而不是 SetKindAsync(Neutral)】
+    /// 两者含义不同：「跟随名单」状态必须是"没有规则"，
+    /// 而 Neutral 已经是"用户说过不算"。把中性写成一种规则，就再也回不去跟随名单了
+    /// （2026-12-05 之前就是这个坑：用户点「清空」改的都是 Neutral）。
+    /// </summary>
+    public async Task<bool> ClearAsync(string appId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            return false;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var rule = await db.AppRules.FirstOrDefaultAsync(x => x.AppId == appId, ct);
+        if (rule is null)
+        {
+            return false;
+        }
+
+        // 硬删：规则是一行一辈子一条的小表，"可以恢复的删除"没有意义，
+        // 而软删会让"跟随名单"这个状态和墓碑混在一起。
+        db.AppRules.Remove(rule);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>
     /// 设置一个应用的归类（没有就新建）。
     ///
     /// 【为什么 AppName 也要一起写】

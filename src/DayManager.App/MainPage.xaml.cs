@@ -84,7 +84,11 @@ public partial class MainPage : ContentPage
                 }
                 else if (e.TotalX > 5)
                 {
-                    card.BackgroundColor = Color.FromArgb("#F5CF8E"); // 右拖：跳过（橙）
+                    // 右拖对「今天跳过的事」那一行是**撤销跳过**（再滑一次就回来），
+                    // 用另一种颜色，免得看起来和"跳过"是同一个动作。
+                    card.BackgroundColor = card.BindingContext is ItemViewModel { IsSkippedToday: true }
+                        ? Color.FromArgb("#BBD3F0") // 淡蓝：撤销跳过
+                        : Color.FromArgb("#F5CF8E"); // 橙：跳过（推到明天）
                 }
                 else
                 {
@@ -107,7 +111,18 @@ public partial class MainPage : ContentPage
                 }
                 else if (totalX >= threshold)
                 {
-                    _viewModel.DelayToTomorrowCommand.Execute(card.BindingContext);
+                    // 【再右滑一次 = 撤销跳过（2026-12-05）】
+                    // 跳过段里的条目不允许任何开始方式，撤销是它唯一的出口；
+                    // 单独给它一个「更多」菜单按钮太重，滑回去天然对称：
+                    // 滑过去是"今天不做了"，再滑回来是"那还是做吧"。
+                    if (card.BindingContext is ItemViewModel { IsSkippedToday: true } skipped)
+                    {
+                        _viewModel.UnskipCommand.Execute(skipped);
+                    }
+                    else
+                    {
+                        _viewModel.DelayToTomorrowCommand.Execute(card.BindingContext);
+                    }
                 }
                 break;
         }

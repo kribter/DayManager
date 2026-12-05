@@ -31,7 +31,7 @@ public partial class TimeViewModel
         var entertainmentApps = 0;
         foreach (var app in range.Apps)
         {
-            switch (ResolveKind(app.AppId, rules))
+            switch (ResolveKind(app, rules))
             {
                 case AppKind.Work:
                     workApps += app.Seconds;
@@ -52,6 +52,14 @@ public partial class TimeViewModel
         // 两段取大的那个，既不重复计，也不会把干活的时间藏进"其他"。
         var work = Math.Max(range.WorkSeconds, workApps);
         var entertainment = Math.Max(range.EntertainmentSeconds, entertainmentApps);
+
+        // 【2026-12-05：两套口径取 max 之后可能超过总计】
+        // work 和 entertainment 各来自"任务计时 / 应用标记"两套口径，各自取 max 之后
+        // 两者之和有可能大于 AccountedSeconds（重叠部分被两边各算了一次），
+        // 于是 other 被截成 0，三段加起来不再等于总计——图上看就是"怎么多出来一块"。
+        // 这里让娱乐段不超过"扣掉工作之后剩下的"，保证 work + entertainment <= 总计。
+        entertainment = Math.Min(entertainment, Math.Max(0, range.AccountedSeconds - work));
+
         var other = Math.Max(0, range.AccountedSeconds - work - entertainment);
 
         var list = new List<DonutSegment>();

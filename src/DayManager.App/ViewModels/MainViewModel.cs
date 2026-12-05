@@ -325,7 +325,9 @@ public partial class MainViewModel : ObservableObject
     /// "今天全做完了"会让主集合为空、于是弹出"今天还没有安排"——
     /// 明明刚做完十件事，界面却说今天空着，这是最伤人的一句话。
     /// </summary>
-    public bool ShowEmptyHint => TodayItems.Count == 0 && DoneItems.Count == 0;
+    // 跳过段也算"今天有安排过"：今天全跳过时不该同时说"今天还没有安排"。
+    public bool ShowEmptyHint => TodayItems.Count == 0 && DoneItems.Count == 0
+                                 && SkippedItems.Count == 0;
 
     /// <summary>
     /// 常驻带只在看「今天」时出现。翻到别的日子看的是那天发生过/该做什么，
@@ -780,7 +782,7 @@ public partial class MainViewModel : ObservableObject
             // 「从现在到截止日这一整段」，跟用户翻到哪一天无关。
             // 翻页时 ShowFloatingBand 会因为 IsViewingToday 变假而收起这一带。
             var today = _clock.Today;
-            var floating = await _itemRepository.GetFloatingDeadlinesAsync(today);
+            var floating = await _itemRepository.GetFloatingDeadlinesAsync(today, _clock.StartHour);
 
             FloatingItems.Clear();
             foreach (var item in floating)

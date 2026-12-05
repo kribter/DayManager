@@ -74,6 +74,11 @@ public class ItemActionService
                     changed = await SkipAsync(page, item);
                     break;
 
+                case MenuUnskip:
+                    await SetStatusAsync(item, ItemStatus.Pending);
+                    changed = true;
+                    break;
+
                 case MenuAbandon:
                     changed = await AbandonAsync(page, item);
                     break;
@@ -135,6 +140,7 @@ public class ItemActionService
     // 两边各写一次字面量的话，改文案时忘了改另一处就会静默失效——
     // 点了没反应，还不报错，是最难查的一类 bug。
     private const string MenuSkip = "今天先跳过（明天再来）";
+    private const string MenuUnskip = "撤销跳过（改回待办）";
     private const string MenuAbandon = "放弃不做了";
     private const string MenuStep = "改第一步";
     private const string MenuMakeDaily = "改成每天";
@@ -154,7 +160,13 @@ public class ItemActionService
         // 勾它等于把「做到一半」伪装成「做完了」。所以不提供「标记进行中 / 完成 / 改回待办」。
         var isContainer = item.IsContainer;
 
-        if (!isContainer && item.Item.Status != ItemStatus.InProgress && item.Item.Status != ItemStatus.Done)
+        // 【今天跳过的条目不提供"标记为进行中"（2026-12-05）】
+        // 跳过段的语义是"今天不做"，而菜单里这一项会把它改成进行中——
+        // 等于从 ⋯ 菜单里又开了一个后门。要反悔请用下面那条「撤销跳过」。
+        if (!isContainer
+            && !item.IsSkippedToday
+            && item.Item.Status != ItemStatus.InProgress
+            && item.Item.Status != ItemStatus.Done)
         {
             choices.Add("标记为进行中");
         }
@@ -176,7 +188,15 @@ public class ItemActionService
         // 混成一个选项的后果是：用户以为只是今天不做，结果那条任务彻底消失了；
         // 或者以为放弃了，结果它天天回来烦他。
         //
-        if (item.Item.Status != ItemStatus.Done && item.Item.Status != ItemStatus.Abandoned)
+        if (item.Item.Status == ItemStatus.Skipped)
+        {
+            // 【跳过之后要能撤销（2026-12-05 补）】
+            // 以前跳过是单向的：误触了只能等第二天自动回来，或者点卡片偷偷开始计时。
+            // 现在跳过段不给启动，就必须给一个明确的"反悔"入口。
+            choices.Add(MenuUnskip);
+            choices.Add(MenuAbandon);
+        }
+        else if (item.Item.Status != ItemStatus.Done && item.Item.Status != ItemStatus.Abandoned)
         {
             choices.Add(MenuSkip);
             choices.Add(MenuAbandon);

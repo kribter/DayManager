@@ -213,9 +213,13 @@ public partial class ItemViewModel
         // CanNudge 是 AI/离线兜底「主动点名」的判据，定段期限项（Verdict=Deferred）不算今天该做完、不该催；
         // 但界面上的「先做 10 分钟」是用户主动点，期限项恰恰最需要它（原设计"期限 → 先做 10 分钟"）。
         // 所以按钮只排除「容器 + 守住类 + 已了结」，不套 VerdictOf——守住类仍要挡，它没有"做 10 分钟"这个动作。
+        // 【今天跳过的条目连「10 分钟」也不给（2026-12-05）】
+        // 跳过 = 今天明确不做；只藏了卡片和「启动」，这个按钮还亮着的话
+        // 等于留了另一个开始入口，用户会发现"说好的不能开始呢"。
         CanFocus = ItemAxes.IsLeaf(_item)
                    && _item.VerdictMode != VerdictMode.Never
-                   && _item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress;
+                   && _item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress
+                   && !(_item.Status is ItemStatus.Skipped && _isSkippedToday);
 
         // 上面那几个 derived 属性（用时、按钮文案）底层没有存值字段，
         // 换了新实体之后必须自己喊一声，否则按钮上的字还停在上一轮。

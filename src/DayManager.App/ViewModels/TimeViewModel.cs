@@ -68,6 +68,9 @@ public partial class TimeViewModel : ObservableObject
     /// </summary>
     private readonly ProactiveNudgeService? _proactive;
 
+    /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
+    private readonly DayClock _clock;
+
     /// <summary>
     /// 自动刷新间隔。
     ///
@@ -81,24 +84,35 @@ public partial class TimeViewModel : ObservableObject
     /// <summary>同一时刻只允许一次刷新在跑（翻页点快了、自动刷新撞上手动刷新都会撞车）。</summary>
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
-    private readonly CancellationTokenSource _autoRefreshCts = new();
+    // 【为什么不是 readonly】页面离开要停、回来自动重启；只 Cancel 一次的话回不来了。
+    private CancellationTokenSource _autoRefreshCts = new();
     private bool _autoRefreshStarted;
 
     /// <summary>当前看的是哪一天。周/月/年都从它推出来。</summary>
-    private DateOnly _anchor = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _anchor;
+
+    /// <summary>上一次见到的"今天"。用来发现跨越了日界（见 FollowTodayIfFollowing）。</summary>
+    private DateOnly _lastSeenToday;
 
     public TimeViewModel(
         UsageRepository usage,
         PolicyRepository policy,
         AppRuleRepository rules,
         InterventionService? intervention = null,
-        ProactiveNudgeService? proactive = null)
+        ProactiveNudgeService? proactive = null,
+        DayClock? clock = null)
     {
         _usage = usage;
         _policy = policy;
         _rules = rules;
         _intervention = intervention;
         _proactive = proactive;
+
+        // 日界：时间页的"今天"跟全系统同一个答案（用户设 4 点时，凌晨 1 点仍是昨天）。
+        // 可空是因为冒烟/非 Windows 端可能没有注册它；没有就用日历日。
+        _clock = clock ?? new DayClock();
+        _anchor = _clock.Today;
+        _lastSeenToday = _anchor;
 
         if (_proactive is not null)
         {
@@ -145,6 +159,12 @@ public partial class TimeViewModel : ObservableObject
 
         _autoRefreshStarted = true;
 
+        // 停过的那次 CTS 已经取消，重开一个（见 StopAutoRefresh）。
+        if (_autoRefreshCts.IsCancellationRequested)
+        {
+            _autoRefreshCts = new CancellationTokenSource();
+        }
+
         // 干预设置从库里读一次。放在这里而不是构造里：
         // 构造函数里不能 await，而用 _ = 硬起一个任务又会让"界面已经能点、设置还没到"中间那一下闪烁。
         _ = LoadPolicyAsync();
@@ -172,7 +192,13 @@ public partial class TimeViewModel : ObservableObject
                 // 20 秒一次，不值得为它把"取数"和"上屏"拆成两半各管各的线程。
                 try
                 {
-                    await MainThread.InvokeOnMainThreadAsync(() => RefreshAsync(quiet: true));
+                    await MainThread.InvokeOnMainThreadAsync(() =>
+                    {
+                        // 跨过日界那一刻：本来在看"今天"的，就跟着翻到新的一天。
+                        // 手动翻到旧日期的不要强拉（那是他主动在回看）。
+                        FollowTodayIfFollowing();
+                        return RefreshAsync(quiet: true);
+                    });
                 }
                 catch (Exception ex)
                 {
@@ -184,8 +210,42 @@ public partial class TimeViewModel : ObservableObject
         });
     }
 
-    /// <summary>停止自动刷新。目前只有程序退出才需要（页面和程序一样长命）。</summary>
-    public void StopAutoRefresh() => _autoRefreshCts.Cancel();
+    /// <summary>
+    /// 跨过日界时把锚点翻到新的一天——只对"本来就在看今天"的人生效。
+    ///
+    /// 【为什么不能直接把 _anchor 设成今天】他可能正翻到上周某天看历史；
+    /// 跨零点时把他弹回今天，等于"我翻的页被吃掉"。
+    /// </summary>
+    private void FollowTodayIfFollowing()
+    {
+        var today = _clock.Today;
+
+        if (today == _lastSeenToday)
+        {
+            return;
+        }
+
+        var wasOnToday = _anchor == _lastSeenToday;
+        _lastSeenToday = today;
+
+        if (wasOnToday && Span == UsageSpan.Day)
+        {
+            _anchor = today;
+        }
+    }
+
+    /// <summary>
+    /// 停止自动刷新（页面离开时调）。
+    ///
+    /// 【为什么现在真的会调】以前这里是死代码：页面和程序一样长命，
+    /// 但 Shell 切走之后这个定时器还在每 20 秒查一次库。
+    /// 页面回来时 <see cref="StartAutoRefresh"/> 会重新起一轮。
+    /// </summary>
+    public void StopAutoRefresh()
+    {
+        _autoRefreshCts.Cancel();
+        _autoRefreshStarted = false;
+    }
 
     /// <summary>
     /// 当前显示用的应用名单（「应用名单」浮层的内容）。
@@ -499,12 +559,42 @@ public partial class TimeViewModel : ObservableObject
     private Task SetAppEntertainmentAsync(AppRuleRow row) =>
         SetAppKindFromListAsync(row, AppKind.Entertainment);
 
+    /// <summary>
+    /// 「不算」：用户明确说这个应用不参与娱乐统计（也不计工作）。
+    ///
+    /// 【和「跟随名单」的区别（2026-12-05 定）】
+    /// 写进去的都是某种状态，但含义完全不同：
+    ///   - 不算 → 落一条 Neutral 规则，**不再问内置名单**；
+    ///   - 跟随名单 → 删掉规则，回到"没见过这个应用"的状态，由内置名单猜。
+    /// 以前两者在判定里被抹平，于是「清空」既不能表达"别管它"，也说不清自己是什么。
+    /// </summary>
     [RelayCommand]
-    private Task SetAppNeutralAsync(AppRuleRow row) => SetAppKindFromListAsync(row, AppKind.Neutral);
+    private Task SetAppNotCountedAsync(AppRuleRow row) => SetAppKindFromListAsync(row, AppKind.Neutral);
+
+    /// <summary>「跟随名单」：删掉手动规则，回到按内置名单猜。</summary>
+    [RelayCommand]
+    private async Task SetAppFollowListAsync(AppRuleRow row)
+    {
+        if (row is null || row.Marked is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _rules.ClearAsync(row.AppId);
+            await LoadCoreAsync(quiet: true);
+            await ReloadAppRulesAsync();
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
 
     private async Task SetAppKindFromListAsync(AppRuleRow row, AppKind kind)
     {
-        if (row is null || row.Kind == kind)
+        if (row is null || row.Marked == kind)
         {
             return;
         }
@@ -548,8 +638,9 @@ public partial class TimeViewModel : ObservableObject
 
             // 没标过的应用也要显示，而且给出内置名单当前的判法——
             // "B 站现在算娱乐"这件事本来就该在名单里看得见，而不是只体现在环图上。
-            var kind = ResolveKind(appId, _kindByApp);
-            AppRules.Add(new AppRuleRow(appId, name, kind, marked.ContainsKey(appId)));
+            var kind = ResolveKindByName(appId, _kindByApp);
+            var ownMark = marked.TryGetValue(appId, out var r) ? r.Kind : (AppKind?)null;
+            AppRules.Add(new AppRuleRow(appId, name, kind, ownMark));
             seen.Add(appId);
         }
 
@@ -557,7 +648,8 @@ public partial class TimeViewModel : ObservableObject
                      .Where(r => !seen.Contains(r.AppId))
                      .OrderBy(r => r.AppName, StringComparer.CurrentCulture))
         {
-            AppRules.Add(new AppRuleRow(rule.AppId, rule.AppName, rule.Kind, true));
+            AppRules.Add(new AppRuleRow(
+                rule.AppId, rule.AppName, rule.Kind, rule.Kind));
         }
 
         HasAppRules = AppRules.Count > 0;
@@ -865,17 +957,27 @@ public record AppUsageRow(string AppId, string Name, string DurationText, double
 /// XAML 里既写不了枚举比较，也放不下 Converter 以外的判断逻辑；
 /// 三个 bool 是最省事、也最不会写错的做法。
 /// </summary>
-public record AppRuleRow(string AppId, string Name, AppKind Kind, bool IsMarkedByUser)
+/// <param name="Kind">最终算什么（已经过 Classify：用户标记优先，没标记才问内置名单）。环图/徽章看它。</param>
+/// <param name="Marked">
+/// 用户亲手标的那个值。<c>null</c> = 没标过（跟随内置名单）；
+/// <see cref="AppKind.Neutral"/> = 用户说过"不算"。
+/// 名单浮层四个按钮看它，不看 Kind——否则"跟随名单"的行会因为内置名单判成娱乐
+/// 而错误地把「娱乐」按钮点亮。
+/// </param>
+public record AppRuleRow(string AppId, string Name, AppKind Kind, AppKind? Marked)
 {
-    public bool IsWork => Kind == AppKind.Work;
+    public bool IsWork => Marked == AppKind.Work;
 
-    public bool IsEntertainment => Kind == AppKind.Entertainment;
+    public bool IsEntertainment => Marked == AppKind.Entertainment;
 
-    /// <summary>没标过、内置名单也认不出来（或用户显式标成"不标记"）。</summary>
-    public bool IsNeutral => Kind == AppKind.Neutral;
+    /// <summary>用户明确说过"不算"（显式中性，不再问内置名单）。</summary>
+    public bool IsNotCounted => Marked == AppKind.Neutral;
+
+    /// <summary>没手动标过，按内置名单走。</summary>
+    public bool IsFollowed => Marked is null;
 
     /// <summary>用户亲手标过的才有这个标记：让人分得清"我定的"和"它猜的"。</summary>
-    public bool HasOwnMark => IsMarkedByUser && Kind != AppKind.Neutral;
+    public bool HasOwnMark => Marked is not null;
 }
 
 /// <summary>柱状图里的一根柱子。</summary>

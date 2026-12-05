@@ -307,8 +307,8 @@ public partial class ProactiveService
         var listText = items.Count == 0
             ? "（今天还没有安排）"
             : string.Join('\n', items.Select(x =>
-                $"- {x.Title} | {StatusName(x.Status)}" +
-                (x.StartAt is { } st ? $" | {st:HH:mm}" : "") +
+                $"- {x.Title} | {StatusName(x.Status)} | 时段 {DayManager.Core.Planning.ItemPresence.TimeLine(x)}"
+                + DayManager.Core.Planning.ItemPresence.PromptExtras(x) +
                 (x.EstimateMinutes is > 0 ? $" | 预计 {x.EstimateMinutes} 分钟" : "")));
 
         var recentText = string.Join('\n', recent.Select(r =>
@@ -391,6 +391,8 @@ public partial class ProactiveService
             "",
             "【绝对不能编】",
             "上面清单里没有的事，就当它不存在。不知道就说不知道。",
+            "清单里的「时段」才是钟点：`14:00–15:30` / `14:00` / `全天` / `未排时间`。",
+            "**看不到钟点就说「这条没排时间」，不许自己补一个时间**——他会以为你在读日程。",
             "编一条不存在的事的后果很具体：他照着去做，发现根本没有这件事，",
             "从此不再相信你说的任何一句。"
         });

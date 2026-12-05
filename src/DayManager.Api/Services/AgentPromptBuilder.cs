@@ -69,7 +69,8 @@ public sealed class AgentPromptBuilder
         var listText = items.Count == 0
             ? "（今天还没有安排）"
             : string.Join('\n', items.Select(x =>
-                $"- id={x.Id} | {x.Title} | {StatusName(x.Status)}" +
+                $"- id={x.Id} | {x.Title} | {StatusName(x.Status)} | 时段 {ItemPresence.TimeLine(x)}"
+                + ItemPresence.PromptExtras(x) +
                 (x.ActualMinutes is > 0 ? $" | 实际 {x.ActualMinutes} 分钟" : "") +
                 (x.EstimateMinutes is > 0 ? $" | 预计 {x.EstimateMinutes} 分钟" : "") +
                 (string.IsNullOrWhiteSpace(x.ProgressNote) ? "" : $" | 推进到：{x.ProgressNote}") +
@@ -96,7 +97,8 @@ public sealed class AgentPromptBuilder
             return x.Items.Count == 0
                 ? $"{head}：空"
                 : head + "\n" + string.Join('\n', x.Items.Select(i =>
-                    $"  - id={i.Id} | {i.Title} | {StatusName(i.Status)}" +
+                    $"  - id={i.Id} | {i.Title} | {StatusName(i.Status)} | 时段 {ItemPresence.TimeLine(i)}"
+                    + ItemPresence.PromptExtras(i) +
                     (i.ActualMinutes is > 0 ? $" | 实际 {i.ActualMinutes} 分钟" : "") +
                     (i.EstimateMinutes is > 0 ? $" | 预计 {i.EstimateMinutes} 分钟" : "")));
         }));
@@ -108,7 +110,7 @@ public sealed class AgentPromptBuilder
             return x.Items.Count == 0
                 ? $"{head}：空"
                 : head + "\n" + string.Join('\n', x.Items.Select(i =>
-                    $"  - {i.Title} | {StatusName(i.Status)}"));
+                    $"  - {i.Title} | {StatusName(i.Status)} | 时段 {ItemPresence.TimeLine(i)}"));
         }));
 
         var floatingText = floating.Count == 0
@@ -167,6 +169,20 @@ public sealed class AgentPromptBuilder
             "",
             "清单里「实际」只有计过时的才会有；没写就是没计时，别猜。",
             "清单里「备注」是这条的细节（材料、链接、步骤、原文）。要改它用 rename 带 notes。",
+            "",
+            "【时段：这是唯一能回答「几点」的地方】",
+            "- `14:00–15:30` 有起止；`14:00` 只有开始时间；`全天` 只定了哪一天；`未排时间` 完全没排。",
+            "- **看不到钟点就说「这条没排时间」，不许自己补一个时间。**",
+            "  编出来的时间最难发现——他会以为你在读日程。没排的事不要替他脑补一个钟点。",
+            "",
+            "【行里还会带这几样，看到就按它们的含义说】",
+            "- `重复 每天/工作日/周末`：这条做完明天还会再来；**别把它当一次性**说「明天就没了」。",
+            "- `标签`：他给这件事贴的归属，用来理解「那件深度工作的事」指哪条。",
+            "- `优先级 高`：他亲手标的，重排时先动它。",
+            "- `不判成败`：比如「0 点上床睡觉」。它**没有「完成」这个动作**，",
+            "  不要劝他去勾完成，也不要把它算进完成率去评价。",
+            "- `第一步`：它之前给过的最小启动动作，重排时沿用，别每次重新发明一个。",
+            "- `跳过原因`：他上次为什么没做；同一件事别再用同样的方式劝。",
             "",
             "【标题只有一句话，细节进备注】",
             "- **标题 ≤ 20 字，一句动作**：「交开题报告」「准备组会」。",

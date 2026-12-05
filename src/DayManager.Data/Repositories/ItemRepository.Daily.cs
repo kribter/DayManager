@@ -167,12 +167,23 @@ public partial class ItemRepository
             }
 
             // 继承模板的时间：「每天 12-13 点」补出来的实例也是今天 12-13 点。
-            DateTimeOffset? startAt = item.StartAt is null
+            //
+            // 【为什么要沿链往回找一个真给了时间的那条（2026-12-05 用户报）】
+            // 用户现象：「昨天设了时间的每日任务，到了今天 AI 就看不出来时间，需要再保存一遍」。
+            // 原因不在"继承"本身，而在"从哪条继承"：以前只看**紧邻的前一条**。
+            // 只要那条是"还没有时间"的时候生成出来的（比如时间是在它生成之后的夜里补上的，
+            // 或者早先某天的实例就是无时间的历史数据），时间就断在这里，
+            // 后面每天都要靠用户手动再保存一次才续得上。
+            // 换成"沿 RecurrenceParentId 往上找最近一条有关键时刻的记录"，
+            // 断一次也只断一天，而不是把后面的链全部带走。
+            var schedule = await NearestConfiguredAncestorAsync(db, item, ct);
+
+            DateTimeOffset? startAt = schedule?.StartAt is null
                 ? null
-                : DateHelper.StartOfDay(today).Add(item.StartAt.Value.ToLocalTime().TimeOfDay);
-            DateTimeOffset? endAt = item.EndAt is null
+                : DateHelper.StartOfDay(today).Add(schedule.StartAt.Value.ToLocalTime().TimeOfDay);
+            DateTimeOffset? endAt = schedule?.EndAt is null
                 ? null
-                : DateHelper.StartOfDay(today).Add(item.EndAt.Value.ToLocalTime().TimeOfDay);
+                : DateHelper.StartOfDay(today).Add(schedule.EndAt.Value.ToLocalTime().TimeOfDay);
 
             db.Items.Add(new Item
             {
@@ -199,6 +210,16 @@ public partial class ItemRepository
                 MinimalStep = item.MinimalStep,
                 SortOrder = item.SortOrder,
 
+                // 【2026-12-05 补】标签 / 优先级 / 提醒 / 时长以前没带，于是"每天"的事
+                // 第二天就丢了标签和高优先级——AI 读不到，界面也看不出。
+                // 取值跟时间一样优先用"最近一条配过的祖先"：爸爸可能是没配好之前生成的。
+                Tags = item.Tags ?? schedule?.Tags,
+                Priority = item.Priority != Priority.Normal
+                    ? item.Priority
+                    : schedule?.Priority ?? Priority.Normal,
+                Reminders = item.Reminders,
+                DurationMinutes = item.DurationMinutes,
+
                 // 串成链：接在前一条后面，OriginalStart 记下它替代的是哪一次。
                 RecurrenceParentId = item.Id,
                 OriginalStart = item.DueAt ?? item.StartAt,
@@ -216,6 +237,53 @@ public partial class ItemRepository
 
         await db.Database.ExecuteSqlRawAsync("COMMIT;", ct);
         return created;
+    }
+
+    /// <summary>
+    /// 沿重复链往回找最近一条**配过东西**的记录（有时间 / 有标签 / 非普通优先级），
+    /// 用来给新实例继承时刻与标签这些"系列属性"。
+    ///
+    /// 【为什么不能只看爸爸】见上面 EnsureDailyInstancesAsync 里的说明：
+    /// 爸爸可能是在"还没配"的时候生成出来的，时间是之后才补上的。
+    /// 那时如果只认爸爸，时间就断在这里，后面每天都要用户手动再保存一遍。
+    ///
+    /// 【为什么有上限】链可能是历史脏数据（甚至有环），
+    /// 加个上限最多是"没找到"，不会让补实例卡死。
+    /// </summary>
+    private static async Task<Item?> NearestConfiguredAncestorAsync(
+        AppDbContext db, Item item, CancellationToken ct)
+    {
+        const int MaxHops = 400;
+
+        var current = item;
+
+        for (var hop = 0; hop < MaxHops; hop++)
+        {
+            if (current.StartAt is not null
+                || !string.IsNullOrWhiteSpace(current.Tags)
+                || current.Priority != Priority.Normal)
+            {
+                return current;
+            }
+
+            if (current.RecurrenceParentId is not { } parentId)
+            {
+                return null;
+            }
+
+            var parent = await db.Items
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(x => x.Id == parentId, ct);
+
+            if (parent is null)
+            {
+                return null;
+            }
+
+            current = parent;
+        }
+
+        return null;
     }
 
     /// <summary>

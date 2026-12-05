@@ -96,11 +96,23 @@ public static class EntertainmentApps
     /// 两处各写一遍，迟早出现"时间页写着娱乐、干预却不拦"。
     /// 放进 Core 之后，冒烟测试也能直接验证这个优先级。
     /// </summary>
-    public static AppKind Classify(string appId, AppKind marked)
+    /// <param name="marked">
+    /// 用户手动标记的归类。<c>null</c> = 从没表过态（可以问内置名单）；
+    /// <see cref="AppKind.Neutral"/> = **用户明确说过"这个不用管"**（不再问名单）；
+    /// Work / Entertainment = 用户说了算。
+    ///
+    /// 【为什么 2026-12-05 把参数改成可空】
+    /// 旧签名收 AppKind，把「没标记」和「显式中性」挤成同一个值 Neutral，
+    /// 于是界面上「清空」怎么写都等于"跟随内置名单"，用户没法表达"这个不算娱乐"。
+    /// 底层规则表本来区分 null / Neutral（AppRuleRepository 的注释写着），
+    /// 是三态在这条判断上被抹平了。
+    /// </param>
+    public static AppKind Classify(string appId, AppKind? marked)
     {
-        if (marked != AppKind.Neutral)
+        // 用户表过态就听用户的（含"不算"）。
+        if (marked is { } explicitKind)
         {
-            return marked;
+            return explicitKind;
         }
 
         return IsEntertainment(appId) ? AppKind.Entertainment : AppKind.Neutral;

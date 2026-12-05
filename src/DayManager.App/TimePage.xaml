@@ -312,8 +312,15 @@
              它一个月也改不了几次，却要占一个常驻入口——那会让"时间页"看起来像个设置中心。
              放在时间分配卡片的右上角，看的和改的就在同一个地方。 -->
         <Grid Grid.RowSpan="3"
-              IsVisible="{Binding IsAppRulesOpen}"
-              BackgroundColor="#66000000">
+              IsVisible="{Binding IsAppRulesOpen}">
+            <!-- 遮罩与卡片是平级元素，不是嵌套：手势沿"子 → 父"冒泡，
+                 挂在父 Grid 上点卡片内部也会触发关闭（DatePickerSheet 里踩过）。 -->
+            <BoxView Color="#66000000">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseAppRulesCommand}" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
             <Border Style="{StaticResource CardStyle}"
                     Padding="16"
                     VerticalOptions="Start"
@@ -333,7 +340,7 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="应用名单" Style="{StaticResource CardTitle}" FontSize="15" />
 
-                    <Label Text="这里定了哪些应用算娱乐、哪些算工作——环图和娱乐时长都按它算。名单里没有的应用，按内置名单猜。"
+                    <Label Text="这里定了哪些应用算娱乐、哪些算工作——环图、娱乐时长和 AI 看到的数都按它算。四个按钮：工作 / 娱乐 / 不算（明确不管它）/ 跟随（按内置名单猜）。"
                            Style="{StaticResource Caption}" />
 
                     <Label Text="这段时间还没有用过的应用。"
@@ -345,7 +352,7 @@
                                          BindableLayout.ItemsSource="{Binding AppRules}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:AppRuleRow">
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
                                         <Label Text="{Binding Name}"
                                                FontSize="13"
                                                LineBreakMode="TailTruncation"
@@ -383,14 +390,29 @@
                                         </Button>
 
                                         <Button Grid.Column="3"
-                                                Text="清空"
+                                                Text="不算"
                                                 Style="{StaticResource ChipButton}"
                                                 WidthRequest="52"
-                                                ToolTipProperties.Text="不标记：交给内置名单判断"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppNeutralCommand}"
+                                                ToolTipProperties.Text="不算：明确不管它。不计娱乐、不计工作，也不再问内置名单"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppNotCountedCommand}"
                                                 CommandParameter="{Binding .}">
                                             <Button.Triggers>
-                                                <DataTrigger TargetType="Button" Binding="{Binding IsNeutral}" Value="True">
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsNotCounted}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                </DataTrigger>
+                                            </Button.Triggers>
+                                        </Button>
+
+                                        <Button Grid.Column="4"
+                                                Text="跟随"
+                                                Style="{StaticResource ChipButton}"
+                                                WidthRequest="52"
+                                                ToolTipProperties.Text="跟随名单：删掉手动标记，回到「由内置名单猜」"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppFollowListCommand}"
+                                                CommandParameter="{Binding .}">
+                                            <Button.Triggers>
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsFollowed}" Value="True">
                                                     <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
                                                 </DataTrigger>
                                             </Button.Triggers>

@@ -30,12 +30,6 @@ public partial class TimePage : ContentPage
 
         DonutChart.Drawable = _donut;
 
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-
-        // 从这一刻起自己定时刷新（幂等）。放在构造函数里而不是 OnAppearing 里，
-        // 是因为 Shell 切 Tab 不保证触发 OnAppearing——见 TimeViewModel.StartAutoRefresh 的说明。
-        _viewModel.StartAutoRefresh();
-
         Services.ShellPageFrame.Fit(this);
     }
 
@@ -43,8 +37,23 @@ public partial class TimePage : ContentPage
     {
         base.OnAppearing();
 
+        // 【2026-12-05：订阅和定时器改成成对】以前在构造函数里订阅+启动就再也不退，
+        // 页面切走后定时器还在每 20 秒查库、还持有这一页的 VM。
+        // OnAppearing 不保证触发，所以定时刷新必须在这里重新起（Start 可重入）。
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.StartAutoRefresh();
+
         // 回到这一页就立刻拿一次新的（能触发的话最好，触发不了还有定时兜底）。
         await _viewModel.LoadCommand.ExecuteAsync(null);
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.StopAutoRefresh();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -53,7 +62,16 @@ public partial class TimePage : ContentPage
         // 只等分段变化的话，"数字在涨、环不动"会持续到分段真的变了为止。
         if (e.PropertyName == nameof(TimeViewModel.TotalText))
         {
-            RedrawDonut();
+            // 只有中心那行字变了：更新文字 + Invalidate 就够。
+            // 【为什么不再摘挂 Drawable】那是为了"分段变化后强制重画"的 workaround，
+            // 每 20 秒做一次会让环闪一下。文字变不属于结构变化。
+            var center = string.IsNullOrEmpty(_viewModel.TotalText) ? "0" : _viewModel.TotalText;
+            if (_donut.CenterText != center)
+            {
+                _donut.CenterText = center;
+                MainThread.BeginInvokeOnMainThread(() => DonutChart.Invalidate());
+            }
+
             return;
         }
 
@@ -80,6 +98,26 @@ public partial class TimePage : ContentPage
         foreach (var s in _viewModel.DonutSegments)
         {
             list.Add((s.Color, (float)s.Seconds));
+        }
+
+        // 分段内容一模一样时不做摘挂——那只会让环闪一下。
+        if (_donut.Segments is { } previous && previous.Count == list.Count)
+        {
+            var same = true;
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (previous[i].Item1 != list[i].Item1
+                    || Math.Abs(previous[i].Item2 - list[i].Item2) > 0.5f)
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                return;
+            }
         }
 
         _donut.Segments = list;

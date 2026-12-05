@@ -394,7 +394,14 @@ public sealed class WindowsUsageTracker : IUsageTracker, ICurrentUsageSource, ID
         try
         {
             var rule = await _rules.GetAsync(appId);
-            return rule?.Kind ?? AppKind.Neutral;
+
+            // 【2026-12-05：记录时也要问内置名单】
+            // 以前这里只查手动规则，没标过的应用一律记成 Neutral，
+            // 于是抖音这类「内置名单里是娱乐」的应用被写进库时就是"非娱乐"。
+            // 时间页环图实时问名单（显示娱乐），顶部/AI 读这份快照（显示 0 分钟）——
+            // 同一页两个数，AI 看到的"事实"也是错的。
+            // 现在记录时就用同一个 Classify：用户标记优先，没标记才问名单。
+            return EntertainmentApps.Classify(appId, rule?.Kind);
         }
         catch (Exception ex)
         {

@@ -370,10 +370,19 @@ public class UsageRepository
                 .ToListAsync(ct))
             .ToDictionary(x => x.AppId, x => x.Kind, StringComparer.OrdinalIgnoreCase);
 
+        // 【2026-12-05：三态 + "汇总读快照"两条一起修】
+        //  - 以前这里把"用户标成中性"当成"没标记"，于是显式的「不算」又被内置名单翻回来。
+        //    现在规则表里有的**一律以它为答案**（Neutral 就是不娱乐）。
+        //  - 没规则的仍然以**会话当时的快照**为准：内置名单以后补了新应用，
+        //    不该回头改写你过去几天的记录（历史不追溯）。
+        //    快照之所以以前是错的，是因为采集链路当时没问内置名单；
+        //    现在采集时也走 Classify 了（WindowsUsageTracker），从新数据开始就是对的。
+        // 统一口径的落点在展示侧：时间页环图/徽章改成读同一个「算不算」结果，
+        // 这样顶部、环图、AI 三处天然一致，不需要它们各自再问一次名单。
         bool IsFun(string appId, bool recordedAsFun)
         {
-            // 手动表过态的：他说了算，不分标记前后。
-            if (kinds.TryGetValue(appId, out var marked) && marked != AppKind.Neutral)
+            // 手动表过态的：他说了算，不分标记前后（含"不算"）。
+            if (kinds.TryGetValue(appId, out var marked))
             {
                 return marked == AppKind.Entertainment;
             }

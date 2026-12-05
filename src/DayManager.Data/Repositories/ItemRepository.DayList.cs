@@ -318,7 +318,8 @@ public partial class ItemRepository
     /// 不是「翻到未来每个日期都要重复列一遍」——那又会变成每天挂同一串。
     /// 翻到某一天看的是那天该做完什么，仍走 GetDayListAsync。
     /// </summary>
-    public async Task<List<Item>> GetFloatingDeadlinesAsync(DateOnly today, CancellationToken ct = default)
+    public async Task<List<Item>> GetFloatingDeadlinesAsync(
+        DateOnly today, int dayStartHour = DayBoundary.DefaultStartHour, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
@@ -333,7 +334,8 @@ public partial class ItemRepository
             .ToListAsync(ct);
 
         return candidates
-            .Where(x => ItemPresence.IsFloatingDeadline(x, today))
+            // 今天跳过的先收起（明天自动回「以后」），口径由 ItemPresence 一处决定。
+            .Where(x => ItemPresence.IsFloatingDeadline(x, today, dayStartHour))
             // 越近的越靠前：先看见快到期的，不是按创建先后埋在一堆里。
             .OrderBy(x => x.DueAt)
             .ThenBy(x => x.CreatedAt)

@@ -94,6 +94,9 @@ public partial class ItemViewModel : ObservableObject
     /// </summary>
     private readonly bool _isSkippedToday;
 
+    /// <summary>这一行是「今天跳过的事」里那一条（不是"昨天跳过、今天回来"的正常待办）。</summary>
+    public bool IsSkippedToday => _isSkippedToday;
+
     /// <summary>底层数据。ViewModel 不隐藏它，方便必要时直接读原始字段。</summary>
     public Item Item => _item;
 
@@ -310,9 +313,14 @@ public partial class ItemViewModel : ObservableObject
     /// 这一条还能不能点启动。
     ///
     /// 完成和「不做了」不给按钮：那两件都已经了结，再给个开始是自相矛盾。
+    ///
+    /// 【「今天跳过」也不给（2026-12-05 定）】
+    /// 跳过 = 今天明确不做。以前这里放行，点了会静默开始计时却仍留在跳过段，
+    /// 数字还不刷新，看起来像卡住了。要反悔请走「撤销跳过」——那才是明确的意思。
     /// </summary>
     public bool CanStartPause =>
-        _item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress;
+        _item.Status is ItemStatus.Pending or ItemStatus.InProgress
+        || (_item.Status is ItemStatus.Skipped && !_isSkippedToday);
 
     /// <summary>
     /// 到目前为止累计花了多少分钟。

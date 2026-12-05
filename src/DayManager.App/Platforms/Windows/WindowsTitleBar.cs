@@ -258,6 +258,9 @@ public static class WindowsTitleBar
 
     private static Microsoft.UI.Xaml.FrameworkElement? _layoutHookedRoot;
     private static bool _shellTinted;
+
+    /// <summary>「顶栏被模板覆盖」这条诊断只记一次，避免日志被刷屏。</summary>
+    private static bool _overwriteLogged;
     private static readonly List<Microsoft.UI.Xaml.Controls.StackPanel> _tintedAreas = new();
 
     private static void OnRootLayoutUpdated(object? sender, object e)
@@ -269,8 +272,16 @@ public static class WindowsTitleBar
             var b = sp.Background as Microsoft.UI.Xaml.Media.SolidColorBrush;
             if (b is null || b.Color.R != 0x1A || b.Color.G != 0x1A || b.Color.B != 0x1A)
             {
-                CrashLogger.Write("标题栏诊断", new Exception(
-                    $"[topnav] overwritten bg={DescribeBrush(sp.Background)}, re-tinting"));
+                // 【为什么只记第一次（2026-12-05）】这是"被系统模板盖回去 → 我重涂"的自愈，
+                // 不是错误。但切 Tab 频繁时它一天能写上千行「标题栏诊断」，
+                // 把真正的崩溃淹掉。保留第一次（证明这条路被走到过），之后静默。
+                if (!_overwriteLogged)
+                {
+                    _overwriteLogged = true;
+                    CrashLogger.Write("标题栏诊断", new Exception(
+                        $"[topnav] overwritten bg={DescribeBrush(sp.Background)}, re-tinting（本次启动只记这一次）"));
+                }
+
                 sp.Background = Brush(AppColors.PageBg);
             }
 

@@ -24,8 +24,9 @@ public sealed class LocalItemStore(ItemRepository items, DayClock clock) : IItem
     public Task<List<Item>> GetSkippedOnAsync(DateOnly day, CancellationToken ct = default) =>
         items.GetSkippedOnAsync(day, clock.StartHour, ct);
 
-    public Task<List<Item>> GetFloatingDeadlinesAsync(DateOnly today, CancellationToken ct = default) =>
-        items.GetFloatingDeadlinesAsync(today, ct);
+    public Task<List<Item>> GetFloatingDeadlinesAsync(
+        DateOnly today, int dayStartHour = 0, CancellationToken ct = default) =>
+        items.GetFloatingDeadlinesAsync(today, dayStartHour, ct);
 
     public Task<List<Item>> SearchAsync(string text, CancellationToken ct = default) =>
         items.SearchAsync(text, ct);

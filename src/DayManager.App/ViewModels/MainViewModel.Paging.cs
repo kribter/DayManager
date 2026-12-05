@@ -129,6 +129,15 @@ public partial class MainViewModel
             NewItemShape = AddShape.Day;
             IsShapePickerOpen = false;
 
+            // 【加完必须能看见（2026-12-05）】「今日待办」如果被折叠过，
+            // 新加的那条就藏起来了——用户的结论会是"没加上"，然后加第二遍。
+            // 折叠是个临时视图偏好，不该压过"我刚做的事要看得见"。
+            if (!IsTodayExpanded)
+            {
+                IsTodayExpanded = true;
+                Preferences.Default.Set(KeyTodayExpanded, true);
+            }
+
             await LoadAsync();
         }
         catch (Exception ex)
@@ -163,6 +172,13 @@ public partial class MainViewModel
             // 为什么这里不能用 SetStatusAsync：勾完成的那一刻要顺手把
             // 这段计时结算成 ActualMinutes，那是 AI 判断"你做事要花多久"的唯一依据。
             var wasFloating = FloatingItems.Contains(item);
+
+            // 【跳过的条目也走整页重查（2026-12-05）】
+            // 它同时还在 SkippedItems 里：只做"从 TodayItems 挪到 DoneItems"的话，
+            // 同一个 ItemViewModel 会同时挂在「跳过的事」和「做完的事」两段，
+            // 跳过段标题的计数也不变。重查一次两个查询口径一起变，最省心。
+            var wasSkipped = SkippedItems.Contains(item);
+
             var updated = await _itemRepository.ToggleDoneAsync(item.Id);
 
             if (updated is null)
@@ -177,7 +193,7 @@ public partial class MainViewModel
                 OfferAchievement(updated);
             }
 
-            if (wasFloating)
+            if (wasFloating || wasSkipped)
             {
                 // 【常驻项提前完成，必须整页重查，不能就地改这一行】
                 // 一勾完成，它就不再满足「还悬着」：常驻带该把它收起，
@@ -242,6 +258,33 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>
+    /// 撤销跳过：把「今天跳过的事」里那一条改回待办。
+    ///
+    /// 【为什么从右滑进来，而不是一个按钮】用户原话："对于跳过的，再右滑一次撤销跳过就好了"。
+    /// 跳过是右滑出去的，撤销就是右滑回来——对称、不用记第二个入口。
+    /// （⋯ 菜单里的同名项仍留着，供大任务页那套共用菜单用。）
+    /// </summary>
+    [RelayCommand]
+    private async Task UnskipAsync(ItemViewModel item)
+    {
+        try
+        {
+            // 只处理真的停在这一天跳过态的条目，别把别的状态顺手改成待办。
+            if (!item.IsSkippedToday)
+            {
+                return;
+            }
+
+            await _itemRepository.SetStatusAsync(item.Id, ItemStatus.Pending, null);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
+
     /// <summary>铅笔：打开详情编辑弹窗。</summary>
     [RelayCommand]
     private async Task EditItemAsync(ItemViewModel item)
@@ -275,6 +318,12 @@ public partial class MainViewModel
     {
         try
         {
+            // 跳过 = 今天明确不做。要反悔请走「撤销跳过」，别从这一条暗渡陈仓。
+            if (SkippedItems.Contains(item))
+            {
+                return;
+            }
+
             var updated = await _itemRepository.ToggleStartPauseAsync(item.Id);
 
             if (updated is not null)

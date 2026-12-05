@@ -129,7 +129,10 @@ public static class InterventionDecider
     /// 只能靠人拿两个界面对比才发现。
     /// </summary>
     private static bool IsEntertainment(InterventionContext c) =>
-        EntertainmentApps.Classify(c.AppId, c.Kind) == AppKind.Entertainment;
+        // 【为什么不再调 Classify】上下文里的 Kind 已经是"最终算什么"（服务层用
+        // Classify(appId, 用户标记) 算过一次）。这里再 Classify 一次会把显式的
+        // 「不算」（Neutral）又当成"没标记"去问内置名单，等于撤销用户的决定。
+        c.Kind == AppKind.Entertainment;
 
     private static InterventionNotice BuildNotice(InterventionContext c)
     {

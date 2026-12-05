@@ -31,7 +31,8 @@ public interface IItemStore
     Task<List<Item>> GetSkippedOnAsync(DateOnly day, CancellationToken ct = default);
 
     /// <summary>常驻的「只有截止日」那些事。</summary>
-    Task<List<Item>> GetFloatingDeadlinesAsync(DateOnly today, CancellationToken ct = default);
+    Task<List<Item>> GetFloatingDeadlinesAsync(
+        DateOnly today, int dayStartHour = 0, CancellationToken ct = default);
 
     /// <summary>搜标题 + 备注，跨日期。</summary>
     Task<List<Item>> SearchAsync(string text, CancellationToken ct = default);
