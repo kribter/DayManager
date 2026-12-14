@@ -135,3 +135,21 @@ public sealed class MemoryDto
     public string Content { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
 }
+
+/// <summary>「整理长标题」的一条建议。</summary>
+public sealed class TitleTidyProposalDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+}
+
+/// <summary>「整理长标题」的结果：成功时带建议列表；失败时 Error 是给人看的原因。</summary>
+public sealed class TitleTidyResult
+{
+    public bool Ok { get; init; }
+    public string? Error { get; init; }
+    public List<TitleTidyProposalDto> Proposals { get; init; } = new();
+
+    public static TitleTidyResult Fail(string error) => new() { Ok = false, Error = error };
+}

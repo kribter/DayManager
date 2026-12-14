@@ -205,6 +205,9 @@ public static class MauiProgram
 	// 起身提醒：连续坐太久提醒一句。**默认关**，设置页可开（定稿：健康提醒默认关）。
 	builder.Services.AddSingleton<StandupReminderService>();
 
+	// 到点没动：过了开始时间还没勾 → 一天一次统一处理（纯本地事实通知，不调 AI）。
+	builder.Services.AddSingleton<MissedStartService>();
+
 		// AI 主动开口：定时判断"该不该说话"，说出去之前会自己把后端拉起来。
 		builder.Services.AddSingleton<ProactiveNudgeService>();
 
@@ -217,6 +220,9 @@ public static class MauiProgram
 		// 这两样也是纯平台能力，界面层对着接口说话。
 		builder.Services.AddSingleton<IWindowShell, WindowsTray>();
 		builder.Services.AddSingleton<IAutoStartService, WindowsAutoStart>();
+
+		// 对话「+」的截图 / 剪贴板 OCR（2026-12-14）：Windows.Media.Ocr 是 Windows 专属能力。
+		builder.Services.AddSingleton<IChatAttachmentService, WindowsChatAttachmentService>();
 #endif
 
 		// 任务的「更多」菜单：日程页和大任务详情页共用同一份实现，
@@ -228,6 +234,7 @@ public static class MauiProgram
 		// 它不依赖任何平台能力，所以放在跨平台这一段——
 		// 将来 Android 上同一份代码直接就能跑。
 		builder.Services.AddSingleton<DailyRollupService>();
+		builder.Services.AddSingleton<CapacityCalibrationService>();
 
 		// ================= 后端访问 =================
 
@@ -335,10 +342,12 @@ public static class MauiProgram
 		StartProactive(app.Services);
 		StartRunawayGuard(app.Services);
 		StartStandup(app.Services);
+		StartMissedStart(app.Services);
 		WarmUpBackend(app.Services);
 #endif
 
 		StartDailyRollup(app.Services);
+		StartCapacityCalibration(app.Services);
 
 		return app;
 	}
@@ -440,6 +449,29 @@ public static class MauiProgram
 	}
 
 	/// <summary>
+	/// 启动时做一次容量校准（容量校准一周最多一次，不需要定时器）。
+	///
+	/// 【为什么扔后台线程且不抛错】
+	/// 要读最近 14 天完成记录，放启动路径上会拖慢窗口；失败了最多是本周容量没校准，
+	/// 不该挡着程序起来。
+	/// </summary>
+	private static void StartCapacityCalibration(IServiceProvider services)
+	{
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				// 结论不写崩溃日志（那不是失败）；真出异常在下面记。
+				_ = await services.GetRequiredService<CapacityCalibrationService>().RunIfDueAsync();
+			}
+			catch (Exception ex)
+			{
+				CrashLogger.Write("容量校准失败", ex);
+			}
+		});
+	}
+
+	/// <summary>
 	/// 启动干预引擎。
 	///
 	/// 【为什么在这里同步调用，而不是像采集那样扔到后台线程】
@@ -494,6 +526,20 @@ public static class MauiProgram
 	/// 忘停的典型现场就是"人已经离开电脑"——那时候没有任何页面会被打开。
 	/// 只在页面上检查，等于这个功能只在最不需要它的时候工作。
 	/// </summary>
+	/// <summary>到点没动的定时检查（2026-12-14）。一分钟看一次；一天只弹一次通知。</summary>
+	private static void StartMissedStart(IServiceProvider services)
+	{
+		try
+		{
+			services.GetRequiredService<MissedStartService>().Start();
+		}
+		catch (Exception ex)
+		{
+			// 这个功能坏了最多是"过点没提醒"，日程本身照常用；原因要留下。
+			CrashLogger.Write("到点没动启动失败", ex);
+		}
+	}
+
 	/// <summary>起身提醒的定时检查（开关关着时它什么都不做）。</summary>
 	private static void StartStandup(IServiceProvider services)
 	{

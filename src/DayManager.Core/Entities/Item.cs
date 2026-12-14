@@ -195,6 +195,16 @@ public class Item : SyncEntityBase
     /// </summary>
     public int SkipCount { get; set; }
 
+    /// <summary>
+    /// 累计被「到点没动」推迟过几次（选了今晚补 / 明天各 +1）。
+    ///
+    /// 【为什么和 SkipCount 分开】
+    /// SkipCount 是"今天跳过"（右滑）的次数，会显示在卡片徽章上；
+    /// 这个数字属于「到点没动」的处理过程——设计定稿要求它**只在处理时出现**
+    /// （"这是它第几次被推"），不挂在日常界面上，免得变成又一个压力数字。
+    /// </summary>
+    public int DeferCount { get; set; }
+
 
     // ---------- 估算与实际：AI 排程的校准依据 ----------
 

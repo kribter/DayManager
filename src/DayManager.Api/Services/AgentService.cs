@@ -96,6 +96,7 @@ public sealed partial class AgentService
         IReadOnlyList<ChatMessage> history,
         DateOnly? today = null,
         AiOverride? ai = null,
+        IReadOnlyList<string>? images = null,
         CancellationToken ct = default)
     {
         // 日界读设置（0–6）：AI 看到的"今天"必须和日程页同一个答案，
@@ -230,6 +231,34 @@ public sealed partial class AgentService
             Content = "输出必须是那个 JSON：think 放你的判断（只有你看得到），reply 放你要对他说的原话。"
                 + "不要把你的想法、格式说明或任何备注写进 reply。不要输出 JSON 以外的任何文字。"
         });
+
+        // 【本轮附的图片（2026-12-14「+」截图/粘贴）】
+        // 只挂在最后一条 user 消息上（他这一轮说的那句）；历史消息不带图。
+        // 只收 data:image/ 开头的 data URL；一条消息最多 4 张。
+        var imageUrls = (images ?? Array.Empty<string>())
+            .Where(u => !string.IsNullOrWhiteSpace(u) && u.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            .Take(4)
+            .ToList();
+
+        if (imageUrls.Count > 0)
+        {
+            var lastUser = messages.LastOrDefault(m =>
+                string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase));
+
+            if (lastUser is not null)
+            {
+                lastUser.ImageUrls = imageUrls;
+
+                // 明说"这轮带图"：模型看到 content 变成块数组后，需要知道那是他发来的图，
+                // 而不是系统塞的什么上下文。看不清就说看不清，别猜。
+                messages.Add(new ChatMessage
+                {
+                    Role = "system",
+                    Content = "【这一轮他附带了图片】图片就在他这条消息里，直接看图片回答/办事；"
+                        + "看不清或图里没有的信息就说看不清，别猜、别编。"
+                });
+            }
+        }
 
         var request = new ChatRequest
         {
@@ -386,6 +415,13 @@ public sealed partial class AgentService
         var outcomes = new List<ActionOutcome>();
         Guid? batchId = null;
 
+        // 【规矩确认：用户这一轮有没有明确同意】
+        // 模型说"他同意了"不算数——取最后一条 user 消息自己看一眼。
+        // 认不出来宁可拒收（让模型先问一句），也不要替用户把长期约束记下去。
+        var currentUserText = history.LastOrDefault(x =>
+            string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content ?? string.Empty;
+        var userAgreed = RuleConfirmGate.UserAgreed(currentUserText);
+
         // 【规矩：落成结构化约束，之后由代码执行】
         foreach (var r in ruleActions)
         {
@@ -398,6 +434,19 @@ public sealed partial class AgentService
                 "object" => RuleKind.ObjectExempt,
                 _ => RuleKind.Tone
             };
+
+            // 没带 userConfirmed=true、或用户这轮话里看不出同意 → 拒收，让它先问一句。
+            if (r.UserConfirmed != true)
+            {
+                outcomes.Add(new ActionOutcome { Op = "add_rule", Ok = false, Detail = RuleConfirmGate.AskFirstDetail });
+                continue;
+            }
+
+            if (!userAgreed)
+            {
+                outcomes.Add(new ActionOutcome { Op = "add_rule", Ok = false, Detail = RuleConfirmGate.NotAgreedDetail });
+                continue;
+            }
 
             // 时间型必须有具体星期几，否则这条规矩执行不了——宁可回一句"没听懂"。
             if (kind == RuleKind.TimeUnavailable && value.Length == 0)
@@ -418,7 +467,7 @@ public sealed partial class AgentService
             {
                 Op = "add_rule",
                 Ok = true,
-                Detail = created is null ? "这条规矩没落成" : $"记下了规矩：{created.Summary}",
+                Detail = created is null ? "这条规矩没落成" : $"记下了规矩：{created.Summary}（可在「我」页改）",
                 Title = created?.Summary
             });
         }
@@ -457,7 +506,7 @@ public sealed partial class AgentService
         foreach (var p in promises)
         {
             var content = p.Title?.Trim() ?? "";
-            var due = ParseDelegationDue(p.Date, p.Time);
+            var due = ParseDelegationDue(p.Date, p.Time, dayStartHour);
 
             if (content.Length == 0)
             {
@@ -540,14 +589,54 @@ public sealed partial class AgentService
 
         var said = CleanReply(reply.Reply);
 
+        // 【最后一道闸门：不许说空话】
+        //
+        // 提示词里写了好几遍「reply 必须和实际做的完全一致」，实测没用——
+        // 于是这里不靠它自觉：本轮没有一次成功的工具调用，
+        // 说「已经帮你勾了 / 记下了 / 排好了」的句子直接删掉；
+        // 本轮没有真的落委托，说「我会提醒你 / 我盯着钟」的句子也删掉。
+        //
+        // 删到一句不剩、而这一轮又确实有失败的操作时，补一句把失败说出来——
+        // 宁可承认「没找到那条」，也不让界面上出现一句空的「好的，帮你勾了」。
+        var hasSuccess = outcomes.Any(o => o.Ok);
+        var hasPromise = outcomes.Any(o => o.Op == "promise" && o.Ok);
+        var guard = ReplyGuard.Apply(said, hasSuccess, hasPromise);
+
+        if (guard.RemovedCount > 0)
+        {
+            _logger.LogWarning(
+                "回复里有 {Count} 句「说了没做」被删（动作空话={Action}，机制空话={Mechanism}）",
+                guard.RemovedCount,
+                guard.RemovedActionClaim,
+                guard.RemovedMechanismClaim);
+        }
+
+        said = guard.Reply;
+
+        if (string.IsNullOrWhiteSpace(said))
+        {
+            var failure = outcomes.FirstOrDefault(o => !o.Ok);
+
+            said = failure switch
+            {
+                null => "（刚才那句没组织好）你说的是这个意思吗？",
+
+                // 「id 不存在」是最常见的一种：这时他要的不是"失败"，是"是哪一条"。
+                { Detail: var detail } when detail.Contains("没找到", StringComparison.Ordinal)
+                    => "没找到这条，是哪一件？",
+
+                // 规矩没确认就被拒收：把"先问一句"翻译成对他说的问话，而不是复述给模型的指令。
+                { Detail: var detail } when detail.Contains("先问一句", StringComparison.Ordinal)
+                    => "这条要不要记成规矩？你说了我再记。",
+
+                _ => "没办成：" + failure.Detail + "。"
+            };
+        }
+
         return new AgentResult
         {
             Success = true,
-            // 万一清完变空（整句都是自言自语），给一句能接住的话，
-            // 而不是让界面上出现一个空气泡——空的那一格比说错更让人不安。
-            Reply = string.IsNullOrWhiteSpace(said)
-                ? "（刚才那句没组织好）你说的是这个意思吗？"
-                : said,
+            Reply = said,
             Outcomes = outcomes,
             BatchId = batchId,
             Suggestions = SuggestionCleaner.Clean(reply.Suggestions)

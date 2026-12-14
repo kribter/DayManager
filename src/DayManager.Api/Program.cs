@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
@@ -109,6 +109,7 @@ builder.Services.AddSingleton<DayManager.Data.Repositories.ChatRepository>();
 // AI 关于用户的记忆（语义条目）。画像存数字、记忆存话。
 builder.Services.AddSingleton<DayManager.Data.Repositories.MemoryRepository>();
 builder.Services.AddSingleton<MemoryService>();
+builder.Services.AddSingleton<DayManager.Api.Services.TitleTidyService>();
 
 // AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。
 builder.Services.AddSingleton<DayManager.Data.Repositories.PromiseRepository>();

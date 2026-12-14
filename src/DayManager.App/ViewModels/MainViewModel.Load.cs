@@ -43,7 +43,9 @@ public partial class MainViewModel
     /// <summary>页面出现时调：读一次"一天大概几小时"，没问过就问一次，然后重算。</summary>
     public async Task EnsureDayLoadAsync()
     {
-        if (_capacityMinutes <= 0 && _policy is not null)
+        // 【每次出现都重读】容量现在会被三处改：首次询问、设置页手改、每周自动校准。
+        // 只在"从 0 变有值"时读一次的话，改完设置回到日程页还是旧容量。
+        if (_policy is not null)
         {
             try
             {
@@ -128,6 +130,20 @@ public partial class MainViewModel
                 PolicyKeys.BalanceDailyMinutes,
                 _capacityMinutes.ToString(),
                 PolicySource.User);
+
+            // 首次回答也算"手动值"：记成锚点 + 默认两周的期限。
+            // 不记的话，下周一自动校准就会立刻拿两三天数据把它改掉——而那时样本还很少。
+            await _policy.SetAsync(
+                PolicyKeys.CapacityManualMinutes,
+                _capacityMinutes.ToString(),
+                PolicySource.User,
+                "首次回答「一天大概有几小时能做事」");
+
+            await _policy.SetAsync(
+                PolicyKeys.CapacityManualUntil,
+                _clock.Today.AddDays(14).ToString("yyyy-MM-dd"),
+                PolicySource.User,
+                "首次回答默认按两周锚定");
         }
         catch (Exception ex)
         {

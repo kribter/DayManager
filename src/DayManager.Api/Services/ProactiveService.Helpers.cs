@@ -1,9 +1,10 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
+using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
 using DayManager.Core.Profile;
 using DayManager.Data;
@@ -440,14 +441,40 @@ public partial class ProactiveService
                 {
                     "",
                     "【这次要说：今天的第一句】",
-                    "- 告诉他今天有什么，然后**只挑一件**建议他先动——挑最可能启动的那件，",
-                    "  不是最重要那件。他的问题不是不知道轻重，是启动不了。",
+                    "- 告诉他今天有什么，然后**给 2–3 个「最容易开始」的候选，让他自己点**。",
+                    "  **不要只点名一件，也不要说「先做 X」**——点名一件在心理上就是替他做了主，",
+                    "  被安排的感觉会让人更不想动。他要的不是「我该做什么」，是「现在从哪下手最轻」。",
                     "- 有开始时间的，把时间带上；没有的，就说明它今天到期。",
                     "- 今天一件都没排时，不要劝他“排点什么”，那是催促。",
                     "  可以说一句今天空的、想做点什么随时叫我。",
                     "- **默认 60 字以内。** 这是推送通知，长了他一眼不看就划走。",
                     "  例外：他的人设里明确要求多说几句时可以放宽，但最多 120 字——再多那是聊天，不是提醒。"
                 });
+
+                // 【候选由代码排，不交给模型】
+                // 它按紧急 / 截止日挑，挑中的往往正是最难、最不想做的那件——
+                // 那恰好是他想逃的。这里只按启动门槛排（时长 / 有第一步 / 已动过），
+                // 排完直接把名字给它，它负责说，不负责挑。
+                var candidates = MorningCandidates.Pick(items);
+
+                lines.Add("");
+                lines.Add("【这几个最快能开始（系统按启动门槛排好的，不是按重要性）】");
+
+                if (candidates.Count == 0)
+                {
+                    lines.Add("- （今天没有能马上开始的：都做完了，或者剩下的是不能开始的那类）");
+                    lines.Add("- 这时就说一句「今天没什么急着开始的」，**不要硬凑一个候选**。");
+                }
+                else
+                {
+                    foreach (var c in candidates)
+                    {
+                        lines.Add($"- {c.Title}（{MorningCandidates.Describe(c)}）");
+                    }
+
+                    lines.Add($"- **从这里面挑 {Math.Min(2, candidates.Count)}–{candidates.Count} 个说，用「这几个最快能开始」这个说法**；");
+                    lines.Add("  只说候选名字（有第一步的顺带说出来），**不要评价哪件更该做**，也不要按优先级 / 截止日重排。");
+                }
                 break;
 
             case ProactiveKind.Before:
@@ -476,6 +503,11 @@ public partial class ProactiveService
                 break;
 
             case ProactiveKind.Evening:
+                // 【2026-12-14 占时段软压力第三处】今天有几件「还没排时段」的，
+                // 在晚间总结里顺带提一句——判据和日程页提示带、卡片黄标同一个
+                // DayLoadCalculator.IsUnplaced。只提一句，不展开说教（晚间是回顾不是训话）。
+                var unplaced = items.Count(x => DayLoadCalculator.IsUnplaced(x));
+
                 lines.AddRange(new[]
                 {
                     "",
@@ -492,6 +524,13 @@ public partial class ProactiveService
                     "- 不许说教，不许翻旧账（“你这周一直没做”这种不要）。",
                     "- 这段话同时会被存成今天的总结，明天你能看到它。一句话，别写成报告。"
                 });
+
+                if (unplaced > 0)
+                {
+                    lines.Add($"- 今天还有 **{unplaced} 件没排时段**（只有日期、没定几点）。");
+                    lines.Add("  总结里顺带提一句「明天给这几件定个时间」——一句就够，别展开说教、别点名批评。");
+                }
+
                 break;
 
             case ProactiveKind.LowRate:

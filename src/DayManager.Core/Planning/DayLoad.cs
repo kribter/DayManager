@@ -72,8 +72,7 @@ public static class DayLoadCalculator
 
             planned += item.EstimateMinutes ?? DefaultEstimateMinutes;
 
-            // 「只有日期、没有钟点」= 没排时段。定段（只有截止日）本来就不属于某一天，不算。
-            if (item.Shape != ItemShape.DeadlineOnly && item.StartAt is null)
+            if (IsUnplaced(item))
             {
                 unplaced++;
             }
@@ -81,6 +80,20 @@ public static class DayLoadCalculator
 
         return new DayLoad(planned, capacityMinutes, unplaced);
     }
+
+    /// <summary>
+    /// 这条算不算「没排时段」：只有日期、没有钟点。
+    ///
+    /// 【为什么单独提出来】今天的提示带、卡片上的「未排时间」黄色小标、
+    /// 晚间总结里的那一句，读的都必须是同一份判据——三处各写一遍，
+    /// 迟早出现"提示带说有 2 件、卡片上却 1 个标都没有"。
+    /// 定段（只有截止日）本来就不属于某一天，不算；容器/守住类不进清单，也不算。
+    /// </summary>
+    public static bool IsUnplaced(Item item) =>
+        ItemAxes.EntersDayList(item)
+        && item.Status is not (ItemStatus.Done or ItemStatus.Abandoned)
+        && item.Shape != ItemShape.DeadlineOnly
+        && item.StartAt is null;
 
     /// <summary>
     /// 没写预计用时的条目按多少分钟折算。

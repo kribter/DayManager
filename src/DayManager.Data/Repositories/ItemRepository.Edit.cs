@@ -1,4 +1,4 @@
-﻿using DayManager.Core.Entities;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +50,24 @@ public partial class ItemRepository
             item.Shape = ItemShape.Timed;
         }
 
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    /// <summary>
+    /// 「到点没动」处理时选了今晚补 / 明天 → 被推次数 +1（只在"到点没动"的处理列表里显示）。
+    /// </summary>
+    public async Task<Item?> BumpDeferCountAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.DeferCount++;
         await db.SaveChangesAsync(ct);
         return item;
     }
@@ -146,6 +164,34 @@ public partial class ItemRepository
         item.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         item.EstimateMinutes = estimateMinutes;
         item.Priority = priority;
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    /// <summary>
+    /// 只改标题和备注（「标题存量清理」应用建议时用）。
+    ///
+    /// 【为什么不复用 UpdateDetailsAsync】那个还要传预计时长和优先级，
+    /// 清理标题不该碰这两样——传错一次就把用户标的重要星标冲掉了。
+    /// </summary>
+    public async Task<Item?> UpdateTitleAndNotesAsync(Guid id, string title, string? notes, CancellationToken ct = default)
+    {
+        var cleanTitle = title.Trim();
+        if (cleanTitle.Length == 0)
+        {
+            return null;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.Title = cleanTitle;
+        item.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         await db.SaveChangesAsync(ct);
         return item;
     }

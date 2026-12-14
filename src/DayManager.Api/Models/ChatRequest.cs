@@ -93,6 +93,16 @@ public sealed class ChatMessage
     public string Content { get; set; } = string.Empty;
 
     /// <summary>
+    /// 这条消息附带的图片（data URL）。只有"这一轮用户发的图"会挂上来（2026-12-14「+」截图/粘贴）。
+    ///
+    /// 【为什么挂在消息上，而不是 ChatRequest 顶层】
+    /// 上游要的是"某条 user 消息的 content 是块数组（text + image_url）"；
+    /// 挂在消息上，AiProxy 拼 content 块时就知道该给哪一条加图，其它消息照旧是纯字符串。
+    /// 历史消息不带图（图没进对话记录），所以只有最后一条 user 消息会有值。
+    /// </summary>
+    public List<string>? ImageUrls { get; set; }
+
+    /// <summary>
     /// 这句话是什么时候说的（客户端带过来，ISO 8601）。
     ///
     /// 【为什么加它】

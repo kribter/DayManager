@@ -25,6 +25,15 @@ public sealed class AgentChatRequest
     /// </summary>
     public string? DelegationContent { get; set; }
 
+    /// <summary>
+    /// 本轮附带的图片（data URL，如 `data:image/png;base64,...`）。
+    ///
+    /// 【为什么放在 agent 请求里，而不是存进对话记录】
+    /// 图片只在这一轮给模型看；历史消息不带图（DeepSeek 也不允许 assistant 消息带图）。
+    /// 后端会把它挂在最后一条 user 消息上，并在发图时自动改用支持图像理解的模型。
+    /// </summary>
+    public List<string>? Images { get; set; }
+
     /// <summary>本次请求自带的密钥 / 接口地址 / 模型。见 <see cref="AiOverride"/> 的说明。</summary>
     public AiOverride? Ai { get; set; }
 }
@@ -114,4 +123,19 @@ public sealed class DistillRequest
 {
     public int? Days { get; set; }
     public AiOverride? Ai { get; set; }
+}
+
+/// <summary>整理长标题：把超长标题交给 AI 拆成「短标题 + 备注」。</summary>
+public sealed class TidyTitlesRequest
+{
+    public List<TidyTitleItem>? Items { get; set; }
+    public AiOverride? Ai { get; set; }
+}
+
+/// <summary>待整理的一条标题。</summary>
+public sealed class TidyTitleItem
+{
+    public Guid Id { get; set; }
+    public string? Title { get; set; }
+    public string? Notes { get; set; }
 }

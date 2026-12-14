@@ -299,7 +299,7 @@ public partial class TimeViewModel : ObservableObject
     /// 想看的人点一下就在，不用藏得更深。
     /// </summary>
     [ObservableProperty]
-    public partial bool IsEntertainmentShown { get; set; }
+    public partial bool IsEntertainmentShown { get; set; } = true;
 
     /// <summary>折叠按钮上的字。展开后才看得见具体数字。</summary>
     public string EntertainmentToggleText => IsEntertainmentShown ? "收起" : "看看娱乐时长";

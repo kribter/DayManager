@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Headers;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -200,6 +200,8 @@ public sealed partial class ApiClient
     public async Task<AgentTurn> AgentAsync(
         IReadOnlyList<ChatMessageDto> messages,
         DateOnly? today = null,
+        byte[]? imageBytes = null,
+        string imageMime = "image/png",
         CancellationToken cancellationToken = default)
     {
         var payload = new
@@ -213,6 +215,14 @@ public sealed partial class ApiClient
                 createdAt = x.CreatedAt
             }).ToList(),
             today = today?.ToString("yyyy-MM-dd"),
+
+            // 本轮附的图片（2026-12-14「+」截图/粘贴/选图片）：图片字节 → data URL。
+            // 只随这一轮发出去，不进对话记录；后端会把图片挂在最后一条 user 消息上，
+            // 并自动改用支持看图的 deepseek-flash。
+            // MIME 跟着来：剪贴板位图是重编码后的 PNG，选的图片文件保持原格式（jpg/png/webp/gif）。
+            images = imageBytes is null || imageBytes.Length == 0
+                ? null
+                : new[] { $"data:{imageMime};base64,{Convert.ToBase64String(imageBytes)}" },
             ai = AiPayload()
         };
 
@@ -325,6 +335,76 @@ public sealed partial class ApiClient
         catch (JsonException ex)
         {
             return ProactiveReply.Fail($"服务器返回的内容不是合法 JSON：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 让 AI 把超过 20 字的标题拆成「短标题 + 备注」。只拿建议，不改库——用户逐条确认后由客户端自己改。
+    /// </summary>
+    public async Task<TitleTidyResult> TidyTitlesAsync(
+        IReadOnlyList<(Guid Id, string Title, string? Notes)> items,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = new
+        {
+            items = items.Select(x => new { id = x.Id, title = x.Title, notes = x.Notes }).ToList(),
+            ai = AiPayload()
+        };
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, BuildUrl("/api/ai/tidy-titles"))
+            {
+                Content = JsonContent.Create(payload, options: JsonOpts)
+            };
+
+            if (!string.IsNullOrWhiteSpace(_settings.Token))
+            {
+                request.Headers.Add(TokenHeader, _settings.Token);
+            }
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return TitleTidyResult.Fail(ExplainStatus((int)response.StatusCode, body, _settings.Token));
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+
+            var ok = !root.TryGetProperty("ok", out var okNode) || okNode.GetBoolean();
+            var error = root.TryGetProperty("error", out var errNode) ? errNode.GetString() : null;
+            var list = new List<TitleTidyProposalDto>();
+
+            if (root.TryGetProperty("proposals", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var p in arr.EnumerateArray())
+                {
+                    if (p.TryGetProperty("id", out var idNode)
+                        && Guid.TryParse(idNode.GetString(), out var id)
+                        && p.TryGetProperty("title", out var tNode))
+                    {
+                        list.Add(new TitleTidyProposalDto
+                        {
+                            Id = id,
+                            Title = tNode.GetString() ?? string.Empty,
+                            Notes = p.TryGetProperty("notes", out var nNode) ? nNode.GetString() : null
+                        });
+                    }
+                }
+            }
+
+            return new TitleTidyResult { Ok = ok, Error = error, Proposals = list };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return TitleTidyResult.Fail(DescribeConnectionError(ex));
+        }
+        catch (JsonException ex)
+        {
+            return TitleTidyResult.Fail($"解析后端返回内容失败：{ex.Message}");
         }
     }
 

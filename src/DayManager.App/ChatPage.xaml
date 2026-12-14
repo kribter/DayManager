@@ -27,15 +27,16 @@
       事后撤回的代价，比事前拦一道低得多。
       ============================================================
 
-      页面分五行：
+      页面分六行：
         第 0 行 Auto  状态条        —— 后端和 AI 在不在
         第 1 行 *     消息列表      —— 吃掉剩余空间
         第 2 行 Auto  思考中        —— 只在等 AI 时出现
-        第 3 行 Auto  候选回复      —— AI 猜你会说什么，点一下就发出去
-        第 4 行 Auto  输入区        —— 固定在底部
+        第 3 行 Auto  已附图片      —— 截图/粘贴进来的图，发送时一起给 AI（可移除）
+        第 4 行 Auto  候选回复      —— AI 猜你会说什么，点一下就发出去
+        第 5 行 Auto  输入区        —— 固定在底部
     -->
 
-    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto"
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto"
           RowSpacing="8"
           Padding="14">
 
@@ -340,7 +341,24 @@
              横着排一行放不下，却又不能像列表那样一条一行——那会把输入框顶出去。
              FlexLayout 的 Wrap 正好是"排满一行自动换行"，
              比 CollectionView 轻，也不用管高度。 -->
-        <FlexLayout Grid.Row="3"
+        <!-- ================= 第 3 行：已附图片（截图 / 粘贴） =================
+             图挂着、发送时一起发给 AI；不想发就点「移除」。只留一张，再截/再贴会替换。 -->
+        <Grid Grid.Row="3"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="8"
+              IsVisible="{Binding HasPendingImage}">
+            <Label Grid.Column="0"
+                   Text="{Binding PendingImageText}"
+                   Style="{StaticResource Caption}"
+                   VerticalOptions="Center" />
+            <Button Grid.Column="1"
+                    Text="移除"
+                    Style="{StaticResource ChipButton}"
+                    Command="{Binding RemovePendingImageCommand}" />
+        </Grid>
+
+        <!-- ================= 第 4 行：候选回复 ================= -->
+        <FlexLayout Grid.Row="4"
                     Wrap="Wrap"
                     Direction="Row"
                     JustifyContent="Start"
@@ -360,8 +378,8 @@
             </BindableLayout.ItemTemplate>
         </FlexLayout>
 
-        <!-- ================= 第 4 行：输入区 ================= -->
-        <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <!-- ================= 第 5 行：输入区 ================= -->
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <!--
               【为什么把快捷键写进 Placeholder】
               Enter 发送、Shift+Enter 换行是看不见的功能——
@@ -386,9 +404,14 @@
               用户分不清是"点了没生效"还是"程序卡了"。
               灰色不可点是一个明确的答复：现在不行，稍等。
             -->
+            <!-- 「+」：选图片 / 文件 / 截图 / 粘贴图片（2026-12-14 走查 #15）。
+                 原来的「读文件」按钮并入菜单，而且选到图片（png/jpg/webp/gif）时直接当图发给 AI 看。
+                 截图/粘贴/选图片都直接传图给模型（deepseek-flash 支持图文），不做本地 OCR。 -->
             <Button Grid.Column="1"
-                    Text="读文件"
-                    Command="{Binding ReadFileCommand}"
+                    Text="+"
+                    FontSize="18"
+                    ToolTipProperties.Text="添加内容：选图片 / 文件 / 截图 / 粘贴图片"
+                    Command="{Binding OpenAttachMenuCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
                     VerticalOptions="Start" />
             <Button Grid.Column="2"
@@ -399,7 +422,7 @@
         </Grid>
 
         <!-- 委托浮层（原承诺账；2026-12-03 只装"用户让它到点做的事"） -->
-        <Grid Grid.RowSpan="5"
+        <Grid Grid.RowSpan="6"
               IsVisible="{Binding IsPromisesOpen}"
               BackgroundColor="#66000000">
             <Border Style="{StaticResource CardStyle}"
@@ -426,7 +449,7 @@
                                            FontSize="14"
                                            VerticalOptions="Center" />
                                     <Label Grid.Column="1"
-                                           Text="{Binding DueAt, StringFormat='{0:MM-dd HH:mm}'}"
+                                           Text="{Binding DueText}"
                                            Style="{StaticResource Caption}"
                                            VerticalOptions="Center" />
                                     <Button Grid.Column="2"

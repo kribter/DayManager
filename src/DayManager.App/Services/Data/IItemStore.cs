@@ -62,6 +62,13 @@ public interface IItemStore
     Task<Item?> SetStatusAsync(Guid id, ItemStatus status, string? skipReason = null,
         CancellationToken ct = default);
 
+    /// <summary>改期：挪到另一天（给具体几点=定点；只给日期=那天做完）。</summary>
+    Task<Item?> RescheduleAsync(Guid id, DateOnly day, TimeSpan? time = null,
+        CancellationToken ct = default);
+
+    /// <summary>「到点没动」里选了今晚补 / 明天 → 被推次数 +1。</summary>
+    Task<Item?> BumpDeferCountAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>启动 ↔ 暂停。</summary>
     Task<Item?> ToggleStartPauseAsync(Guid id, CancellationToken ct = default);
 

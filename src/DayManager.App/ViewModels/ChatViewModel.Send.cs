@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -34,8 +34,10 @@ public partial class ChatViewModel
     private async Task SendAsync()
     {
         var text = InputText.Trim();
+        var image = _pendingImage;
 
-        if (string.IsNullOrEmpty(text))
+        // 只有图片、没打字也能发（默认让它看图拆任务）。
+        if (string.IsNullOrEmpty(text) && image is null)
         {
             return;
         }
@@ -49,24 +51,211 @@ public partial class ChatViewModel
         // 它们猜的是"看到上一条回复的你"，留着会被误点第二次。
         ClearSuggestions();
 
-        var bubble = ChatBubble.User(text);
+        // 没打字只发图：默认问"看看图、把里面要做的事拆成任务"；打了字就照他说的办。
+        var prompt = string.IsNullOrEmpty(text) ? DefaultImagePrompt : text;
+
+        // 气泡与历史里标一下"这条带图"；图本身只随这一轮请求发出去（不进库、不存历史）。
+        var shown = image is null ? prompt : prompt + "\n［图片］";
+
+        var bubble = ChatBubble.User(shown);
         Messages.Add(bubble);
         InputText = string.Empty;
+        RemovePendingImage();
 
         // 先把它说出去、再补"落地"的那部分信息。
         // 有了 id 这一条才删得动，有了时间界面才标得出它是几点说的。
-        var saved = await SaveAsync(ChatMessage.RoleUser, text, null, null);
+        var saved = await SaveAsync(ChatMessage.RoleUser, shown, null, null);
         if (saved is not null)
         {
             bubble.AttachRecord(saved);
         }
 
-        await RunAsync(text);
+        await RunAsync(shown, image);
     }
 
-    /// <summary>读文件：选一个 pdf/docx/纯文本，解析后当成资料发给 AI 拆任务。</summary>
+    /// <summary>
+    /// 输入区的「+」：选图片 / 文件 / 截图 / 粘贴图片（2026-12-14 走查 #15）。
+    ///
+    /// 【为什么收进一个「+」而不是继续摆一排按钮】
+    /// 输入区本来就窄（编辑框 + 按钮）；这三件事都是"往这条消息里添内容"，
+    /// 收进一个入口，平时只占一个「+」。
+    ///
+    /// 【截图 / 粘贴 直接传图给模型看】
+    /// 不做本地 OCR：DeepSeek 的 deepseek-flash 支持图文输入，直接看图准得多
+    /// （排版、表格、混排都认得，不用猜字）。图先挂在输入区（可移除），
+    /// 点发送时和文字一起发；没打字只发图也行——默认让它"看看图、把要做的事拆成任务"。
+    /// </summary>
     [RelayCommand]
-    private async Task ReadFileAsync()
+    private async Task OpenAttachMenuAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var page = Application.Current is { Windows.Count: > 0 } app ? app.Windows[0].Page : null;
+
+        if (page is null)
+        {
+            return;
+        }
+
+        var options = _attachments is null
+            ? new[] { "读文件" }
+            : new[] { "选图片 / 文件", "截图", "粘贴图片" };
+
+        var choice = await page.DisplayActionSheetAsync("往这条消息里添加内容", "取消", null, options);
+
+        switch (choice)
+        {
+            case "读文件":
+            case "选图片 / 文件":
+                await PickFileOrImageAsync();
+                break;
+
+            case "截图":
+                await CaptureScreenshotImageAsync();
+                break;
+
+            case "粘贴图片":
+                await PasteClipboardImageAsync();
+                break;
+        }
+    }
+
+    /// <summary>截图：调系统截图（框选），把截到的图挂到这条消息上。</summary>
+    private async Task CaptureScreenshotImageAsync()
+    {
+        if (IsBusy || _attachments is null)
+        {
+            return;
+        }
+
+        try
+        {
+            StatusText = "等你框选截图……";
+
+            var image = await _attachments.CaptureScreenshotAsync();
+
+            if (image is null)
+            {
+                Messages.Add(ChatBubble.System("没等到截图。也可以先截好图，再点 + → 粘贴图片。"));
+                return;
+            }
+
+            AttachImage(image, "截图");
+        }
+        catch (Exception ex)
+        {
+            Messages.Add(ChatBubble.System("截图失败：" + ex.Message));
+        }
+        finally
+        {
+            if (StatusText == "等你框选截图……")
+            {
+                StatusText = "还没说话";
+            }
+        }
+    }
+
+    /// <summary>
+    /// 粘贴图片：读剪贴板里的图片，挂到这条消息上（文字直接 Ctrl+V 贴进输入框）。
+    /// 也是 Ctrl+V 直接贴图时的落点（见 ChatPage.Windows.cs 的 OnPaste）。
+    /// </summary>
+    [RelayCommand]
+    private async Task PasteClipboardImageAsync()
+    {
+        if (IsBusy || _attachments is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var image = await _attachments.ReadClipboardImageAsync();
+
+            if (image is null)
+            {
+                Messages.Add(ChatBubble.System("剪贴板里没有图片。文字内容可以直接在输入框里 Ctrl+V 粘贴。"));
+                return;
+            }
+
+            AttachImage(image, "剪贴板");
+        }
+        catch (Exception ex)
+        {
+            Messages.Add(ChatBubble.System("粘贴图片失败：" + ex.Message));
+        }
+    }
+
+    /// <summary>一条消息最多附一张图，图片字节上限（模型单图 32MiB；留出 base64 与请求体余量）。</summary>
+    private const int MaxImageBytes = 12 * 1024 * 1024;
+
+    /// <summary>只发了图、没打字时的默认提示词。</summary>
+    private const string DefaultImagePrompt = "我发了一张图片，你帮我看看，把里面要做的事拆成任务";
+
+    /// <summary>
+    /// 把图片挂到这条消息上（发送时一起给 AI）。再截 / 再贴一次会替换掉上一张。
+    ///
+    /// 【为什么只留一张】"一条消息附一张图"覆盖了截图/粘贴的主要用法；
+    /// 状态只有两个：有图（输入区上面一条"已附图片 [移除]"）/ 没图。
+    /// </summary>
+    private void AttachImage(ChatImageAttachment image, string source)
+    {
+        if (image.Bytes.Length == 0 || image.Bytes.Length > MaxImageBytes)
+        {
+            Messages.Add(ChatBubble.System("这张图太大了（或没读到内容），换一张小一点的试试。"));
+            return;
+        }
+
+        _pendingImage = image;
+        HasPendingImage = true;
+        PendingImageText = $"已附 1 张图片（来自{source}）——发送时一起发给 AI；点「移除」可以不要。";
+        StatusText = "还没说话";
+    }
+
+    /// <summary>移除待发图片。</summary>
+    [RelayCommand]
+    private void RemovePendingImage()
+    {
+        _pendingImage = null;
+        HasPendingImage = false;
+        PendingImageText = string.Empty;
+    }
+
+    /// <summary>发失败时把图留着、原话放回输入框，再点一次发送就带上它。</summary>
+    private void RestoreAfterFailure(string userText, ChatImageAttachment? image)
+    {
+        if (image is null)
+        {
+            InputText = userText;
+            return;
+        }
+
+        InputText = userText.Replace("\n［图片］", string.Empty);
+        _pendingImage = image;
+        HasPendingImage = true;
+        PendingImageText = "上一条没发出去，图片还留着——再点一次发送会带上它。";
+    }
+
+    /// <summary>选的图片文件扩展名 → MIME（模型支持 JPEG / PNG / GIF / WebP）。</summary>
+    private static readonly Dictionary<string, string> PickedImageMimes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".webp"] = "image/webp",
+        [".gif"] = "image/gif"
+    };
+
+    /// <summary>
+    /// 选图片 / 文件：
+    /// - 选到图片（png / jpg / jpeg / webp / gif）→ **直接当图片发给 AI 看**（选了就发，和读文件一样）；
+    ///   以前选 PNG 会走"读文件"把二进制当文本读出来，AI 只看到 `?PNG` 乱码——所以这里先按扩展名分流。
+    /// - 选到 pdf / docx / 纯文本 → 照旧解析出文字发过去。
+    /// </summary>
+    [RelayCommand]
+    private async Task PickFileOrImageAsync()
     {
         if (IsBusy)
         {
@@ -77,18 +266,41 @@ public partial class ChatViewModel
         {
             var result = await FilePicker.Default.PickAsync(new PickOptions
             {
-                PickerTitle = "选一个文件（pdf / docx / 纯文本）"
+                PickerTitle = "选一张图片，或 pdf / docx / 纯文本"
             });
             if (result is null)
             {
                 return;
             }
 
+            var extension = Path.GetExtension(result.FileName);
+
+            // ---------- 图片：直接当图发 ----------
+            if (PickedImageMimes.TryGetValue(extension, out var mime))
+            {
+                await using var imageStream = await result.OpenReadAsync();
+                using var buffer = new MemoryStream();
+                await imageStream.CopyToAsync(buffer);
+
+                var bytes = buffer.ToArray();
+
+                if (bytes.Length == 0 || bytes.Length > MaxImageBytes)
+                {
+                    Messages.Add(ChatBubble.System("这张图片太大了（超过 12MB），换一张小一点的试试。"));
+                    return;
+                }
+
+                await SendImageAsync(new ChatImageAttachment(bytes, mime));
+                return;
+            }
+
+            // ---------- 文档：解析文字 ----------
             await using var stream = await result.OpenReadAsync();
             var text = await _api.ExtractTextAsync(stream, result.FileName);
             if (string.IsNullOrWhiteSpace(text))
             {
-                Messages.Add(ChatBubble.System("这个文件没读出文字，可能不是 pdf / docx / 纯文本。"));
+                Messages.Add(ChatBubble.System(
+                    "这个文件没读出文字，可能不是 pdf / docx / 纯文本，也不是图片（png / jpg / webp / gif）。"));
                 return;
             }
 
@@ -107,11 +319,39 @@ public partial class ChatViewModel
         }
         catch (Exception ex)
         {
-            Messages.Add(ChatBubble.System("读文件失败：" + ex.Message));
+            Messages.Add(ChatBubble.System("选文件失败：" + ex.Message));
         }
     }
 
-    private async Task RunAsync(string userText)
+    /// <summary>
+    /// 把一张图连同默认提示词直接发出去（选图片文件时用；和「读文件」一样，选了就发，不用再点一次发送）。
+    /// </summary>
+    private async Task SendImageAsync(ChatImageAttachment image)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        ClearSuggestions();
+
+        var shown = DefaultImagePrompt + "\n［图片］";
+
+        var bubble = ChatBubble.User(shown);
+        Messages.Add(bubble);
+        InputText = string.Empty;
+        RemovePendingImage();
+
+        var saved = await SaveAsync(ChatMessage.RoleUser, shown, null, null);
+        if (saved is not null)
+        {
+            bubble.AttachRecord(saved);
+        }
+
+        await RunAsync(shown, image);
+    }
+
+    private async Task RunAsync(string userText, ChatImageAttachment? image = null)
     {
         IsBusy = true;
         StatusText = "AI 正在想……";
@@ -184,7 +424,7 @@ public partial class ChatViewModel
 
                 try
                 {
-                    var one = await _api.AgentAsync(history, today);
+                    var one = await _api.AgentAsync(history, today, image?.Bytes, image?.MimeType ?? "image/png");
 
                     if (one.Ok)
                     {
@@ -208,7 +448,7 @@ public partial class ChatViewModel
                 // 直接点发送就能再来一次，不用复制粘贴重打一遍。
                 Messages.Add(ChatBubble.System($"AI 没回上来：{lastError ?? "没收到回复"}"));
                 StatusText = "AI 没回上来";
-                InputText = userText;
+                RestoreAfterFailure(userText, image);
                 return;
             }
 
@@ -247,7 +487,7 @@ public partial class ChatViewModel
         {
             Messages.Add(ChatBubble.System($"出错了：{ex.Message}"));
             StatusText = "出错了";
-            InputText = userText;
+            RestoreAfterFailure(userText, image);
         }
         finally
         {

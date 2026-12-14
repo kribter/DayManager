@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -298,7 +298,7 @@ public partial class ProjectsViewModel : ObservableObject
                 // 界面判空是粗判（只看非容器子任务），库里可能还挂着阶段。
                 // 这时候悄悄什么都不做，用户会以为删了，下次刷新它又在那儿——
                 // 那比直接说"删不了"更让人怀疑软件坏了。
-                await page.DisplayAlertAsync("没能删", "这个项目下面还有任务或阶段，先清空再来删。", "好");
+                await page.DisplayAlertAsync("没能删", "这个大任务下面还有任务或阶段，先清空再来删。", "好");
             }
 
             await LoadAsync();

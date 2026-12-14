@@ -48,6 +48,10 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly InterventionService? _intervention;
     private readonly ProactiveNudgeService? _proactive;
+    private readonly CapacityCalibrationService? _capacity;
+
+    /// <summary>整理长标题要扫 Item 表、改标题备注（2026-12-14）。可空：设置页其它功能不依赖它。</summary>
+    private readonly ItemRepository? _items;
 
     public SettingsViewModel(
         PolicyRepository policy,
@@ -61,7 +65,9 @@ public partial class SettingsViewModel : ObservableObject
         InterventionService? intervention = null,
         ProactiveNudgeService? proactive = null,
         DataExportService? export = null,
-        DatabaseBackupService? backup = null)
+        DatabaseBackupService? backup = null,
+        CapacityCalibrationService? capacity = null,
+        ItemRepository? items = null)
     {
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
@@ -77,6 +83,8 @@ public partial class SettingsViewModel : ObservableObject
         _proactive = proactive;
         _export = export;
         _backup = backup;
+        _capacity = capacity;
+        _items = items;
 
         if (_proactive is not null)
         {

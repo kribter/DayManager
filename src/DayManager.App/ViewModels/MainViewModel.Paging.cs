@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -186,12 +186,11 @@ public partial class MainViewModel
                 return;
             }
 
-            // 勾完成的那一刻才问"要不要记成成就"（学习类才有候选，见 AchievementSuggestion）。
-            // 放在分支之前：常驻项和普通条目两条路都走得到。
-            if (updated.Status == ItemStatus.Done)
-            {
-                OfferAchievement(updated);
-            }
+            // 【2026-12-12 停用】勾完成不再弹「记成一条成就?」。
+            // 用户用了一周之后的反馈：每天任务天天弹，这已经成了新的打断源。
+            // 判定函数 AchievementSuggestion 留在 Core 备用（将来想开再接上），
+            // 这里只把调用摘掉——**不新增开关**，少一个设置项。
+            // 成就仍有三个入口：他报喜、他明确说「这个记一下」、展柜里手动加。
 
             if (wasFloating || wasSkipped)
             {

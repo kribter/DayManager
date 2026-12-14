@@ -14,4 +14,15 @@ public class AiMemory : SyncEntityBase
 
     /// <summary>关联到哪个任务（成就 = 挂在任务下的收获记忆）。空 = 普通记忆。</summary>
     public Guid? RelatedItemId { get; set; }
+
+    /// <summary>
+    /// 界面上显示"什么时候记的"。
+    ///
+    /// 【为什么要显示时间】50 条平铺在一起、没有时间，他没法判断
+    /// 「这条还成立吗」——三个月前的一句偏好和上周的偏好，分量完全不同。
+    /// （计算属性，不进库；同 <see cref="UserRule.Summary"/>。）
+    /// </summary>
+    public string CreatedText => CreatedAt == default
+        ? string.Empty
+        : CreatedAt.LocalDateTime.ToString("yyyy-MM-dd");
 }

@@ -79,16 +79,55 @@ public sealed class AiProxy
                 "{\"error\":\"还没有 AI 接口地址。默认用 DeepSeek，可以在时间页的「AI 接入」里改。\"}");
         }
 
+        // ---------- 看图：带图的请求要确保模型支持图像理解 ----------
+
+        var hasImages = request.Messages?.Any(m => m.ImageUrls is { Count: > 0 }) == true;
+
+        if (hasImages && IsDeepSeekHost(baseUrl))
+        {
+            // DeepSeek 现行两个型号里只有 deepseek-flash 支持图像理解（deepseek-v4-pro 仅文本）；
+            // 旧别名 deepseek-chat / deepseek-reasoner 也一律换过去，免得把图发给不认图的模型。
+            if (model is "deepseek-chat" or "deepseek-reasoner" or "deepseek-v4-pro")
+            {
+                model = "deepseek-flash";
+            }
+        }
+
         // ---------- 拼上游请求体 ----------
 
         var payload = new Dictionary<string, object?>
         {
             ["model"] = model,
+            // 普通消息：content 是字符串；带图的消息：content 是块数组（text + image_url）。
             ["messages"] = (request.Messages ?? new List<ChatMessage>())
-                .Select(m => new { role = m.Role, content = m.Content })
+                .Select(m => m.ImageUrls is { Count: > 0 }
+                    ? (object)new
+                    {
+                        role = m.Role,
+                        content = new object[]
+                            {
+                                new { type = "text", text = m.Content }
+                            }
+                            .Concat(m.ImageUrls.Select(url => (object)new
+                            {
+                                type = "image_url",
+                                image_url = new { url }
+                            }))
+                            .ToArray()
+                    }
+                    : new { role = m.Role, content = m.Content })
                 .ToArray(),
             ["stream"] = false
         };
+
+        // 【思考模式：关】这个软件的提示词、JSON 模式、max_tokens 都是按"非思考"调的；
+        // 而 deepseek-flash 默认会开思考（慢、且先花 reasoning token）。DeepSeek 官方请求统一关掉，
+        // 保持和原来 deepseek-chat（非思考）一致的行为。
+        // 只对 deepseek 官方 + deepseek-* 模型发，别家 OpenAI 兼容接口不认识这个字段。
+        if (IsDeepSeekHost(baseUrl) && model.StartsWith("deepseek-", StringComparison.OrdinalIgnoreCase))
+        {
+            payload["thinking"] = new { type = "disabled" };
+        }
 
         // 可选字段：只有客户端传了才放进请求体，
         // 让上游用默认值，而不是我们替它编一个。
@@ -164,6 +203,13 @@ public sealed class AiProxy
             return AiProxyResult.Ok(body);
         }
     }
+
+    /// <summary>
+    /// 地址是不是 DeepSeek 官方（看图时换模型、关思考这些扩展字段只对它做，
+    /// 别家 OpenAI 兼容接口不认这些字段）。
+    /// </summary>
+    private static bool IsDeepSeekHost(string baseUrl) =>
+        baseUrl.Contains("deepseek.com", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 这些状态码值得原样重试一次：限流、超时、网关类错误。

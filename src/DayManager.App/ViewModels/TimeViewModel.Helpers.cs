@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Services;
@@ -168,7 +168,11 @@ public partial class TimeViewModel
     {
         const int TopCount = 8;
 
-        var top = range.Apps.Take(TopCount).ToList();
+        // 【2026-12-12 走查 #12】不到 1 分钟的不要列。
+        // 实测「用在哪」连着四条「不到 1 分钟」：那是系统在后台闪了一下的窗口，
+        // 不是他在用。这种行占着地方，把真正用得久的应用往下挤。
+        var visible = range.Apps.Where(a => a.Seconds >= 60).ToList();
+        var top = visible.Take(TopCount).ToList();
         if (top.Count == 0)
         {
             yield break;
@@ -188,9 +192,9 @@ public partial class TimeViewModel
                 ResolveKind(app, rules));
         }
 
-        if (range.Apps.Count > TopCount)
+        if (visible.Count > TopCount)
         {
-            var rest = range.Apps.Skip(TopCount).ToList();
+            var rest = visible.Skip(TopCount).ToList();
             yield return new AppUsageRow(
                 // 这一行是汇总，不对应任何进程，所以 AppId 留空、不能标记。
                 string.Empty,

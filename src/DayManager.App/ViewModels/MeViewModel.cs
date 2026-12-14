@@ -47,6 +47,7 @@ public partial class MeViewModel : ObservableObject
     private readonly AchievementRepository _achievements;
     private readonly AchievementAttachmentService _attachments;
     private readonly RuleRepository _ruleRepository;
+    private readonly PolicyRepository _policy;
     private readonly ApiClient _api;
 
     /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
@@ -71,6 +72,7 @@ public partial class MeViewModel : ObservableObject
         AchievementRepository achievements,
         AchievementAttachmentService attachments,
         RuleRepository ruleRepository,
+        PolicyRepository policy,
         ApiClient api,
         DayClock clock)
     {
@@ -80,6 +82,7 @@ public partial class MeViewModel : ObservableObject
         _achievements = achievements;
         _attachments = attachments;
         _ruleRepository = ruleRepository;
+        _policy = policy;
         _api = api;
         _clock = clock;
     }
@@ -141,7 +144,7 @@ public partial class MeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsMemoriesExpanded { get; set; }
 
-    /// <summary>记忆多于三条才需要那个"展开"按钮。</summary>
+    /// <summary>记忆多于八条才需要那个"展开"按钮。</summary>
     [ObservableProperty]
     public partial bool HasMoreMemories { get; set; }
 

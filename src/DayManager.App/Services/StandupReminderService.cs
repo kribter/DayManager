@@ -1,5 +1,6 @@
 using System.Globalization;
 using DayManager.Core.Intervention;
+using DayManager.Core.Timing;
 using DayManager.Data.Repositories;
 
 namespace DayManager.App.Services;
@@ -39,8 +40,14 @@ public sealed class StandupReminderService : IDisposable
     private int _running;
     private bool _disposed;
 
-    /// <summary>上一次开口的时刻。同一次连续久坐不重复提醒。</summary>
-    private DateTimeOffset? _lastFiredAt;
+    /// <summary>
+    /// 该不该开口的判定（同一次久坐只说一次 + 「再坐 30 分钟」到点前不再说）。
+    ///
+    /// 【2026-12-14】以前这里自己拿 `_lastFiredAt` 做 `30 - 默认阈值` 的算术，
+    /// 和判定用的配置阈值对不上：设 60 分钟时点完「再坐 30 分钟」下一分钟就再弹。
+    /// 现在状态机在 Core（<see cref="StandupGate"/>），这里只负责读时长、弹通知、记账。
+    /// </summary>
+    private readonly StandupGate _gate = new();
 
     public StandupReminderService(
         UsageRepository usage,
@@ -107,15 +114,9 @@ public sealed class StandupReminderService : IDisposable
         var now = DateTimeOffset.Now;
         var continuous = await _usage.GetContinuousForegroundMinutesAsync(now);
 
-        if (continuous < threshold)
-        {
-            // 他离开过（连续段断了），下次久坐应该重新提醒一次。
-            _lastFiredAt = null;
-            return;
-        }
-
-        // 同一次连续久坐只说一次：说过之后要等他真的离开过（上面那段）才会再提醒。
-        if (_lastFiredAt is { } last && now - last < TimeSpan.FromMinutes(threshold))
+        // 判定全在 Core 的状态机里：离开过 → 重置；「再坐 30 分钟」没到点 → 不说；
+        // 同一次久坐已经说过 → 不说。这里不再自己做任何阈值算术。
+        if (!_gate.ShouldFire(continuous, threshold, now))
         {
             return;
         }
@@ -128,7 +129,8 @@ public sealed class StandupReminderService : IDisposable
 
         if (shown)
         {
-            _lastFiredAt = now;
+            // 真弹出来了才记账；没弹成功下一分钟还会再试。
+            _gate.OnFired(now);
         }
     }
 
@@ -139,11 +141,12 @@ public sealed class StandupReminderService : IDisposable
             return;
         }
 
-        // 「再坐 30 分钟」：把上次提醒时刻往前挪，30 分钟后才会再提醒。
-        // 和干预的"等会儿"同一套做法——不另排定时器。
+        // 「再坐 30 分钟」：记一个明确的"最早再提醒时刻"，不另排定时器。
+        // 【2026-12-14 修】旧写法把"上次提醒时刻"往前挪 `30 - 默认阈值` 分钟，
+        // 判定时又拿**配置阈值**去比——两套数一混，设 60 就变成一分钟后立刻再弹。
         if (action == NoticeAction.Later30)
         {
-            _lastFiredAt = DateTimeOffset.Now.AddMinutes(30 - DefaultThresholdMinutes);
+            _gate.OnSnooze(DateTimeOffset.Now);
         }
     }
 

@@ -167,6 +167,30 @@ public partial class ItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasNoteSummary { get; set; }
 
+    /// <summary>
+    /// 备注全文（收进卡片 tooltip，2026-12-14 走查 #6：小字三行合两行）。
+    /// 卡片上不再常驻显示备注；鼠标悬停卡片能看到原文。
+    /// </summary>
+    [ObservableProperty]
+    public partial string NoteTooltip { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 未排时间（黄色小标）：只有日期、没有钟点，且还没了结。
+    /// 判据走 Core 的 <c>DayLoadCalculator.IsUnplaced</c>——和提示带、晚间总结同一份。
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsUnscheduled { get; set; }
+
+    /// <summary>
+    /// 推进 / 第一步合并后的那一行（最多一行）：有推进就"推进到：X"，有第一步就"第一步：Y"，
+    /// 两者都有用「 · 」接起来。走查 #6 要把小字收到两行以内。
+    /// </summary>
+    [ObservableProperty]
+    public partial string ExtraText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasExtra { get; set; }
+
     /// <summary>优先级"重要"星标（Priority.High 才亮）。</summary>
     [ObservableProperty]
     public partial bool IsImportant { get; set; }

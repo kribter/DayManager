@@ -55,6 +55,13 @@ public sealed class LocalItemStore(ItemRepository items, DayClock clock) : IItem
         CancellationToken ct = default) =>
         items.SetStatusAsync(id, status, skipReason, ct);
 
+    public Task<Item?> RescheduleAsync(Guid id, DateOnly day, TimeSpan? time = null,
+        CancellationToken ct = default) =>
+        items.RescheduleAsync(id, day, time, ct);
+
+    public Task<Item?> BumpDeferCountAsync(Guid id, CancellationToken ct = default) =>
+        items.BumpDeferCountAsync(id, ct);
+
     public Task<Item?> ToggleStartPauseAsync(Guid id, CancellationToken ct = default) =>
         items.ToggleStartPauseAsync(id, ct);
 

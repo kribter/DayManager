@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -155,6 +155,11 @@ public partial class MainViewModel : ObservableObject
         // 日界改了（设置页保存后发出来）：立刻按新日界重算"今天"。
         // 不处理的话，界面还停在旧今天上、而逾期滚入已经按新边界算了——
         // 那正是这次要消灭的两套口径。
+        // 到点没动通知上点了「去处理」：切到今天、打开处理列表（2026-12-14）。
+        WeakReferenceMessenger.Default.Register<OpenMissedMessage>(
+            this,
+            (_, _) => _ = OpenMissedFromNoticeAsync());
+
         WeakReferenceMessenger.Default.Register<DayBoundaryChangedMessage>(
             this,
             (_, _) =>
@@ -811,6 +816,9 @@ public partial class MainViewModel : ObservableObject
                     ProjectGroups.Add(new ProjectGroupViewModel(project.Name, activeItems));
                 }
             }
+
+            // 到点没动：过了开始时间还挂着的事（只对"今天"有意义）。
+            UpdateMissedStart(items);
 
             UpdateSummary();
             // FloatingItems / DoneItems 都是 ObservableCollection，

@@ -201,6 +201,28 @@ public partial class ItemViewModel
         var note = _item.Notes?.Trim();
         HasNoteSummary = !string.IsNullOrEmpty(note);
         NoteSummary = HasNoteSummary ? SummarizeNote(note!) : string.Empty;
+        NoteTooltip = note ?? string.Empty;
+
+        // 未排时间（黄标）：只有日期、没有钟点，且这条还没了结。
+        IsUnscheduled = DayLoadCalculator.IsUnplaced(_item)
+                        && _item.Status is ItemStatus.Pending or ItemStatus.InProgress;
+
+        // 小字第二行：推进 + 第一步合并（备注已收进 tooltip）。
+        var extraParts = new List<string>();
+
+        // 推进直接从实体读（RefreshElapsed 也会设 ProgressText，但这里不该依赖它先跑过）。
+        if (!string.IsNullOrWhiteSpace(_item.ProgressNote))
+        {
+            extraParts.Add($"推进到：{_item.ProgressNote.Trim()}");
+        }
+
+        if (HasMinimalStep)
+        {
+            extraParts.Add(StepText);
+        }
+
+        ExtraText = string.Join(" · ", extraParts);
+        HasExtra = ExtraText.Length > 0;
 
         IsImportant = _item.Priority == Priority.High;
 

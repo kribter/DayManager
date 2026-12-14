@@ -129,6 +129,17 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
                         .AddArgument("action", "delay")
                         .AddArgument("app", appId));
             }
+            else if (kind == NoticeKind.Missed)
+            {
+                // 到点没动（2026-12-14）：标题/正文是系统说的事实（几件、哪几件），
+                // 只有一个动作「去处理」——带他去日程页的处理列表。
+                // 【为什么没有"别管我"按钮】定稿：到点没动不可关，但可提前豁免——
+                // 不想被问的条目右滑跳过或改期就不在列表里了，不是整条提醒关掉。
+                builder
+                    .AddButton(new AppNotificationButton("去处理")
+                        .AddArgument("action", "open")
+                        .AddArgument("app", appId));
+            }
             else if (kind == NoticeKind.Standup)
             {
                 builder

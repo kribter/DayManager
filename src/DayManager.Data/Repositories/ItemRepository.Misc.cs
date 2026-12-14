@@ -1,4 +1,4 @@
-﻿using DayManager.Core.Entities;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -226,6 +226,58 @@ public partial class ItemRepository
         }
 
         return ids;
+    }
+
+    /// <summary>
+    /// 标题超过上限的存量记录（「标题存量清理」扫描用）。
+    ///
+    /// 【为什么在内存里筛 Length 而不写进 Where】
+    /// 一个人用的库就几百条，读出来筛没有性能问题；而 `x.Title.Length > n`
+    /// 要依赖 EF 把字符串长度翻译成 SQL 的 length()，不同提供程序行为不完全一致，
+    /// 这种"存量扫描"失败一次就整块功能不可用。宁可整表读出来。
+    /// </summary>
+    public async Task<List<Item>> GetLongTitleItemsAsync(int maxLength, int limit = 30, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var rows = await db.Items.AsNoTracking()
+            .OrderByDescending(x => x.UpdatedAt)
+            .ToListAsync(ct);
+
+        return rows
+            .Where(x => x.Title.Trim().Length > maxLength)
+            .Take(limit)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 最近若干天「完成任务的实际耗时」按天汇总（容量校准用）。
+    ///
+    /// 【口径】只数当天完成（CompletedAt 落在那天日界内）、且 ActualMinutes &gt; 0 的记录；
+    /// 同一天完成的多条相加。不用屏幕使用记录——那里面含浏览网页、摸鱼，
+    /// 拿来估"一天能做事多久"会系统性偏高。
+    /// </summary>
+    public async Task<List<(DateOnly Day, int Minutes)>> GetCompletedActualMinutesByDayAsync(
+        DateOnly fromDay, DateOnly toDay, int dayStartHour, CancellationToken ct = default)
+    {
+        var (start, _) = DayBoundary.RangeOf(fromDay, dayStartHour);
+        var (_, end) = DayBoundary.RangeOf(toDay, dayStartHour);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var done = await db.Items.AsNoTracking()
+            .Where(x => x.Status == ItemStatus.Done
+                        && x.CompletedAt != null
+                        && x.CompletedAt >= start
+                        && x.CompletedAt < end)
+            .Select(x => new { x.CompletedAt, x.ActualMinutes })
+            .ToListAsync(ct);
+
+        return done
+            .GroupBy(x => DayBoundary.Resolve(x.CompletedAt!.Value, dayStartHour))
+            .Select(g => (g.Key, g.Sum(x => x.ActualMinutes ?? 0)))
+            .OrderBy(x => x.Key)
+            .ToList();
     }
 
     // ---------- 日期换算的小工具 ----------

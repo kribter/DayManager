@@ -56,6 +56,7 @@
             <!-- 描边保留 CardStyle 里那个中性色：状态的区分交给左边条和底色，
                  边框只负责"这是一张卡"。 -->
             <Border Style="{StaticResource CardStyle}" Padding="0"
+                    ToolTipProperties.Text="{Binding NoteTooltip}"
                     BackgroundColor="{Binding StatusCardBackground}">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="10" />
@@ -124,26 +125,32 @@
                         </Border>
                     </HorizontalStackLayout>
 
-                    <!-- 第 2 行：形态词 · 预计（或实际）/ 计时 -->
-                    <Label Text="{Binding Subtitle}"
-                           Style="{StaticResource Caption}" />
+                    <!-- 第 2 行：形态词 · 预计（或实际）/ 计时 + 「未排时间」黄标
+                         （走查 #6：小字合成两行；备注收进卡片 tooltip）
+                         【为什么是黄不是红】「未排时间」是提醒不是错误——红会让人以为这条坏了。 -->
+                    <HorizontalStackLayout Spacing="6">
+                        <Label Text="{Binding Subtitle}"
+                               Style="{StaticResource Caption}"
+                               VerticalOptions="Center" />
+                        <Border Padding="5,0"
+                                Stroke="#E0A020"
+                                StrokeThickness="1"
+                                VerticalOptions="Center"
+                                IsVisible="{Binding IsUnscheduled}">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8" />
+                            </Border.StrokeShape>
+                            <Label Text="未排时间"
+                                   TextColor="#B07A0A"
+                                   FontSize="10" />
+                        </Border>
+                    </HorizontalStackLayout>
 
-                    <!-- 推进：停在哪（写过才显示，是"下次从哪接着做"的种子） -->
-                    <Label Text="{Binding ProgressText}"
-                           Style="{StaticResource Caption}"
-                           IsVisible="{Binding HasProgress}" />
-
-                    <!-- 第 3 行：note 摘要（有 note 才显示） -->
-                    <Label Text="{Binding NoteSummary}"
+                    <!-- 第 3 行（最多一行）：推进 / 第一步合并；备注在卡片 tooltip 里 -->
+                    <Label Text="{Binding ExtraText}"
                            Style="{StaticResource Caption}"
                            TextColor="{StaticResource MutedText}"
-                           IsVisible="{Binding HasNoteSummary}" />
-
-                    <!-- 第一步：没 note 时才显示，免得和摘要挤在一起 -->
-                    <Label Text="{Binding StepText}"
-                           Style="{StaticResource Caption}"
-                           TextColor="{StaticResource MutedText}"
-                           IsVisible="{Binding HasMinimalStep}" />
+                           IsVisible="{Binding HasExtra}" />
                 </VerticalStackLayout>
 
                 <!-- 右侧：先做 10 分钟 + 详情/编辑铅笔。点击卡片=开始暂停，左滑完成、右滑推迟在卡片手势层。 -->
@@ -157,7 +164,7 @@
                             ToolTipProperties.Text="完成"
                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
                             CommandParameter="{Binding .}" />
-                    <Button Text="10"
+                    <Button Text="10′"
                             Style="{StaticResource ChipButton}"
                             FontSize="13"
                             Padding="0"
@@ -226,6 +233,7 @@
                     Text="&lt;"
                     Style="{StaticResource RoundIconButton}"
                     FontAttributes="Bold"
+                    ToolTipProperties.Text="前一天"
                     Command="{Binding PreviousDayCommand}" />
             <DatePicker Grid.Column="1"
                         Date="{Binding SelectedDate}"
@@ -245,6 +253,7 @@
                     Text="&gt;"
                     Style="{StaticResource RoundIconButton}"
                     FontAttributes="Bold"
+                    ToolTipProperties.Text="后一天"
                     Command="{Binding NextDayCommand}" />
 
             <!-- 搜索入口：藏顶部，点开进入搜索模式 -->
@@ -405,6 +414,7 @@
                                     Text="{Binding TodayToggleText}"
                                     FontFamily="Segoe MDL2 Assets"
                                     Style="{StaticResource ChipButton}"
+                                    ToolTipProperties.Text="展开 / 收起"
                                     Command="{Binding ToggleTodayExpandedCommand}" />
                         </Grid>
 
@@ -448,6 +458,27 @@
                         </Grid>
                     </Border>
 
+                    <!-- 到点没动（2026-12-14）：过了开始时间还没勾的。
+                         一天只弹一次通知，这里给统一处理的入口（不逐条弹窗）。 -->
+                    <Border IsVisible="{Binding HasMissedStart}"
+                            Padding="8,6"
+                            Stroke="{StaticResource ProgressOrange}"
+                            StrokeThickness="1">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="8" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="{Binding MissedStartText}"
+                                   Style="{StaticResource Caption}"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="处理"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding OpenMissedCommand}" />
+                        </Grid>
+                    </Border>
+
 
 
                 <!-- ② 今天还没做的 -->
@@ -483,6 +514,7 @@
                                 Text="{Binding DoneToggleText}"
                                 FontFamily="Segoe MDL2 Assets"
                                 Style="{StaticResource ChipButton}"
+                                ToolTipProperties.Text="展开 / 收起"
                                 Command="{Binding ToggleDoneExpandedCommand}" />
                     </Grid>
 
@@ -508,6 +540,7 @@
                                 Text="{Binding SkippedToggleText}"
                                 FontFamily="Segoe MDL2 Assets"
                                 Style="{StaticResource ChipButton}"
+                                ToolTipProperties.Text="展开 / 收起"
                                 Command="{Binding ToggleSkippedExpandedCommand}" />
                     </Grid>
 
@@ -543,15 +576,28 @@
                                              BindableLayout.ItemsSource="{Binding ProjectGroups}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ProjectGroupViewModel">
-                                    <Border BackgroundColor="White"
-                                            Stroke="{StaticResource PrimaryBrush}"
-                                            StrokeThickness="1.5"
+                                    <!-- 【2026-12-14 走查 #4】组头强化、去掉蓝框：
+                                         蓝框+白底像"被选中的卡片"，和选中态撞脸；现在改成中性浅底，
+                                         用左侧色条 + 加粗大一号的名字把"这是组名"说出来。 -->
+                                    <Border BackgroundColor="{AppThemeBinding Light=#F7F9FC, Dark=#1B1B1B}"
+                                            Stroke="{AppThemeBinding Light=#E4E8EE, Dark=#333333}"
+                                            StrokeThickness="1"
                                             Padding="10">
                                         <Border.StrokeShape>
                                             <RoundRectangle CornerRadius="10" />
                                         </Border.StrokeShape>
-                                    <VerticalStackLayout Spacing="6">
-                                        <Label Text="{Binding Name}" Style="{StaticResource CardTitle}" />
+                                    <VerticalStackLayout Spacing="8">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <BoxView WidthRequest="3"
+                                                     Color="{StaticResource Primary}"
+                                                     CornerRadius="2"
+                                                     VerticalOptions="Fill" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding Name}"
+                                                   FontSize="16"
+                                                   FontAttributes="Bold"
+                                                   VerticalOptions="Center" />
+                                        </Grid>
                                         <VerticalStackLayout Spacing="6"
                                                              BindableLayout.ItemsSource="{Binding Rows}">
                                             <BindableLayout.ItemTemplate>
@@ -606,7 +652,7 @@
                                                                             ToolTipProperties.Text="完成"
                                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleCompleteCommand}"
                                                                             CommandParameter="{Binding .}" />
-                                                                    <Button Text="10"
+                                                                    <Button Text="10′"
                                                                             Style="{StaticResource ChipButton}"
                                                                             FontSize="13"
                                                                             Padding="0"
@@ -700,6 +746,70 @@
                                 Style="{StaticResource ChipButton}"
                                 Command="{Binding DismissAchievementPromptCommand}" />
                     </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- ============ 到点没动：统一处理列表（2026-12-14）============
+             过了开始时间还没勾的事，先问一次：今晚补 / 明天 / 拆小 / 放弃。
+             一天只问一次、一个列表处理完；点某个选项就把那一条从列表里拿掉并真的改数据。 -->
+        <Grid Grid.RowSpan="99"
+              IsVisible="{Binding IsMissedOpen}"
+              BackgroundColor="#66000000">
+            <Border Style="{StaticResource CardStyle}"
+                    Padding="16"
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    MaximumWidthRequest="560">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="到点没动"
+                           Style="{StaticResource CardTitle}"
+                           FontSize="15" />
+                    <Label Text="过了开始时间还没勾的。先问一次：今晚补 / 明天 / 拆小 / 放弃。一天只问一次，不逐条弹；今天跳过的不会再问。"
+                           Style="{StaticResource Caption}" />
+
+                    <ScrollView MaximumHeightRequest="380">
+                        <VerticalStackLayout Spacing="12"
+                                             BindableLayout.ItemsSource="{Binding MissedRows}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MissedRow">
+                                    <VerticalStackLayout Spacing="6">
+                                        <Label Text="{Binding Title}" FontSize="14" />
+                                        <Label Text="{Binding Meta}"
+                                               Style="{StaticResource Caption}" />
+                                        <HorizontalStackLayout Spacing="6">
+                                            <Button Text="今晚补"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=MissedTonightCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                            <Button Text="明天"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=MissedTomorrowCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                            <Button Text="拆小"
+                                                    Style="{StaticResource ChipButton}"
+                                                    ToolTipProperties.Text="先做 10 分钟，不要求做完"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=MissedSplitCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                            <Button Text="放弃"
+                                                    Style="{StaticResource ChipButton}"
+                                                    ToolTipProperties.Text="不做了，以后不再出现"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=MissedAbandonCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <Button Text="先不处理"
+                            Style="{StaticResource ChipButton}"
+                            HorizontalOptions="End"
+                            Command="{Binding CloseMissedCommand}" />
                 </VerticalStackLayout>
             </Border>
         </Grid>

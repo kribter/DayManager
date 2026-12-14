@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -212,7 +212,7 @@ public partial class ProjectDetailViewModel
 
         ProgressRatio = active == 0 ? 0 : (double)done / active;
         ProgressText = active == 0
-            ? "这个项目还没有任务"
+            ? "这个大任务还没有任务"
             : $"{done} / {active} 件完成";
     }
 

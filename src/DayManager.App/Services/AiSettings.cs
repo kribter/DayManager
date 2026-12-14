@@ -33,7 +33,11 @@ public sealed class AiSettings
     /// </summary>
     public const string DefaultBaseUrl = "https://api.deepseek.com";
 
-    public const string DefaultModel = "deepseek-chat";
+    /// <summary>
+    /// 默认模型：deepseek-flash（DeepSeek 现行主推，支持图文）。
+    /// 旧名 deepseek-chat / deepseek-reasoner 已被 DeepSeek 宣布停用，不再当默认。
+    /// </summary>
+    public const string DefaultModel = "deepseek-flash";
 
     public string ApiKey { get; set; } = string.Empty;
 
@@ -57,13 +61,32 @@ public sealed class AiSettings
     /// <summary>填了才能上网查；没填不报错，只是搜索结果会是一句"没配 key"。</summary>
     public bool HasSearchKey => !string.IsNullOrWhiteSpace(SearchApiKey);
 
-    public static AiSettings Load() => new()
+    public static AiSettings Load()
     {
-        ApiKey = Preferences.Default.Get(KeyApiKey, string.Empty),
-        BaseUrl = Preferences.Default.Get(KeyBaseUrl, DefaultBaseUrl),
-        Model = Preferences.Default.Get(KeyModel, DefaultModel),
-        SearchApiKey = Preferences.Default.Get(KeySearchKey, string.Empty)
-    };
+        var apiKey = Preferences.Default.Get(KeyApiKey, string.Empty);
+        var baseUrl = Preferences.Default.Get(KeyBaseUrl, DefaultBaseUrl);
+        var model = Preferences.Default.Get(KeyModel, DefaultModel);
+        var searchKey = Preferences.Default.Get(KeySearchKey, string.Empty);
+
+        // 【旧模型名自动迁一下】deepseek-chat / deepseek-reasoner 是 DeepSeek 已宣布停用的旧别名
+        // （现在靠服务端静默兜底才能用；哪天兜底撤了就 400）。只对 DeepSeek 官方地址迁——
+        // 别家代理完全可能真有一个叫 deepseek-chat 的模型，不能替人家改名。
+        if (IsDeepSeekHost(baseUrl) && model is "deepseek-chat" or "deepseek-reasoner")
+        {
+            model = DefaultModel;
+        }
+
+        return new AiSettings
+        {
+            ApiKey = apiKey,
+            BaseUrl = baseUrl,
+            Model = model,
+            SearchApiKey = searchKey
+        };
+    }
+
+    private static bool IsDeepSeekHost(string? baseUrl) =>
+        baseUrl?.Contains("deepseek.com", StringComparison.OrdinalIgnoreCase) == true;
 
     public void Save()
     {

@@ -125,8 +125,42 @@ public static class PolicyKeys
     /// <summary>连续坐多久提醒一次（分钟，默认 90）。</summary>
     public const string StandupMinutes = "standup.minutes";
 
-    /// <summary>平时一天大概有多少时间能做事（分钟）。0 / 不存在 = 还没问过。</summary>
+    /// <summary>平时一天大概有多少时间能做事（分钟）。0 / 不存在 = 还没问过。容量校准改的也是它。</summary>
     public const string BalanceDailyMinutes = "balance.daily_minutes";
+
+    /// <summary>
+    /// 用户亲手设的容量锚点（分钟）；0 / 不存在 = 没有手动锚点，直接按自动校准走。
+    /// 【为什么和 BalanceDailyMinutes 分开存】手动值有"期限内不覆盖"的语义，
+    /// 自动校准后 BalanceDailyMinutes 会变，锚点本身要留着做对比和到期询问。
+    /// </summary>
+    public const string CapacityManualMinutes = "capacity.manual_minutes";
+
+    /// <summary>手动锚点的期限（yyyy-MM-dd，含当天）；空 = 没设期限。</summary>
+    public const string CapacityManualUntil = "capacity.manual_until";
+
+    /// <summary>「固定，不自动调」开关（true / false）。</summary>
+    public const string CapacityFixed = "capacity.fixed";
+
+    /// <summary>上一次自动校准的日期（yyyy-MM-dd）。一周最多调一次。</summary>
+    public const string CapacityLastCalibrated = "capacity.last_calibrated";
+
+    /// <summary>
+    /// 到期时要问用户的那一句：JSON `{ "old": 360, "target": 240 }`；没有待问的就空/不存在。
+    /// </summary>
+    public const string CapacityAskPending = "capacity.ask_pending";
+
+    /// <summary>「到点没动」今天问过没有（按天记，一天只弹一次通知）。</summary>
+    public const string MissedNotifiedPrefix = "missed.notified.";
+
+    /// <summary>拼出某一天的「到点没动已问过」键。</summary>
+    public static string MissedNotifiedFor(DateOnly day) =>
+        MissedNotifiedPrefix + day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// 用户点过「这条别记」的记忆内容（JSON 字符串数组）。
+    /// 蒸馏时既写进提示词、也在代码里过滤一遍——只听提示词拦不住。
+    /// </summary>
+    public const string MemoryExclusions = "memory.exclusions";
 
     /// <summary>拼出某个应用的赦免键。</summary>
     public static string SnoozeFor(string appId)
@@ -272,4 +306,104 @@ public class PolicyRepository
             PolicySource.User,
             "用户在这一天按了「今天别再提了」",
             ct);
+
+    // ==================== 记忆排除（「这条别记」） ====================
+
+    /// <summary>读「这条别记」的清单（内容原文）。存坏了就当没有。</summary>
+    public async Task<List<string>> GetMemoryExclusionsAsync(CancellationToken ct = default)
+    {
+        var raw = await GetRawAsync(PolicyKeys.MemoryExclusions, ct);
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return new List<string>();
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<string>>(raw) ?? new List<string>();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return new List<string>();
+        }
+    }
+
+    /// <summary>把一条记忆内容加进「这条别记」（去重；同一条不会加两遍）。</summary>
+    public async Task AddMemoryExclusionAsync(string content, CancellationToken ct = default)
+    {
+        var clean = content?.Trim() ?? string.Empty;
+        if (clean.Length == 0)
+        {
+            return;
+        }
+
+        var list = await GetMemoryExclusionsAsync(ct);
+
+        if (list.Any(x => string.Equals(x.Trim(), clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        list.Add(clean);
+
+        await SetAsync(
+            PolicyKeys.MemoryExclusions,
+            System.Text.Json.JsonSerializer.Serialize(list),
+            PolicySource.User,
+            "用户点了「这条别记」",
+            ct);
+    }
+
+    // ==================== 容量校准 ====================
+
+    /// <summary>读手动容量锚点（分钟）。0 = 没有锚点。</summary>
+    public async Task<int> GetCapacityManualMinutesAsync(CancellationToken ct = default) =>
+        await GetIntAsync(PolicyKeys.CapacityManualMinutes, 0, ct);
+
+    /// <summary>读手动锚点的期限（含当天）；没设过或解析不了返回 null。</summary>
+    public async Task<DateOnly?> GetCapacityManualUntilAsync(CancellationToken ct = default)
+    {
+        var raw = await GetRawAsync(PolicyKeys.CapacityManualUntil, ct);
+        return DateOnly.TryParse(raw, out var day) ? day : null;
+    }
+
+    /// <summary>「固定，不自动调」开着没有。</summary>
+    public Task<bool> GetCapacityFixedAsync(CancellationToken ct = default) =>
+        GetBoolAsync(PolicyKeys.CapacityFixed, false, ct);
+
+    /// <summary>上一次自动校准的日期；没校准过返回 null。</summary>
+    public async Task<DateOnly?> GetCapacityLastCalibratedAsync(CancellationToken ct = default)
+    {
+        var raw = await GetRawAsync(PolicyKeys.CapacityLastCalibrated, ct);
+        return DateOnly.TryParse(raw, out var day) ? day : null;
+    }
+
+    /// <summary>读「到期要问一句」的待办（旧分钟数 + 校准出的目标分钟数）；没有返回 null。</summary>
+    public async Task<(int Old, int Target)?> GetCapacityAskPendingAsync(CancellationToken ct = default)
+    {
+        var raw = await GetRawAsync(PolicyKeys.CapacityAskPending, ct);
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("old", out var o) && root.TryGetProperty("target", out var t))
+            {
+                return (o.GetInt32(), t.GetInt32());
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // 存坏了就当没有待问项——宁可少问一次，也别让设置页和日程页读崩。
+        }
+
+        return null;
+    }
 }

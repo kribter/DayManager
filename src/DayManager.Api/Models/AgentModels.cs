@@ -68,6 +68,16 @@ public sealed class AiAction
     public string? RuleValue { get; set; }
 
     /// <summary>
+    /// 用户是否明确同意记这条规矩（只有 add_rule 用）。
+    ///
+    /// 【为什么让模型显式带这个字段】
+    /// 规矩是长期约束，落表就真的由代码执行；缺的是"模型可能不问就落"。
+    /// 只靠提示词写"必须问过"拦不住，所以服务端要求显式 true，
+    /// 并且还会再看一眼用户这一轮的话是否确实像同意（见 RuleConfirmGate）。
+    /// </summary>
+    public bool? UserConfirmed { get; set; }
+
+    /// <summary>
     /// 日期，yyyy-MM-dd。create 与 reschedule 里表示「安排/挪到哪一天做」；
     /// query 时是查询起始日。
     ///

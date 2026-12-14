@@ -282,7 +282,13 @@ public enum PolicySource
     Ai = 1,
 
     /// <summary>用户自己设的，AI 不得自动覆盖。</summary>
-    User = 2
+    User = 2,
+
+    /// <summary>
+    /// 系统按写死的规则自动算出来的（容量校准这类：不是 AI 拍的，也不是用户设的）。
+    /// 单独一类是为了排查时一眼看出"这个数是谁改的"。
+    /// </summary>
+    System = 3
 }
 
 /// <summary>

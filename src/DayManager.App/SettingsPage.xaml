@@ -68,7 +68,8 @@
                                    Text="{Binding AiBaseUrlInput}"
                                    Unfocused="OnAiKeyUnfocused" />
 
-                            <Entry Placeholder="模型名（留空用 deepseek-chat）"
+                            <!-- 看图（+ 截图 / 粘贴图片）用 deepseek-flash；填旧名也会被自动换过去。 -->
+                            <Entry Placeholder="模型名（留空用 deepseek-flash）"
                                    Text="{Binding AiModelInput}"
                                    Unfocused="OnAiKeyUnfocused" />
 
@@ -424,6 +425,91 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- ================= 一天的容量（容量校准，2026-12-14） =================
+                     主页面仍然不显示容量数字（只说「比平时多」），这里显示是因为：
+                     用户来调它，总得看见它现在是多少、是谁设的、还会不会自动变。
+                     手动值 = 锚点 + 期限：期限内不自动覆盖；到期若差得多会在这里问一句。 -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="一天的容量"
+                               Style="{StaticResource CardTitle}" />
+                        <Label Text="只用来判断今天排不排得下：超载时说一句「比平时多」，不会显示成倒计时。"
+                               Style="{StaticResource Caption}" />
+                        <Label Text="{Binding CapacityText}"
+                               Style="{StaticResource Caption}" />
+                        <Label Text="{Binding CapacityStateText}"
+                               Style="{StaticResource Caption}" />
+
+                        <!-- 到期询问（很少出现；出现时在这里答，不弹窗打断） -->
+                        <Border IsVisible="{Binding HasCapacityAsk}"
+                                Stroke="{StaticResource Primary}"
+                                StrokeThickness="1"
+                                Padding="10,8">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="{Binding CapacityAskText}"
+                                       FontSize="13" />
+                                <HorizontalStackLayout Spacing="6">
+                                    <Button Text="改成新的"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding AcceptCapacityAskCommand}" />
+                                    <Button Text="保持原样"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding DismissCapacityAskCommand}" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <HorizontalStackLayout Spacing="6">
+                            <Button Text="改一下（小时）"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding EditCapacityCommand}" />
+                        </HorizontalStackLayout>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Label Text="固定，不自动调"
+                                   Style="{StaticResource Caption}"
+                                   VerticalOptions="Center" />
+                            <Switch Grid.Column="1"
+                                    IsToggled="{Binding IsCapacityFixed}" />
+                        </Grid>
+                        <Label Text="自动校准：按最近 14 天完成任务的实际耗时中位数，每周最多调一次、每次最多调 15%；样本少于 7 天或最近连续 3 天没记录时不调。"
+                               Style="{StaticResource Caption}"
+                               Opacity="0.75" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- ================= 整理长标题（存量清理，2026-12-14） =================
+                     20 字规则只管住新生成的；旧的长标题在这里批量拆成「短标题 + 备注」。
+                     逐条确认：浮层里默认全选，不同意的点「跳过」，点「应用所选」才改库。 -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="0,12,0,0"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="整理长标题"
+                               Style="{StaticResource CardTitle}" />
+                        <Label Text="超过 20 字的旧标题，让 AI 拆成「短标题 + 备注」。每条建议都先给你看，你点了「应用」才改。"
+                               Style="{StaticResource Caption}" />
+                        <Button Text="扫描长标题"
+                                Style="{StaticResource ChipButton}"
+                                HorizontalOptions="Start"
+                                IsEnabled="{Binding IsTidyBusy, Converter={StaticResource Not}}"
+                                Command="{Binding ScanLongTitlesCommand}" />
+                        <Label Text="{Binding TidyStatusText}"
+                               Style="{StaticResource Caption}" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <!-- ================= AI 主动开口（从时间页挪过来） ================= -->
                 <Border Style="{StaticResource CardStyle}"
                         IsVisible="{Binding HasProactive}"
@@ -526,6 +612,75 @@
                             Style="{StaticResource ChipButton}"
                             HorizontalOptions="End"
                             Command="{Binding CloseEveningPickerCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- ========== 长标题整理确认浮层（2026-12-14） ==========
+             每条：原标题（小字）→ AI 建议的新标题 + 备注；右边按钮「采用 / 跳过」。
+             默认全选，不同意的点掉；点「应用所选」才真的写库。
+             遮罩点一下 = 取消（一条都不改），和晚间面板同一套做法。 -->
+        <Grid IsVisible="{Binding IsTidyTitlesOpen}">
+            <BoxView Color="#66000000">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseTidyTitlesCommand}" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
+            <Border Style="{StaticResource CardStyle}"
+                    Padding="16,14"
+                    Margin="24"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    WidthRequest="620">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="14" />
+                </Border.StrokeShape>
+
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="整理长标题"
+                           Style="{StaticResource CardTitle}" />
+                    <Label Text="上面小字是原标题，下面是把细节搬进备注后的新标题。不同意的点「跳过」，改完点「应用所选」。"
+                           Style="{StaticResource Caption}" />
+
+                    <ScrollView MaximumHeightRequest="420">
+                        <VerticalStackLayout Spacing="12"
+                                             BindableLayout.ItemsSource="{Binding TidyRows}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TidyProposalRow">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <VerticalStackLayout Spacing="2">
+                                            <Label Text="{Binding OldTitle}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource MutedText}"
+                                                   LineBreakMode="TailTruncation" />
+                                            <Label Text="{Binding NewTitle}"
+                                                   FontSize="14"
+                                                   FontAttributes="Bold" />
+                                            <Label Text="{Binding NotesText}"
+                                                   FontSize="12"
+                                                   TextColor="{StaticResource MutedText}" />
+                                        </VerticalStackLayout>
+                                        <Button Grid.Column="1"
+                                                Text="{Binding ActionText}"
+                                                Style="{StaticResource ChipButton}"
+                                                VerticalOptions="Start"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=ToggleTidyRowCommand}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <HorizontalStackLayout Spacing="6" HorizontalOptions="End">
+                        <Button Text="取消"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding CloseTidyTitlesCommand}" />
+                        <Button Text="{Binding TidyApplyText}"
+                                Style="{StaticResource ChipButton}"
+                                Command="{Binding ApplyTidyTitlesCommand}" />
+                    </HorizontalStackLayout>
                 </VerticalStackLayout>
             </Border>
         </Grid>

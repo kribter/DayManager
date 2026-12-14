@@ -498,6 +498,9 @@ public partial class SettingsViewModel
         {
             CrashLogger.Write("读取干预设置", ex);
         }
+
+        // 容量卡的状态跟着策略库走（在单独的分部文件里）。
+        await LoadCapacityAsync();
     }
 
     private static Page? CurrentPage =>

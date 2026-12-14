@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -104,6 +104,7 @@
                     Text="&lt;"
                     Style="{StaticResource ChipButton}"
                     WidthRequest="36"
+                    ToolTipProperties.Text="往前翻一段"
                     Command="{Binding PrevCommand}" />
 
             <!-- 标题随跨度变：10月27日 周二 / 10月26日 – 11月1日 / 2026年10月 / 2026年。
@@ -121,6 +122,7 @@
                     Text="&gt;"
                     Style="{StaticResource ChipButton}"
                     WidthRequest="36"
+                    ToolTipProperties.Text="往后翻一段"
                     IsEnabled="{Binding CanGoNext}"
                     Command="{Binding NextCommand}" />
         </Grid>
@@ -158,13 +160,14 @@
                         <Label Text="{Binding NoteText}"
                                Style="{StaticResource Caption}" />
 
-                        <Button Text="{Binding EntertainmentToggleText}"
-                                Style="{StaticResource ChipButton}"
-                                HorizontalOptions="Start"
-                                Margin="0,4,0,0"
-                                Command="{Binding ToggleEntertainmentCommand}"
-                                IsVisible="{Binding IsEmpty, Converter={StaticResource Not}}" />
+                        <!-- 【2026-12-12】给那个大数字一句人话。
+                             走查时问的是「50 分钟是什么时间？」——屏幕前？有效工作？ -->
+                        <Label Text="上面是「有记录的时间」：屏幕前 + 你按了启动的任务计时。没开电脑、也没计时的时段不在这里。"
+                               Style="{StaticResource Caption}"
+                               Opacity="0.75" />
 
+                        <!-- 【2026-12-12】娱乐时长直接显示，不再收在「看看娱乐时长」后面。
+                             他之前就说过「显示吧」；一个要点一下才看得见的数，等于默认不想让他看。 -->
                         <Label Text="{Binding EntertainmentText}"
                                Style="{StaticResource Caption}"
                                IsVisible="{Binding IsEntertainmentShown}" />

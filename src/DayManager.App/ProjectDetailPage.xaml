@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
@@ -148,7 +148,7 @@
             <!-- 空的时候直接告诉他下面那个输入框是干嘛的，
                  而不是让他去找"到底在哪加"。 -->
             <CollectionView.EmptyView>
-                <Label Text="这个项目还没有任务。&#10;用上面那个输入框加第一条，&#10;或者在对话里让 AI 帮你拆。"
+                <Label Text="这个大任务还没有任务。&#10;用上面那个输入框加第一条，&#10;或者在对话里让 AI 帮你拆。"
                        Style="{StaticResource Caption}"
                        FontSize="13"
                        HorizontalTextAlignment="Center"

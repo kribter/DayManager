@@ -154,14 +154,18 @@ public partial class AgentService
     /// 委托是"到点说一句"的东西，没有一个能晚多久的余地——
     /// 它不像提醒可以补发，过了那天就该作废（见 ProactiveKind.FollowUp）。
     /// </summary>
-    private static DateTimeOffset? ParseDelegationDue(string? date, string? time)
+    private static DateTimeOffset? ParseDelegationDue(string? date, string? time, int dayStartHour = 0)
     {
         if (!DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
         {
             return null;
         }
 
-        var at = new TimeOnly(9, 0);
+        // 【没给时刻时落在「那天日界」】旧版写死 9:00，于是「明天提醒我」会变成
+        // 「明天 9 点提醒我」——一个用户从没说过的时间，还会显示在委托列表里。
+        // 委托只说「哪天」时，语义就是"那天第一次见着他时说"，
+        // 那正好等于日界（DayClock 的起点）。给了 time 的照它走。
+        var at = new TimeOnly(Math.Clamp(dayStartHour, 0, 23), 0);
 
         if (!string.IsNullOrWhiteSpace(time)
             && TimeOnly.TryParseExact(time.Trim(), new[] { "HH:mm", "H:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))

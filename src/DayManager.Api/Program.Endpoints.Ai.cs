@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
 using DayManager.Api.Services;
@@ -55,7 +55,7 @@ internal static class ProgramEndpointsAi
                 return Results.BadRequest(new { error = "messages 不能为空" });
             }
 
-            var result = await agent.ChatAsync(request.Messages, request.Today, request.Ai, cancellationToken);
+            var result = await agent.ChatAsync(request.Messages, request.Today, request.Ai, request.Images, cancellationToken);
 
             // 【为什么失败也返回 200】
             // 这一轮的失败（模型输出不合法、某个动作没执行成）大部分是可以重试的，
@@ -115,6 +115,32 @@ internal static class ProgramEndpointsAi
             // 他根本没主动请求过这句话，凭什么给他看一个报错。
             return Results.Ok(new { ok = result.Ok, title = result.Title, text = result.Text,
                 itemId = result.ItemId, error = result.Error });
+        });
+
+        // 标题存量清理：把超过 20 字的旧标题批量拆成「短标题 + 备注」。
+        //
+        // 【为什么只给建议、不写库】
+        // 走查定的是"逐条确认（需用户点头）"。模型给的建议可能把意思改偏、可能把信息丢了，
+        // 所以这里只产出 proposals，由客户端逐条显示 → 用户点头 → 客户端自己改库。
+        // 也不进 action_log / 撤销批次——它不是 AI 自作主张的改动。
+        app.MapPost("/api/ai/tidy-titles", async Task<IResult> (
+            TidyTitlesRequest request,
+            TitleTidyService tidy,
+            CancellationToken cancellationToken) =>
+        {
+            var items = (request.Items ?? new List<TidyTitleItem>())
+                .Where(x => x.Id != Guid.Empty && !string.IsNullOrWhiteSpace(x.Title))
+                .Select(x => new DayManager.Core.Planning.TitleTidyItem(x.Id, x.Title!, x.Notes))
+                .ToList();
+
+            var outcome = await tidy.SuggestAsync(items, request.Ai, cancellationToken);
+
+            return Results.Ok(new
+            {
+                ok = outcome.Ok,
+                error = outcome.Error,
+                proposals = outcome.Proposals.Select(p => new { id = p.Id, title = p.Title, notes = p.Notes })
+            });
         });
 
         // ------------------------------------------------------------------

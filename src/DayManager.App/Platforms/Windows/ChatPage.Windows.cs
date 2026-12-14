@@ -57,6 +57,34 @@ public partial class ChatPage
         box.TextCompositionEnded += (_, _) => _composing = false;
 
         box.PreviewKeyDown += OnPreviewKeyDown;
+
+        // 直接 Ctrl+V 贴截图 / 图片：默认会被当文本贴进来（实测贴进来的是 PNG 二进制，
+        // AI 只看到乱码）。这里拦下来，改成"把图附到这条消息上"（2026-12-14）。
+        box.Paste += OnPaste;
+    }
+
+    /// <summary>
+    /// Ctrl+V 贴进来的是位图（截图 / 复制的图片）→ 不让它变成一串乱码文本，改成挂到待发图片上；
+    /// 纯文字粘贴照常走原生粘贴（返回不处理）。复制的是图片**文件**时走「+ → 粘贴图片」。
+    /// </summary>
+    private void OnPaste(object sender, TextControlPasteEventArgs e)
+    {
+        try
+        {
+            var content = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+
+            if (!content.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Bitmap))
+            {
+                return;
+            }
+
+            e.Handled = true;
+            _viewModel.PasteClipboardImageCommand.Execute(null);
+        }
+        catch
+        {
+            // 读剪贴板失败就让原生粘贴照常进行——至少不会丢内容。
+        }
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -82,7 +110,8 @@ public partial class ChatPage
         e.Handled = true;
 
         // 空的就不发（ViewModel 里也会挡一次，这里挡是为了不白跑一趟）。
-        if (string.IsNullOrWhiteSpace(_viewModel.InputText))
+        // 但附了图片时，没打字也能发（默认让它看图拆任务）。
+        if (string.IsNullOrWhiteSpace(_viewModel.InputText) && !_viewModel.HasPendingImage)
         {
             return;
         }

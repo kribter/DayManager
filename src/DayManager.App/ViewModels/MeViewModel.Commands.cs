@@ -32,6 +32,31 @@ public partial class MeViewModel
         RebuildVisibleMemories();
     }
 
+    /// <summary>
+    /// 「这条别记」：删掉这条，并且以后蒸馏时别再记回来。
+    ///
+    /// 【为什么和「删」分开】删只是这次删掉，明天蒸馏可能又记一条差不多的；
+    /// 「别记」把内容写进排除清单（PolicyKeys.MemoryExclusions），
+    /// 蒸馏提示词里会带上、代码里也会再过滤一遍。
+    /// 没有额外的撤销入口——真想重新记，删掉排除项要靠数据库；先不做管理界面（用得少）。
+    /// </summary>
+    [RelayCommand]
+    private async Task DismissMemoryAsync(AiMemory memory)
+    {
+        if (memory is null)
+        {
+            return;
+        }
+
+        // 先记排除、再删；顺序反了的话中间失败会变成"删了但明天又记回来"。
+        await _policy.AddMemoryExclusionAsync(memory.Content);
+        await _memories.DeleteAsync(memory.Id);
+        Memories.Remove(memory);
+        HasMemories = Memories.Count > 0;
+        HasNoMemories = !HasMemories;
+        RebuildVisibleMemories();
+    }
+
     /// <summary>改一条记忆（用户纠正：这条记得不对，改成对的）。</summary>
     [RelayCommand]
     private async Task EditMemoryAsync(AiMemory memory)

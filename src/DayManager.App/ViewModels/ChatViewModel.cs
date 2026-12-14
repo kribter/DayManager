@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -72,6 +72,20 @@ public partial class ChatViewModel : ObservableObject
     private readonly AiSettings _ai;
     private readonly PromiseRepository _promises;
 
+    /// <summary>对话「+」的剪贴板 / 截图能力（Windows 有实现；没有时菜单只剩读文件）。</summary>
+    private readonly IChatAttachmentService? _attachments;
+
+    /// <summary>待发图片（截图 / 粘贴进来的）。发送时随这条消息一起给 AI，发完清空。</summary>
+    private ChatImageAttachment? _pendingImage;
+
+    /// <summary>输入区上面那条「已附图片」提示显不显示。</summary>
+    [ObservableProperty]
+    public partial bool HasPendingImage { get; set; }
+
+    /// <summary>「已附 1 张图片（来自截图）……」那句话。</summary>
+    [ObservableProperty]
+    public partial string PendingImageText { get; set; } = string.Empty;
+
     /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
     private readonly DayClock _clock;
 
@@ -97,7 +111,7 @@ public partial class ChatViewModel : ObservableObject
     /// <summary>正在往列表**顶部**插旧消息。页面读到它就跳过"新消息滚到底"。</summary>
     public bool IsPrepending { get; private set; }
 
-    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises, DayClock clock)
+    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises, DayClock clock, IChatAttachmentService? attachments = null)
     {
         _clock = clock;
         _api = api;
@@ -105,6 +119,7 @@ public partial class ChatViewModel : ObservableObject
         _chat = chat;
         _ai = ai;
         _promises = promises;
+        _attachments = attachments;
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
 

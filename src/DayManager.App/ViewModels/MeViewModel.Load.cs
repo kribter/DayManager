@@ -145,7 +145,7 @@ public partial class MeViewModel
     /// </summary>
     private void RebuildVisibleMemories()
     {
-        const int CollapsedCount = 3;
+        const int CollapsedCount = 8;
 
         VisibleMemories.Clear();
         var take = IsMemoriesExpanded
