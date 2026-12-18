@@ -88,30 +88,29 @@ public partial class ProjectsViewModel : ObservableObject
     public bool HasArchivedShelved => ArchivedShelved.Count > 0;
 
     /// <summary>
-    /// 「已归档 · 6 个（做成 5 · 搁下 1）」。
+    /// 归档区的小标题（做成过的 / 搁下的）要不要显示。
     ///
-    /// 【为什么把分类写进标题】
-    /// 收起时也要能一眼看出两边各有几条。只写总数的话，
-    /// 用户得点开才知道里面有没有"搁下的"，而"点开"本身就是一道门槛。
+    /// 【为什么只在两类都有时显示】
+    /// 只归档了一类时，列表里全是"做成过的"或全是"搁下的"，本身已经说明；
+    /// 再挂一个分组小标题只是在说"这一堆是这一堆"。两类都有时才需要靠它区分。
+    /// 行本身仍按两堆分别渲染（HasArchivedDone / HasArchivedShelved 不变）。
+    /// </summary>
+    public bool ShowArchivedGroupLabels => HasArchivedDone && HasArchivedShelved;
+
+    /// <summary>
+    /// 「已归档 · 6 个」——只报总数。
+    ///
+    /// 【为什么不再把分类写进标题】
+    /// 标题以前把两类的件数也写在括号里、下面分组又写"做成过的 / 搁下的"，
+    /// 同一件事说了两遍。现在标题只报总数；分类交给分组小标题，
+    /// 而且只在两类都有时才显示（见 ShowArchivedGroupLabels）。
     /// </summary>
     public string ArchivedHeaderText
     {
         get
         {
-            var done = ArchivedDone.Count;
-            var shelved = ArchivedShelved.Count;
-            var total = done + shelved;
-
-            if (total == 0)
-            {
-                return "已归档";
-            }
-
-            var detail = done > 0 && shelved > 0
-                ? $"（做成 {done} · 搁下 {shelved}）"
-                : done > 0 ? "（都是做成过的）" : "（都是搁下的）";
-
-            return $"已归档 · {total} 个{detail}";
+            var total = ArchivedDone.Count + ArchivedShelved.Count;
+            return total == 0 ? "已归档" : $"已归档 · {total} 个";
         }
     }
 
@@ -183,6 +182,7 @@ public partial class ProjectsViewModel : ObservableObject
             OnPropertyChanged(nameof(HasArchived));
             OnPropertyChanged(nameof(HasArchivedDone));
             OnPropertyChanged(nameof(HasArchivedShelved));
+            OnPropertyChanged(nameof(ShowArchivedGroupLabels));
             OnPropertyChanged(nameof(ArchivedHeaderText));
         }
         catch (Exception ex)

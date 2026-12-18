@@ -325,6 +325,12 @@ public partial class ItemRepository
 
             foreach (var left in leftovers)
             {
+                // 【清旧账也要停表】这些同名旧账里可能正有一条在走表（InProgress + RunningSince）。
+                // 只置 DeletedAt 会留下开段和 RunningSince，被软删过滤器藏起来后永远收不到；
+                // 先停表 + 闭段再落墓碑，终点与墓碑时刻用同一个 now。
+                // 用户主动清旧账，不是系统猜的结算，不置 AutoStoppedAt。
+                await StopTimerIfRunningAsync(db, left, now, ct);
+
                 // 软删而不是物理删：万一误伤同名但不同的事，还能从库里捞回来。
                 left.DeletedAt = now;
                 cleared++;

@@ -1,8 +1,11 @@
 #if WINDOWS
 using Microsoft.Maui.Platform;
 using Microsoft.UI.Xaml;
-using MauiWindow = Microsoft.Maui.Controls.Window;
 #endif
+
+// 【2026-12-15 手机端 M0】这个别名原来写在 #if WINDOWS 里，但下面 ContentWidth(MauiWindow window)
+// 在 #if 外——Android 构建因此报 CS0246。别名提到外面：两端都认识 Microsoft.Maui.Controls.Window。
+using MauiWindow = Microsoft.Maui.Controls.Window;
 
 namespace DayManager.App.Services;
 

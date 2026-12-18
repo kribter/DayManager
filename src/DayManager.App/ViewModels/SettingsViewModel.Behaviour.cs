@@ -33,7 +33,11 @@ public partial class SettingsViewModel
     [ObservableProperty]
     public partial int ThresholdMinutes { get; set; } = 30;
 
-    public string ThresholdText => $"连续用同一个娱乐应用超过 {ThresholdMinutes} 分钟，弹一条系统通知";
+    /// <summary>
+    /// 阈值说明。具体分钟数由下面那排 chip 表达，句子不再重复一个数字
+    /// （2026-12-15：原文"超过 15 分钟"和已选 chip 说的是同一件事，说两遍）。
+    /// </summary>
+    public string ThresholdText => "同一娱乐应用连续用满阈值就提醒一次";
 
     public bool IsThreshold15 => ThresholdMinutes == 15;
 
@@ -55,11 +59,11 @@ public partial class SettingsViewModel
 
     public bool HasProactive => _proactive is not null;
 
-    public string ProactiveRuleText =>
-        "今天第一次看见你时打个招呼（口吻按时段变，不说错「早上好」）；"
-        + "有开始时间的日程提前 10 分钟提醒；你委托它到点问的事，到点会来问；"
-        + $"到 {EveningStartText} 说一句晚间总结；连着三天完成率不到三成时会来谈一次。"
-        + "同一种一天只说一次，两次之间至少隔一小时。";
+    /// <summary>
+    /// 页底「测试与排查」有没有东西可测：娱乐干预通知或主动开口至少有一个服务在。
+    /// 两个服务都没有时，整个折叠入口不显示（和两张卡各自的 IsVisible 规则一致）。
+    /// </summary>
+    public bool HasDiagnostics => HasIntervention || HasProactive;
 
     // ==================== 晚间总结时间 ====================
 
@@ -79,7 +83,7 @@ public partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(EveningStartText))]
     public partial TimeSpan EveningStartTime { get; set; } = TimeSpan.FromHours(21.5);
 
-    /// <summary>行为说明里那句"到 X 说一句晚间总结"。</summary>
+    /// <summary>「晚间总结时间」按钮上的字（HH:mm）。</summary>
     public string EveningStartText => ClockText(EveningStartTime);
 
     partial void OnEveningStartTimeChanged(TimeSpan value)
@@ -95,10 +99,12 @@ public partial class SettingsViewModel
         _ = SavePolicyAsync(PolicyKeys.ProactiveEveningStart, ClockText(value));
     }
 
-    /// <summary>一句话说清晚间时间能被日界卡到哪儿。</summary>
+    /// <summary>
+    /// 一句话说清晚间时间能被日界卡到哪儿。
+    /// 【为什么带上"再晚就跨日界"】被日界截住是规则，不是限制；说清原因比只报一个上限好懂。
+    /// </summary>
     public string EveningLatestText =>
-        $"最晚能设到 {ProactiveDecider.EveningLatestFor(DayStartHour):HH:mm}——再往后就跨过日界，"
-        + "那句总结会被算进新的一天，说不出去。";
+        $"最晚 {ProactiveDecider.EveningLatestFor(DayStartHour):HH:mm}（再晚就跨日界）。";
 
     /// <summary>晚间时间面板是否打开。</summary>
     [ObservableProperty]
@@ -212,10 +218,7 @@ public partial class SettingsViewModel
     public partial bool IsStandupOn { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StandupText))]
     public partial int StandupMinutes { get; set; } = 90;
-
-    public string StandupText => $"连续坐满 {StandupMinutes} 分钟提醒一次";
 
     public IReadOnlyList<int> StandupOptions { get; } = new[] { 60, 90, 120 };
 
@@ -252,10 +255,13 @@ public partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(EveningLatestText))]
     public partial int DayStartHour { get; set; } = DayBoundary.DefaultStartHour;
 
-    /// <summary>一行说明当前档位。0 点单独解释一下，否则用户不知道"0 点"是什么意思。</summary>
+    /// <summary>
+    /// 一行说明当前档位（2026-12-15 起用"现在：……"的动态说法，和「一天从几点开始」对齐）。
+    /// 0 点单独解释成"日历日"：说成"0 点前都算前一天"是句废话，用户还是不知道 0 点是什么意思。
+    /// </summary>
     public string DayStartHourText => DayStartHour == 0
-        ? "0 点：一天就是日历日（默认，睡前零点后就算新的一天）"
-        : $"{DayStartHour} 点：凌晨 {DayStartHour} 点前都算前一天（睡前都算今天）";
+        ? "现在：一天就是日历日"
+        : $"现在：{DayStartHour} 点前都算前一天";
 
     /// <summary>七个档位。</summary>
     public System.Collections.ObjectModel.ObservableCollection<ChipChoice> DayStartChoices { get; } = new();
@@ -352,7 +358,6 @@ public partial class SettingsViewModel
 
     partial void OnThresholdMinutesChanged(int value)
     {
-        OnPropertyChanged(nameof(ThresholdText));
         OnPropertyChanged(nameof(IsThreshold15));
         OnPropertyChanged(nameof(IsThreshold30));
         OnPropertyChanged(nameof(IsThreshold45));
@@ -374,6 +379,22 @@ public partial class SettingsViewModel
             ThresholdMinutes = minutes;
         }
     }
+
+    // ==================== 页底「测试与排查」（默认收起） ====================
+
+    /// <summary>
+    /// 页底折叠是否展开。默认收起：测试通知、试一句、状态这些是排障用的低频入口，
+    /// 不和日常开关挤在一屏里（2026-12-15 UI 瘦身）。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiagnosticsToggleText))]
+    public partial bool IsDiagnosticsOpen { get; set; }
+
+    /// <summary>折叠按钮上的字（后缀用小写 v，同大任务页归档区那条规矩：不用字体里可能缺的字形）。</summary>
+    public string DiagnosticsToggleText => IsDiagnosticsOpen ? "收起 v" : "展开 v";
+
+    [RelayCommand]
+    private void ToggleDiagnostics() => IsDiagnosticsOpen = !IsDiagnosticsOpen;
 
     [RelayCommand]
     private async Task SendTestNoticeAsync()
@@ -415,7 +436,7 @@ public partial class SettingsViewModel
         }
     }
 
-    /// <summary>现在就让 AI 说一句（否则只能干等到晚上九点才知道它说得好不好）。</summary>
+    /// <summary>「试一句」：现在就让 AI 说一句（否则只能干等到晚上九点才知道它说得好不好）。</summary>
     [RelayCommand]
     private async Task TestProactiveAsync()
     {

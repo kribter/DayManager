@@ -136,6 +136,13 @@ public partial class ItemRepository
 
                 foreach (var entry in open)
                 {
+                    // 【连带删也要停表】链上这些未完成项里可能正有一条在走表
+                    // （比如昨天那条 InProgress 还没停）。先停表 + 闭段，再落墓碑：
+                    // 只写 DeletedAt 会把它变成"已删但 RunningSince 还在"的孤儿——
+                    // 被软删过滤器藏起来后，退出/启动清理都看不到它（12-18 bug）。
+                    // 用户主动删链，不是系统猜的结算，所以不置 AutoStoppedAt；
+                    // 终点与墓碑时刻用同一个 now。
+                    await StopTimerIfRunningAsync(db, entry, now, ct);
                     entry.DeletedAt = now;
                 }
             }
@@ -158,6 +165,11 @@ public partial class ItemRepository
         }
 
         // 当前这条无论什么状态都要消失——用户点的就是它。
+        // 【先在 DeletedAt 之前停表】若它正在走表：结算 ActualMinutes（到 now）、清 RunningSince、
+        // 把所有还开着的段在 now 收尾，然后再落墓碑。顺序反了或漏了任何一步，
+        // 都会留下"已删 + RunningSince + 开段"的孤儿，时间账会把它一路补到"现在"。
+        // 用户主动删除不是忘停，不置 AutoStoppedAt；终点用与墓碑相同的 now。
+        await StopTimerIfRunningAsync(db, item, now, ct);
         item.DeletedAt ??= now;
 
         await db.SaveChangesAsync(ct);

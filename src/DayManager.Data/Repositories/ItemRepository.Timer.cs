@@ -31,6 +31,42 @@ public partial class ItemRepository
     }
 
     /// <summary>
+    /// 如果这条任务正在走表：把这一段结算到 <paramref name="at"/>、清掉 RunningSince，
+    /// 并把这条任务所有还开着的计时段在同一个终点收尾。没在走表时直接返回、不碰任何东西。
+    ///
+    /// 【为什么删除 / 清旧账 / 撤销新建之前必须调它】
+    /// RunningSince 不清、开段不闭，软删之后这条任务就被全局软删过滤器藏起来：
+    /// 清理看不到它，而时间账读开段时又把右端补成"现在"——
+    /// 12-14 那条启动 3 秒后删掉的任务，就是这么留下 20 小时"计时"的（12-18 bug）。
+    /// 统一走这一处，才能保证没有哪条删路径只写了 DeletedAt 却忘了停表。
+    ///
+    /// 【为什么不置 AutoStoppedAt】
+    /// 那个痕迹只留给"系统猜出来的结算"（忘停保护、崩溃后的启动清理）。
+    /// 删除、清旧账、撤销新建都是用户主动的动作，右端（now / DeletedAt）是明确知道的，
+    /// 不是猜的；写上去反而会让历史记录自相矛盾。
+    ///
+    /// 【终点为什么要 clamp 到 RunningSince】
+    /// 时钟被往回调过、或墓碑时刻早于这一段起点时，直接写会得到倒挂区间。
+    /// 宁可按起点收（这一段不额外记账），也不留下负时长。
+    /// </summary>
+    internal static async Task StopTimerIfRunningAsync(
+        AppDbContext db, Item item, DateTimeOffset at, CancellationToken ct = default)
+    {
+        if (item.RunningSince is not { } runningSince)
+        {
+            return;
+        }
+
+        var stop = at < runningSince ? runningSince : at;
+
+        var banked = Elapsed.TotalMinutes(item.ActualMinutes, runningSince, stop);
+        item.ActualMinutes = Elapsed.OrNullIfZero(banked);
+        item.RunningSince = null;
+
+        await CloseSegmentsAsync(db, item.Id, stop, ct);
+    }
+
+    /// <summary>
     /// 把所有还在走表的条目结算到某一时刻并停表。程序**正常退出**时用。
     ///
     /// 【为什么退出时必须结算，而不是"下次打开再说"】
@@ -47,16 +83,34 @@ public partial class ItemRepository
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-        var running = await db.Items.Where(x => x.RunningSince != null).ToListAsync(ct);
+        // 【必须 IgnoreQueryFilters】被软删但还留着 RunningSince 的任务，正常退出时也要收干净；
+        // 全局软删过滤器会把它藏起来，留到下次启动甚至永远留着（12-18 bug 的根因之一）。
+        var running = await db.Items
+            .IgnoreQueryFilters()
+            .Where(x => x.RunningSince != null)
+            .ToListAsync(ct);
 
         foreach (var item in running)
         {
-            var stop = at < item.RunningSince!.Value ? item.RunningSince.Value : at;
+            // 已删任务的实际终点不可能晚于被删的时刻：取 min(正常终点, DeletedAt)。
+            // 活项没有 DeletedAt，就还是原来的正常终点。
+            var stop = at;
+            if (item.DeletedAt is { } deletedAt && deletedAt < stop)
+            {
+                stop = deletedAt;
+            }
+
+            if (stop < item.RunningSince!.Value)
+            {
+                stop = item.RunningSince.Value;
+            }
 
             var banked = Elapsed.TotalMinutes(item.ActualMinutes, item.RunningSince, stop);
             item.ActualMinutes = Elapsed.OrNullIfZero(banked);
             item.RunningSince = null;
 
+            // 退出结算是他自己关的程序，不留"自动停"痕迹；已删项同样不置：
+            // 墓碑时刻已经是明确的终点，不是猜出来的结算。
             await CloseSegmentsAsync(db, item.Id, stop, ct);
         }
 
@@ -90,13 +144,24 @@ public partial class ItemRepository
         // 正常重启时上一次进程可能还没完全退出，那几秒的记录不该被当成孤儿。
         var cutoff = processStart.AddMinutes(-5);
 
+        // 【必须 IgnoreQueryFilters】同 SettleRunningAsync：已删但还留着 RunningSince 的
+        // 任务也在收拾范围内（只看 RunningSince 是否早于 cutoff，不因已删而放宽）。
+        // 刚删几秒的孤儿交给 F3 的 SweepOrphanTimersAsync，不在启动清理这里抢。
         var stale = await db.Items
+            .IgnoreQueryFilters()
             .Where(x => x.RunningSince != null && x.RunningSince < cutoff)
             .ToListAsync(ct);
 
         foreach (var item in stale)
         {
             var stop = lastActivityAt is { } last && last < processStart ? last : processStart;
+
+            // 已删任务取 min(正常终点, DeletedAt)：它被删之后的时间不属于它。
+            // 既不能晚于 DeletedAt，也不能晚于正常终点。
+            if (item.DeletedAt is { } deletedAt && deletedAt < stop)
+            {
+                stop = deletedAt;
+            }
 
             // 也绝不早于这一段自己的起点：中间他可能一直在纸上做事、电脑没动静，
             // 那种情况下"没有活动"不代表没在做，宁可按起点算（也就是不额外记账）。
@@ -109,8 +174,13 @@ public partial class ItemRepository
             item.ActualMinutes = Elapsed.OrNullIfZero(banked);
             item.RunningSince = null;
 
-            // 这个是猜出来的结算，必须留痕迹——他自己看的时候要知道这段不精确。
-            item.AutoStoppedAt = stop;
+            // 猜出来的结算才留痕迹——他自己看的时候要知道这段不精确。
+            // 已删项不置：它的右端来自明确的删除时刻 DeletedAt，不是猜的；
+            // 墓碑本来也不在界面上显示，留痕只会和"用户主动删除"的语义打架。
+            if (item.DeletedAt is null)
+            {
+                item.AutoStoppedAt = stop;
+            }
 
             await CloseSegmentsAsync(db, item.Id, stop, ct);
         }
@@ -266,5 +336,103 @@ public partial class ItemRepository
 
         await db.SaveChangesAsync(ct);
         return item;
+    }
+
+    /// <summary>
+    /// 启动兜底清扫：把任何残留的"孤儿计时"收干净。幂等。
+    ///
+    /// 【为什么要有这一层（F3）】
+    /// F1 在删除等写路径上当场停表，F2 让退出/启动清理看得到墓碑；
+    /// 但存量库（含手机快照、备份恢复）、强杀、或将来漏掉的写路径仍可能留下：
+    ///   ① 已删任务还带着 RunningSince（12-14 那条就是）；
+    ///   ② work_segments 里没有归属 / 归属已删 / 归属已停却还开着的段。
+    /// 启动后扫一遍，有则收之、无则不动；重复调用第二次返回 0、不改任何行。
+    ///
+    /// 【为什么不复用 SettleStaleRunningAsync】
+    /// 那个按"起点明显早于本次启动"筛选，刚删几秒的孤儿进不了它的范围；
+    /// 这个按"是否已删 / 是否还开着"判定，不看时间窗，也不置 AutoStoppedAt。
+    ///
+    /// 【为什么全部 IgnoreQueryFilters】
+    /// 要收拾的恰恰是被软删过滤器藏起来的那几行；普通查询根本看不到它们。
+    ///
+    /// 【为什么只在最后 SaveChanges 一次】
+    /// 所有改动都在同一个 DbContext 里跟踪，一次 SaveChanges 由 EF 自动包成一个事务：
+    /// 要么整次清扫都落库，要么都不落。中途不保存，也就不会出现
+    /// "已跟踪实体再被查询出来、数据库旧值盖掉内存新值"的问题——
+    /// 步骤 1 已收的段在步骤 2 的内存列表里 EndAt 已有值，会被直接跳过。
+    ///
+    /// 【返回值】
+    /// 本次实际改动的行数（items + work_segments）。第二次调用应为 0。
+    /// </summary>
+    public async Task<int> SweepOrphanTimersAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        // 先把还开着的段整体取出来（跟踪查询）。放在步骤 1 之前取，
+        // 这样步骤 1 收掉的段在下面循环里已经是同一个内存对象、EndAt 非空，
+        // 不依赖"查询会返回已跟踪对象当前值"这种细节去防重复处理。
+        var openSegments = await db.WorkSegments
+            .IgnoreQueryFilters()
+            .Where(x => x.EndAt == null)
+            .ToListAsync(ct);
+
+        // 步骤 1：已删但还带着 RunningSince 的任务 —— 停表、闭段、清 RunningSince。
+        // 终点用 DeletedAt（helper 会 clamp 到不早于 RunningSince，即 max(RunningSince, DeletedAt)），
+        // ActualMinutes 用 Elapsed 结；不置 AutoStoppedAt（删除是用户主动动作，不是猜的）。
+        var orphanRunning = await db.Items
+            .IgnoreQueryFilters()
+            .Where(x => x.RunningSince != null && x.DeletedAt != null)
+            .ToListAsync(ct);
+
+        foreach (var item in orphanRunning)
+        {
+            await StopTimerIfRunningAsync(db, item, item.DeletedAt!.Value, ct);
+        }
+
+        // 步骤 2：剩下的开段按归属 item 判定（一次批量取归属，别 N+1）。
+        if (openSegments.Count > 0)
+        {
+            var itemIds = openSegments.Select(x => x.ItemId).Distinct().ToList();
+            var owners = await db.Items
+                .IgnoreQueryFilters()
+                .Where(x => itemIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, ct);
+
+            foreach (var segment in openSegments)
+            {
+                // 步骤 1 已经替它收过尾了（同一个跟踪对象，EndAt 在内存里已有值）。
+                if (segment.EndAt is not null)
+                {
+                    continue;
+                }
+
+                owners.TryGetValue(segment.ItemId, out var owner);
+
+                if (owner is { DeletedAt: null, RunningSince: not null })
+                {
+                    // 活着的任务且表还在走 —— 这是真在计时，保留开段不动。
+                    continue;
+                }
+
+                // 其余三种情况与读路径（F4）共用同一个纯函数，写回与读防御的口径只有一份：
+                //   item 不存在          → EndAt = StartAt（0 长，不凭空记时间）；
+                //   已删                 → EndAt = max(StartAt, DeletedAt)；
+                //   活着但表已停         → EndAt = clamp(CompletedAt ?? UpdatedAt, StartAt, now)。
+                // 已删且还带 RunningSince 的已在步骤 1 收掉，这里只剩 RunningSince 为空的残留。
+                // 其中 now 早于 StartAt（时钟回拨）时按 StartAt 收成 0 长，不写倒挂区间。
+                segment.EndAt = OpenSegmentEndResolver.ResolveEnd(segment.StartAt, null, owner, now);
+            }
+        }
+
+        // 只数真正被改动的行（item + segment）；二次调用没有任何 Modified 项 → 返回 0、不写库。
+        var changed = db.ChangeTracker.Entries<SyncEntityBase>()
+            .Count(e => e.State == EntityState.Modified);
+
+        if (changed > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return changed;
     }
 }

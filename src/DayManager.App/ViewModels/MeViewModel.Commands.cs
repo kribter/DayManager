@@ -6,7 +6,7 @@ using DayManager.Core.Enums;
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// MeViewModel 的一部分（命令：改/删记忆、提炼、凭证、改时间、删成就、停用/删规矩）。
+/// MeViewModel 的一部分（命令：改/删记忆、提炼、凭证、改日期、删成就、停用/删规矩）。
 ///
 /// 【为什么弹框都先取 CurrentPage】这些命令可能从没有窗口的状态被调用（启动恢复、
 /// 测试）。拿不到页面就直接放弃，比在弹框里空引用崩掉好——这一步本来就没有数据要写。
@@ -16,7 +16,15 @@ public partial class MeViewModel
     [RelayCommand]
     private void ToggleMemories() => IsMemoriesExpanded = !IsMemoriesExpanded;
 
-    /// <summary>删一条记忆（用户纠正：这条记错了或不该记）。</summary>
+    /// <summary>
+    /// 删一条记忆（用户纠正：这条记错了或不想留）。
+    ///
+    /// 【为什么删之前要问一句、还问两种删法】以前「删」和「别记」都是一点即删、没有确认，
+    /// 和成就/规矩的删除不一致；而「别记」会多做一件什么事，只有 tooltip 能解释。
+    /// 2026-12-15 UI 瘦身后行上只留内容 + 日期 + 改 / 删：点「删」先确认，再二选一——
+    /// 「只删这条」只是这次删掉，明天蒸馏可能又记一条差不多的；
+    /// 「以后别再记这类」把内容写进排除清单，以后蒸馏时别再记回来。
+    /// </summary>
     [RelayCommand]
     private async Task DeleteMemoryAsync(AiMemory memory)
     {
@@ -25,32 +33,54 @@ public partial class MeViewModel
             return;
         }
 
-        await _memories.DeleteAsync(memory.Id);
-        Memories.Remove(memory);
-        HasMemories = Memories.Count > 0;
-        HasNoMemories = !HasMemories;
-        RebuildVisibleMemories();
-    }
-
-    /// <summary>
-    /// 「这条别记」：删掉这条，并且以后蒸馏时别再记回来。
-    ///
-    /// 【为什么和「删」分开】删只是这次删掉，明天蒸馏可能又记一条差不多的；
-    /// 「别记」把内容写进排除清单（PolicyKeys.MemoryExclusions），
-    /// 蒸馏提示词里会带上、代码里也会再过滤一遍。
-    /// 没有额外的撤销入口——真想重新记，删掉排除项要靠数据库；先不做管理界面（用得少）。
-    /// </summary>
-    [RelayCommand]
-    private async Task DismissMemoryAsync(AiMemory memory)
-    {
-        if (memory is null)
+        // 删除必须经过确认：拿不到页面就没法问，直接放弃（不退回成一点即删）。
+        var page = CurrentPage;
+        if (page is null)
         {
             return;
         }
 
+        var action = await page.DisplayActionSheetAsync(
+            "删掉这条记忆？", "取消", null, "只删这条", "以后别再记这类");
+
+        if (action is null || action == "取消")
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case "只删这条":
+                await _memories.DeleteAsync(memory.Id);
+                RemoveMemoryFromList(memory);
+                break;
+
+            case "以后别再记这类":
+                await DismissMemoryAsync(memory);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 「以后别再记这类」：删掉这条，并且以后蒸馏时别再记回来。
+    ///
+    /// 【为什么和「只删这条」分开】删只是这次删掉，明天蒸馏可能又记一条差不多的；
+    /// 「以后别再记这类」把内容写进排除清单（PolicyKeys.MemoryExclusions），
+    /// 蒸馏提示词里会带上、代码里也会再过滤一遍。
+    /// 没有额外的撤销入口——真想重新记，删掉排除项要靠数据库；先不做管理界面（用得少）。
+    /// 现在它是删除确认里的第二项，不再是行上的独立按钮（「别记」已并入「删」）。
+    /// </summary>
+    private async Task DismissMemoryAsync(AiMemory memory)
+    {
         // 先记排除、再删；顺序反了的话中间失败会变成"删了但明天又记回来"。
         await _policy.AddMemoryExclusionAsync(memory.Content);
         await _memories.DeleteAsync(memory.Id);
+        RemoveMemoryFromList(memory);
+    }
+
+    /// <summary>从列表里拿掉一条并重算折叠显示（两种删法都走这里）。</summary>
+    private void RemoveMemoryFromList(AiMemory memory)
+    {
         Memories.Remove(memory);
         HasMemories = Memories.Count > 0;
         HasNoMemories = !HasMemories;
@@ -146,7 +176,7 @@ public partial class MeViewModel
     }
 
     /// <summary>
-    /// 「改时间」：报喜常是上个月的事，记的时候默认今天，之后要能改回来。
+    /// 「改日期」：报喜常是上个月的事，记的时候默认今天，之后要能改回来。
     ///
     /// 【为什么用一句话输入而不是日期选择器】这一版只有一个字段要改，
     /// 为它开一个选择器浮层不值得；输入框里给足格式提示，填错会明确说没听懂。

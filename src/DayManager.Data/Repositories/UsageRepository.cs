@@ -330,8 +330,9 @@ public class UsageRepository
             })
             .ToListAsync(ct);
 
-        // 还在走的那一段，右端在仓储里已经补成"现在"：
-        // 他此刻可能正在纸上做题，那段正是要补进分母的部分。
+        // 开段的右端已经由 WorkSegmentRepository 里的 OpenSegmentEndResolver 按归属任务判好：
+        // 只有活着且 RunningSince 非空的那段才补到"现在"（他此刻可能正在纸上做题，
+        // 那段正是要补进分母的部分）；已删 / 已停却残留的开段不会被拉长。
         var segments = await _work.GetOverlappingAsync(start, end, ct);
 
         // 【为什么两边都空才返回空】
@@ -413,7 +414,12 @@ public class UsageRepository
 
         var workIntervals = segments
             .Select(s => IntervalUnion.Clip(
-                new TimeInterval(s.StartAt, s.EndAt ?? DateTimeOffset.Now), start, end))
+                // 【防御式兜底，绝不回退到 now（2026-12-18 bug）】
+                // 正常情况下上游已经把开段的 EndAt 解析好了（已删 → DeletedAt、
+                // 已停 → CompletedAt/UpdatedAt、归属缺失 → StartAt、只有真在走才补 now）。
+                // 万一上游漏解析，这里宁可把这段当 0 长（EndAt = StartAt），
+                // 也不能再把它算到"现在"——那正是时间页被撑成 21 小时 / 1290 分钟的那条路。
+                new TimeInterval(s.StartAt, s.EndAt ?? s.StartAt), start, end))
             .Where(x => x is not null)
             .Select(x => x!.Value)
             .ToList();
@@ -422,6 +428,24 @@ public class UsageRepository
         var accountedSeconds = IntervalUnion.TotalSeconds(all);
         var workSeconds = IntervalUnion.TotalSeconds(workIntervals);
         var accountedByDay = IntervalUnion.SecondsByDay(all);
+
+        // 【设备那一路为空时，首末时刻退回计时段】
+        // 上面「两边都空才返回空」放行的正是"一整天没开电脑、只按了计时"的日子：
+        // 这时 rows 是空的，原来的 rows.Min / rows.Max 会直接抛 "Sequence contains no elements"，
+        // F4 读防御里"只造一条开段、不造设备会话"的回归就会撞上。
+        // 没有设备会话时，第一段/最后一段计时的起止就是这天的首末活跃时刻；
+        // 连有效计时区间都没有（例如开段被解析成 0 长后裁掉）就留 null。
+        // rows 非空时口径与原来完全一致（首末仍只取设备会话）。
+        var firstAt = rows.Count > 0
+            ? rows.Min(x => x.StartAt).ToLocalTime()
+            : workIntervals.Count > 0
+                ? workIntervals.Min(x => x.Start).ToLocalTime()
+                : (DateTimeOffset?)null;
+        var lastAt = rows.Count > 0
+            ? rows.Max(x => x.EndAt).ToLocalTime()
+            : workIntervals.Count > 0
+                ? workIntervals.Max(x => x.End).ToLocalTime()
+                : (DateTimeOffset?)null;
 
         // 【分组前必须先转本地时间】库里是 UTC 毫秒，读回来偏移是 0。
         // 不转的话，晚上 8 点以后的使用会被算到"第二天"——跨天统计全错位。
@@ -471,8 +495,8 @@ public class UsageRepository
             AccountedSeconds: accountedSeconds,
             SessionCount: rows.Count,
             // 同样是 UTC 转本地：末次活跃要当成"几点睡的"，差 8 小时就是另一个故事了。
-            FirstAt: rows.Min(x => x.StartAt).ToLocalTime(),
-            LastAt: rows.Max(x => x.EndAt).ToLocalTime(),
+            FirstAt: firstAt,
+            LastAt: lastAt,
             Days: days,
             Apps: apps);
     }

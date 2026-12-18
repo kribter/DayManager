@@ -230,6 +230,9 @@ public partial class MainViewModel
             UpdateDayLoad();
             OnPropertyChanged(nameof(ShowDoneSection));
             OnPropertyChanged(nameof(ShowEmptyHint));
+            // 做完一条就从 TodayItems 里拿走一条：折叠态摘要在 0 件时要消失、件数也要跟着减。
+            OnPropertyChanged(nameof(ShowCollapsedTodaySummary));
+            OnPropertyChanged(nameof(CollapsedTodaySummary));
         }
         catch (Exception ex)
         {

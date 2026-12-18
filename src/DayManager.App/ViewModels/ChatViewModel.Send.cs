@@ -354,7 +354,13 @@ public partial class ChatViewModel
     private async Task RunAsync(string userText, ChatImageAttachment? image = null)
     {
         IsBusy = true;
-        StatusText = "AI 正在想……";
+
+        // 【顶部不写「AI 正在想……」（2026-12-15 UI 瘦身）】
+        // 等待中的转圈和那句话只在输入区上方那一行（ChatPage.xaml 第 2 行）显示；
+        // 顶部状态条只表达连接状态，两处同时出现等于同一句话说两遍。
+        // 连接状态由下面的 EnsureAsync 回调（"AI 服务正在启动……"）和 SetReadyStatus 负责。
+        var healthOk = false;
+        var serverHasKey = false;
 
         try
         {
@@ -364,26 +370,33 @@ public partial class ChatViewModel
             {
                 IsServerReady = false;
                 Messages.Add(ChatBubble.System(
-                    $"连不上后端（{_guard.DisplayAddress}）：{health.ErrorMessage}"));
-                StatusText = "连不上后端";
+                    $"连不上 AI 服务（{_guard.DisplayAddress}）：{health.ErrorMessage}"));
+                StatusText = "连不上 AI 服务";
                 return;
             }
 
-            IsServerReady = true;
+            healthOk = true;
+            serverHasKey = health.AiReady;
 
             // 【为什么不能只看 health.AiReady】
             // 那是"服务端配置文件里有没有 key"——密钥改成界面填之后，
             // 服务端那份是刻意留空的（否则打包发出去等于送钥匙）。
             // 真正的问题是"这次请求有没有钥匙可用"：服务端有，或
-            // 时间页填的那把会随请求带上，都算就绪。真填错了，上游的
+            // 设置里填的那把会随请求带上，都算就绪。真填错了，上游的
             // 401 会顺着这条链路显示出来，比在这里猜更准。
             if (!health.AiReady && !_ai.HasKey)
             {
+                // 服务在、钥匙没有：和 CheckServerAsync 一样不算就绪（状态点不亮绿的）。
+                IsServerReady = false;
                 Messages.Add(ChatBubble.System(
-                    "还没有 AI 密钥。到时间页的「AI 接入」里填上你自己的密钥（填完点「保存并试一下」就能验证）。"));
+                    "还没有 AI 密钥。到「设置 → AI 接入」里填上你自己的密钥（填完点「保存并试一下」就能验证）。"));
                 StatusText = "AI 密钥没填";
                 return;
             }
+
+            // 服务在、钥匙也有：顶部立刻回到就绪（若刚把服务拉起来，顶掉"正在启动……"那句）。
+            // 等回复期间顶部保持连接状态；「AI 正在想……」只在输入区上方那一行。
+            SetReadyStatus(serverHasKey);
 
             // 历史要带上：不延续上下文就了解不到实时情况（决策 D9）。
             // 只带最近若干条，超出部分截断。
@@ -446,8 +459,8 @@ public partial class ChatViewModel
             {
                 // 沿用原来那句文案，气泡里不多解释；原话放回输入框，
                 // 直接点发送就能再来一次，不用复制粘贴重打一遍。
+                // 顶部不再写「AI 没回上来」：轮次成败由气泡说，顶部只表达连接状态（finally 回到就绪）。
                 Messages.Add(ChatBubble.System($"AI 没回上来：{lastError ?? "没收到回复"}"));
-                StatusText = "AI 没回上来";
                 RestoreAfterFailure(userText, image);
                 return;
             }
@@ -470,10 +483,9 @@ public partial class ChatViewModel
                 bubble.AttachRecord(saved);
             }
 
-            StatusText = turn.Changed
-                ? $"改了 {turn.Outcomes.Count} 条"
-                : "说完了";
-
+            // 【状态条不再报「改了 N 条 / 说完了」（2026-12-15 UI 瘦身）】
+            // 改动明细和回执气泡已经把这件事说清楚了；顶部只表达连接状态，
+            // 本轮就绪由 finally 里的 SetReadyStatus 恢复。
             ShowSuggestions(turn.Suggestions);
 
             // 动了数据就要让日程页立刻看到。
@@ -486,12 +498,20 @@ public partial class ChatViewModel
         catch (Exception ex)
         {
             Messages.Add(ChatBubble.System($"出错了：{ex.Message}"));
+            // 只有"还没连上就出错"才会留下这句；已经连上之后的异常由 finally 恢复成就绪。
             StatusText = "出错了";
             RestoreAfterFailure(userText, image);
         }
         finally
         {
             IsBusy = false;
+
+            // 每轮结束把顶部状态条恢复为就绪：一轮的成败（「AI 没回上来」「出错了」）
+            // 气泡里已经说了；连不上 / 没填密钥的两条路已各自设好提示，不会被这里覆盖。
+            if (healthOk && IsServerReady)
+            {
+                SetReadyStatus(serverHasKey);
+            }
         }
     }
 

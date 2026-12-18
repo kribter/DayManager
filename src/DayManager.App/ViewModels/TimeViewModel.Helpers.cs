@@ -1,19 +1,11 @@
-using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
-using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Profile;
 using DayManager.Data.Repositories;
 
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// TimeViewModel 的一部分（区间与标题 / 图表 / 应用排行 / 格式化这些纯计算）。
+/// TimeViewModel 的一部分（区间与标题 / 应用排行 / 格式化这些纯计算）。
 ///
 /// 【为什么拆】2026-12-02：这些 ViewModel 都上千行了，
 /// 改一处要先把整个文件读一遍。分部类不改调用点，只换文件位置。
@@ -93,72 +85,8 @@ public partial class TimeViewModel
         };
     }
 
-    // ================= 图表 =================
-
-    private async Task<IReadOnlyList<BarItem>> BuildHourlyBarsAsync(DateOnly day)
-    {
-        var hourly = await _usage.GetHourlyAsync(day);
-
-        var bars = new List<BarItem>(24);
-        for (var hour = 0; hour < 24; hour++)
-        {
-            // 24 根柱子如果每根都标数字会糊成一片，每三小时标一个。
-            var label = hour % 3 == 0 ? hour.ToString() : string.Empty;
-            bars.Add(new BarItem(label, hourly[hour]));
-        }
-
-        return bars;
-    }
-
-    /// <summary>
-    /// 按天/按月的柱子。区间里没有记录的那些天要补 0，
-    /// 否则柱子会挤在一起，看着像"这几天连在一起用了很久"。
-    /// </summary>
-    private IReadOnlyList<BarItem> BuildDayBars(UsageRange range, DateOnly from, DateOnly to)
-    {
-        // 柱子画的也是"有着落的时间"，和上面的总时长同一个口径：
-        // 否则某天只做了纸质作业、没开电脑，柱子上会是 0，
-        // 看着像那天什么都没干。
-        var byDay = range.Days.ToDictionary(x => x.Day, x => x.AccountedSeconds);
-
-        if (Span == UsageSpan.Year)
-        {
-            var months = new List<BarItem>(12);
-            for (var month = 1; month <= 12; month++)
-            {
-                var seconds = range.Days
-                    .Where(x => x.Day.Month == month)
-                    .Sum(x => x.AccountedSeconds);
-
-                months.Add(new BarItem($"{month}", seconds));
-            }
-
-            return months;
-        }
-
-        var bars = new List<BarItem>();
-        var isWeek = Span == UsageSpan.Week;
-
-        for (var day = from; day < to; day = day.AddDays(1))
-        {
-            var seconds = byDay.TryGetValue(day, out var s) ? s : 0;
-
-            // 周视图标周一/周三…，月视图每五天标一个日子。
-            var label = isWeek
-                ? (day.DayOfWeek == DayOfWeek.Monday ? "一" : string.Empty)
-                : (day.Day == 1 || day.Day % 5 == 0 ? day.Day.ToString() : string.Empty);
-
-            bars.Add(new BarItem(label, seconds));
-        }
-
-        // 周视图只标了"一"，太孤单，把最后一天补成"日"当刻度终点。
-        if (isWeek && bars.Count > 0)
-        {
-            bars[^1] = bars[^1] with { Label = "日" };
-        }
-
-        return bars;
-    }
+    // 【2026-12-15 UI 瘦身】这里原来还有柱状图数据的两段（逐小时一段 / 按天按月一段）。
+    // 页面上早就没有柱子了（只剩一个悬空的说明标签），已随标题和柱子数据属性一起删掉。
 
     // ================= 应用排行 =================
 
@@ -166,12 +94,20 @@ public partial class TimeViewModel
         UsageRange range,
         IReadOnlyDictionary<string, AppKind> rules)
     {
-        const int TopCount = 8;
+        const int TopCount = 5;
 
         // 【2026-12-12 走查 #12】不到 1 分钟的不要列。
         // 实测「用在哪」连着四条「不到 1 分钟」：那是系统在后台闪了一下的窗口，
         // 不是他在用。这种行占着地方，把真正用得久的应用往下挤。
-        var visible = range.Apps.Where(a => a.Seconds >= 60).ToList();
+        //
+        // 【2026-12-15 UI 瘦身】三处一起改：
+        //   1. 只列前 5 个（原来前 8 个）——卡片高度原来约 620，目标约 420；
+        //   2. 其余（第 6 名起的，含被上面过滤掉的不到 1 分钟窗口）合并成一行
+        //      「其余 N 个应用 · X 分钟」，零碎时间不再凭空消失；
+        //   3. 行内「标记」按钮已删（在 XAML 里），改分类统一走右上角「应用名单」。
+        // 先按用时降序排一遍，后面「前 5 个是前缀、其余是后面的全部」这个前提才成立。
+        var ordered = range.Apps.OrderByDescending(a => a.Seconds).ToList();
+        var visible = ordered.Where(a => a.Seconds >= 60).ToList();
         var top = visible.Take(TopCount).ToList();
         if (top.Count == 0)
         {
@@ -192,15 +128,20 @@ public partial class TimeViewModel
                 ResolveKind(app, rules));
         }
 
-        if (visible.Count > TopCount)
+        // 其余 = 前 5 个之外的全部应用（第 6 名起的 + 不到 1 分钟的）。
+        // 因为 ordered 已按时长降序，且 top 是它的前缀，直接 Skip(top.Count) 即可。
+        var rest = ordered.Skip(top.Count).ToList();
+        if (rest.Count > 0)
         {
-            var rest = visible.Skip(TopCount).ToList();
+            var restSeconds = rest.Sum(x => x.Seconds);
+
             yield return new AppUsageRow(
-                // 这一行是汇总，不对应任何进程，所以 AppId 留空、不能标记。
+                // 这一行是汇总，不对应任何进程，所以 AppId 留空。
                 string.Empty,
-                $"其余 {rest.Count} 个应用",
-                FormatDuration(rest.Sum(x => x.Seconds)),
-                max == 0 ? 0 : (double)rest.Sum(x => x.Seconds) / max,
+                $"其余 {rest.Count} 个应用 · {FormatDuration(restSeconds)}",
+                // 用时已经写进名字里了，时长列留空（XAML 里由 HasDuration 藏掉）。
+                string.Empty,
+                max == 0 ? 0 : (double)restSeconds / max,
                 AppKind.Neutral);
         }
     }
@@ -244,6 +185,38 @@ public partial class TimeViewModel
     // ================= 格式化 =================
 
     /// <summary>
+    /// 娱乐时长那句：「娱乐 10 分钟（不到 1%）」/「娱乐 1 小时 20 分（占 12%）」。
+    ///
+    /// 【为什么不再把分母写进括号】
+    /// 摘要卡上紧挨着大数字的那句口径已经说了这是"有记录的时间"；
+    /// 这里再写一遍分母的名字，一句话里同一个意思出现两次。括号里的占比保留，句式压短。
+    ///
+    /// 【为什么不足 1% 不取整成 0】
+    /// 10 分钟 / 20 小时 9 分 ≈ 0.8%，整数除法会把占比取整成 0——
+    /// 明明有 10 分钟娱乐，却显示成零，看着像统计坏了。不足 1% 就直说"不到 1%"。
+    /// 娱乐确实是 0 分钟时百分比没有意义，干脆不写。
+    /// </summary>
+    internal static string BuildEntertainmentText(int entertainmentSeconds, int accountedSeconds)
+    {
+        if (accountedSeconds <= 0)
+        {
+            return string.Empty;
+        }
+
+        var text = $"娱乐 {FormatDuration(entertainmentSeconds)}";
+        if (entertainmentSeconds <= 0)
+        {
+            return text;
+        }
+
+        // 用 long 算乘法：年视图里有记录的时间可能上千万秒，乘 100 会溢出 int。
+        var percent = entertainmentSeconds * 100L / accountedSeconds;
+        return percent < 1
+            ? text + "（不到 1%）"
+            : text + $"（占 {percent}%）";
+    }
+
+    /// <summary>
     /// 把秒数说成人话。
     ///
     /// 【为什么不是「3.2 小时」】
@@ -271,16 +244,6 @@ public partial class TimeViewModel
         }
 
         return minutes == 0 ? $"{hours} 小时" : $"{hours} 小时 {minutes} 分";
-    }
-
-    /// <summary>弹一句话给主人看（和错误提示同一套习惯，别一个用 Alert 一个用别的东西）。</summary>
-    private static async Task ShowMessageAsync(string title, string message)
-    {
-        var page = Application.Current?.Windows.Count > 0 ? Application.Current.Windows[0].Page : null;
-        if (page is not null)
-        {
-            await page.DisplayAlertAsync(title, message, "好");
-        }
     }
 
     private static async Task ReportErrorAsync(Exception ex)

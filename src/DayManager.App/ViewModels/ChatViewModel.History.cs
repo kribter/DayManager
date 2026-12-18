@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -178,6 +178,10 @@ public partial class ChatViewModel
     /// 【为什么要多问一句】
     /// 这是这个界面上唯一的破坏性操作，而且一键就能抹掉几十条。
     /// 误点之后要能反悔——所以是软删，不是真删。
+    ///
+    /// 【为什么确认框写"从界面上清掉"而不是"收起来"】（2026-12-15 UI 瘦身）
+    /// 界面上没有找回入口；写"收起来"会让人以为还能翻出来。
+    /// 软删只是实现方式，对用户说的是看得见的结果。
     /// </summary>
     [RelayCommand]
     private async Task ClearHistoryAsync()
@@ -189,7 +193,7 @@ public partial class ChatViewModel
         }
 
         var ok = await page.DisplayAlertAsync(
-            "清空对话", "之前的对话会全部收起来，不再显示。", "清空", "再想想");
+            "清空对话", "之前的对话会从界面上清掉。", "清空", "再想想");
 
         if (!ok)
         {

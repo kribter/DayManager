@@ -323,12 +323,13 @@ public partial class MainViewModel : ObservableObject
     public string SkippedToggleText => IsSkippedExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
 
     /// <summary>
-    /// 整张清单真的空了才提示"还没有安排"。
+    /// 整张清单真的空了才提示"下一步怎么加"（空日引导）。
     ///
     /// 【为什么要单独判一次】
     /// EmptyView 只看 CollectionView 的主集合。把完成的挪走之后，
-    /// "今天全做完了"会让主集合为空、于是弹出"今天还没有安排"——
+    /// "今天全做完了"会让主集合为空、于是弹出空日引导——
     /// 明明刚做完十件事，界面却说今天空着，这是最伤人的一句话。
+    /// （顶部 SummaryText 已经说了"今天还没有安排"，这里只留加一条的引导，不重复。）
     /// </summary>
     // 跳过段也算"今天有安排过"：今天全跳过时不该同时说"今天还没有安排"。
     public bool ShowEmptyHint => TodayItems.Count == 0 && DoneItems.Count == 0
@@ -346,7 +347,7 @@ public partial class MainViewModel : ObservableObject
     public partial bool IsFloatingExpanded { get; set; } = true;
 
     /// <summary>
-    /// 「今日待办」是否展开。默认展开。
+    /// 「今日待办 / 这天待办」这一栏是否展开。默认展开。
     ///
     /// 【为什么它也值得一个折叠】
     /// 这一页是三段竖向堆叠（今日待办 / 做完的事 / 跳过的事），
@@ -355,9 +356,24 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TodayToggleText))]
+    [NotifyPropertyChangedFor(nameof(ShowCollapsedTodaySummary))]
     public partial bool IsTodayExpanded { get; set; } = true;
 
     public string TodayToggleText => IsTodayExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
+
+    /// <summary>
+    /// 折叠态摘要：「N 件待办已折叠」。
+    ///
+    /// 【为什么要有】
+    /// 折叠状态会被记住（ui.todayExpanded）。下次打开时左栏只剩"今日待办 + 小箭头"，
+    /// 顶部却还写着"已完成 0/4"——列表明明有东西，界面却像空的（走查时看到整片空白）。
+    /// 标题旁报一句件数，至少说明"东西还在，只是收起来了"。
+    /// 0 件时不显示（见 ShowCollapsedTodaySummary）。
+    /// </summary>
+    public string CollapsedTodaySummary => $"{TodayItems.Count} 件待办已折叠";
+
+    /// <summary>折叠且当前这一天真有件时才显示摘要；展开着或 0 件都不显示。</summary>
+    public bool ShowCollapsedTodaySummary => !IsTodayExpanded && TodayItems.Count > 0;
 
     /// <summary>「今天做完的事」是否展开。默认展开，记住用户的选择。</summary>
     [ObservableProperty]
@@ -476,6 +492,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(RelativeDayText))]
     [NotifyPropertyChangedFor(nameof(IsViewingToday))]
     [NotifyPropertyChangedFor(nameof(IsNotViewingToday))]
+    [NotifyPropertyChangedFor(nameof(TodaySectionTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyHint))]
     [NotifyPropertyChangedFor(nameof(DoneSectionTitle))]
     [NotifyPropertyChangedFor(nameof(AddPlaceholder))]
@@ -520,10 +537,24 @@ public partial class MainViewModel : ObservableObject
 
     public bool IsNotViewingToday => !IsViewingToday;
 
-    /// <summary>列表为空时说的话，在看别的日子时会跟着变。</summary>
+    /// <summary>
+    /// 左栏标题：看今天写「今日待办」，翻到别的日子写「这天待办」。
+    ///
+    /// 【为什么不能写死】翻到 13 日还写「今日待办」是在说错话——
+    /// 那一栏列的是 13 日的待办，不是今天的。
+    /// </summary>
+    public string TodaySectionTitle => IsViewingToday ? "今日待办" : "这天待办";
+
+    /// <summary>
+    /// 列表为空时说的话，在看别的日子时会跟着变。
+    ///
+    /// 【为什么不再重复"今天还没有安排"】
+    /// 顶部 SummaryText 已经写了"今天还没有安排"（非今天写"这一天还没有安排"），
+    /// 列表里再说一遍就是同一件事说两遍。这里只留"下一步怎么做"那一句引导。
+    /// </summary>
     public string EmptyHint => IsViewingToday
-        ? "今天还没有安排。&#10;在下面加一条，哪怕只是「先看两分钟」。"
-        : "这一天还没有安排。&#10;可以提前把想做的事放进来，那天就自动出现。";
+        ? "在下面加一条，哪怕只是「先看两分钟」。"
+        : "可以提前把想做的事放进来，那天就自动出现。";
 
     /// <summary>
     /// 底部那一段的标题。
@@ -622,7 +653,7 @@ public partial class MainViewModel : ObservableObject
     public string ShapeButtonText => NewItemShape switch
     {
         AddShape.Timed => "定点 v",
-        AddShape.Deadline => "截止日 v",
+        AddShape.Deadline => "期限 v",
         AddShape.Daily => NewRepeatRule switch
         {
             RepeatRuleKind.Workday => "工作日 v",
@@ -830,6 +861,8 @@ public partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowSkippedSection));
             OnPropertyChanged(nameof(SkippedSectionTitle));
             OnPropertyChanged(nameof(ShowEmptyHint));
+            OnPropertyChanged(nameof(ShowCollapsedTodaySummary));
+            OnPropertyChanged(nameof(CollapsedTodaySummary));
         }
         catch (Exception ex)
         {

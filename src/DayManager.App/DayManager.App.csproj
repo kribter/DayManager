@@ -71,7 +71,9 @@
 		运行时用 GDI 画点再转成图标当然也行，但那是给一次性的资源生成写一套 P/Invoke；
 		一张预先做好的 .ico 只要一次构建拷贝，加载路径和现有 appicon.ico 完全一样。
 	-->
-	<ItemGroup>
+	<!-- 【2026-12-15 手机端 M0】托盘图标只有 Windows 用；Android 打包时带 .ico 会报 XA0101。
+	     只对 Windows 目标生效（Windows 行为不变，Android 不打包它）。 -->
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
 		<Content Include="Resources\Tray\tray-running.ico">
 			<!-- Link 是让它落在可执行文件旁边（而不是 Resources\Tray\ 子目录里）：
 			     加载用的是 AppContext.BaseDirectory + 文件名，和 appicon.ico 同一套。 -->

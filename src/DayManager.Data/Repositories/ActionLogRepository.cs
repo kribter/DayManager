@@ -307,7 +307,13 @@ public class ActionLogRepository
         if (log.BeforeJson is null)
         {
             // 没有"之前" → 这条是被新建出来的，撤销就是把它删掉（软删，留墓碑）
-            item.DeletedAt ??= DateTimeOffset.Now;
+            // 【撤销新建也是软删，同样要停表】它若正带着计时（RunningSince + 开段），
+            // 只写 DeletedAt 就会留下被软删过滤器藏起来的孤儿计时（12-18 bug）。
+            // 先落墓碑时刻再停表：终点就是墓碑时刻（helper 会 clamp 到不早于 RunningSince），
+            // 清 RunningSince、闭段；用户主动撤销，不是系统猜的结算，不置 AutoStoppedAt。
+            var deletedAt = item.DeletedAt ?? DateTimeOffset.Now;
+            item.DeletedAt = deletedAt;
+            await ItemRepository.StopTimerIfRunningAsync(db, item, deletedAt, ct);
         }
         else
         {
@@ -319,6 +325,15 @@ public class ActionLogRepository
             }
 
             snapshot.ApplyTo(item);
+
+            // 快照可能把记录恢复成"已删除"（IsDeleted=true 的墓碑）。ApplyTo 只写 DeletedAt，
+            // 不知道计时器这回事、也拿不到 DbContext，所以要在调用点兜：
+            // 若此时还带着 RunningSince，就在调用点补停表 + 闭段，终点 = 墓碑时刻。
+            // 同样不置 AutoStoppedAt（撤销恢复墓碑不是忘停保护）。
+            if (item.DeletedAt is { } deletedAt)
+            {
+                await ItemRepository.StopTimerIfRunningAsync(db, item, deletedAt, ct);
+            }
         }
 
         log.UndoneAt = now;

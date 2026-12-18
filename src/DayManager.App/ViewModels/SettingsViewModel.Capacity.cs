@@ -26,13 +26,20 @@ public partial class SettingsViewModel
     [ObservableProperty]
     public partial int CapacityMinutes { get; set; }
 
-    /// <summary>有没有设过容量（没设过时只提示"点改一下"）。</summary>
+    /// <summary>有没有设过容量（没设过时只提示"点「改」"）。</summary>
     [ObservableProperty]
     public partial bool HasCapacity { get; set; }
 
-    /// <summary>「固定，不自动调」开关。</summary>
+    /// <summary>
+    /// 「自动校准」开关（开 = 自动）。
+    ///
+    /// 【为什么属性名和落库的意思反过来】策略表和 <see cref="CapacityCalibrationService"/> 里存的是
+    /// "固定"（fixed）；界面上原来是否定说法（关 = 固定），用户得在脑子里再翻一次。
+    /// 2026-12-15 走查把标签改成「自动校准」、开关"开 = 自动"：
+    /// 视图这一侧跟着反过来，落库仍走 <see cref="SaveCapacityFixedAsync"/>（传 !value）。
+    /// </summary>
     [ObservableProperty]
-    public partial bool IsCapacityFixed { get; set; }
+    public partial bool IsCapacityAuto { get; set; } = true;
 
     /// <summary>现在按多少估算。</summary>
     [ObservableProperty]
@@ -42,6 +49,15 @@ public partial class SettingsViewModel
     [ObservableProperty]
     public partial string CapacityStateText { get; set; } = string.Empty;
 
+    /// <summary>
+    /// 有没有状态行要显示。自动校准中时为空——状态交给「自动校准」开关和上面的数值表达，
+    /// 空字符串的 Label 不该在卡片里留一段空行（2026-12-15 删掉了原来那句指向下方规则的状态说明）。
+    /// </summary>
+    public bool HasCapacityState => !string.IsNullOrEmpty(CapacityStateText);
+
+    partial void OnCapacityStateTextChanged(string value) =>
+        OnPropertyChanged(nameof(HasCapacityState));
+
     /// <summary>到期要问的那一句；没有待问项时为空。</summary>
     [ObservableProperty]
     public partial string CapacityAskText { get; set; } = string.Empty;
@@ -49,14 +65,14 @@ public partial class SettingsViewModel
     [ObservableProperty]
     public partial bool HasCapacityAsk { get; set; }
 
-    partial void OnIsCapacityFixedChanged(bool value)
+    partial void OnIsCapacityAutoChanged(bool value)
     {
         if (_suppressCapacitySave || _capacity is null)
         {
             return;
         }
 
-        _ = SaveCapacityFixedAsync(value);
+        _ = SaveCapacityFixedAsync(!value);
     }
 
     private async Task SaveCapacityFixedAsync(bool value)
@@ -73,7 +89,7 @@ public partial class SettingsViewModel
     }
 
     /// <summary>
-    /// 「改一下」：问小时数 → 问这次手动设的管多久（这两周 / 这个月 / 长期）→ 落库。
+    /// 「改」：问小时数 → 问这次手动设的管多久（这两周 / 这个月 / 长期）→ 落库。
     ///
     /// 【为什么期限要问】手动值只是锚点，不是锁定：一个过时的手动值会连着几周劝你做超量的事。
     /// 问清"管多久"，期限一到就恢复自动；到期若差得多还会再问一句。
@@ -199,17 +215,17 @@ public partial class SettingsViewModel
             _suppressCapacitySave = true;
             CapacityMinutes = current;
             HasCapacity = current > 0;
-            IsCapacityFixed = fixedOn;
+            IsCapacityAuto = !fixedOn;
             CapacityText = current > 0
-                ? $"现在按每天 {CapacityHoursText(current)} 估算。"
-                : "还没设过。点「改一下」填个大概数（比如 6 小时）。";
+                ? $"按每天 {CapacityHoursText(current)} 估算。"
+                : "还没设过。点「改」填个大概数（比如 6 小时）。";
             CapacityStateText = fixedOn
                 ? "固定，不自动调。"
                 : ask is not null
                     ? "手动设的期限到了，下面那句在等你回答。"
                     : manual > 0 && until is { } u && today <= u
                         ? $"手动设的，到 {u:MM-dd} 前不自动调；到期后恢复自动校准。"
-                        : "自动校准中（规则见下面那行）。";
+                        : string.Empty;   // 自动校准中：状态交给开关和上面的数值，不再另写一句
             HasCapacityAsk = ask is not null;
             CapacityAskText = ask is { } p
                 ? $"你设的 {CapacityHoursText(p.Old)}，最近两周实际只做到 {CapacityHoursText(p.Target)}，要改吗？"

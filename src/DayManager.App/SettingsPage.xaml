@@ -4,7 +4,6 @@
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
              x:Class="DayManager.App.SettingsPage"
              x:DataType="vm:SettingsViewModel"
-             Shell.NavBarIsVisible="False"
              Title="设置">
 
     <!--
@@ -25,543 +24,686 @@
       这一页现在是侧边栏的一项，点左边的「设置」就能来回，左上角再放一个「< 返回」
       是同一个动作的第二遍。它原来存在是因为设置页是从时间页"钻"进去的，
       现在有了常驻入口，那个按钮就成了噪音。
+
+      【2026-12-15 UI 瘦身：12 张卡拆成三段 tab】
+      AI / 提醒与时间 / 数据与系统；每段只显示自己的卡，一屏 3–5 张。
+      上次停在哪一段记在 Preferences（SettingsViewModel.SelectTab/RestoreTab），
+      默认 AI。页头交给 Shell 的「设置」（不再隐藏导航栏、不再在页内重复写标题），
+      和其余五个主页面一致。
       ============================================================
     -->
 
     <Grid Padding="18,14,18,0">
 
-        <ScrollView>
-            <VerticalStackLayout Spacing="0">
+        <Grid RowDefinitions="Auto,*">
 
-                <Label Text="AI 设置"
-                       Style="{StaticResource CardTitle}"
-                       FontSize="15"
-                       Margin="0,0,0,10" />
+            <!-- ================= 三段 tab =================
+                 用和「时间」页跨度选择同一套 chip 按钮：选中的填主色，其余描边。
+                 固定在滚动区上方：切段不用先滚回页顶。 -->
+            <HorizontalStackLayout Grid.Row="0" Spacing="8">
+                <Button Text="AI"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="ai">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsAiTab}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="提醒与时间"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="reminders">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsRemindersTab}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="数据与系统"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="dataSystem">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsDataSystemTab}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </HorizontalStackLayout>
 
-                <!-- 顶部两栏：AI 接入 | AI 怎么说话 -->
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <ScrollView Grid.Row="1">
+                <VerticalStackLayout Spacing="0">
 
-                    <!-- ================= AI 接入（密钥） =================
-                         【为什么放在第一张】拿到软件的人第一件必须做的事就是填密钥。
-                         【为什么密钥在这里填】界面填 → 存系统凭据区（注册表）→ 随请求交给本机后端，
-                         后端用完即弃、不写盘。发出去的包里干净得像刚出厂。 -->
-                    <Border Grid.Column="0"
-                            Style="{StaticResource CardStyle}"
-                            Padding="16,14">
-                        <Border.StrokeShape>
-                            <RoundRectangle CornerRadius="12" />
-                        </Border.StrokeShape>
+                    <!-- ============================================================
+                         第 1 段：AI
+                         AI 接入 / AI 怎么说话、长什么样 / AI 对你的理解
+                         ============================================================ -->
+                    <VerticalStackLayout IsVisible="{Binding IsAiTab}"
+                                         Spacing="0">
 
-                        <VerticalStackLayout Spacing="8">
-                            <Label Text="AI 接入"
-                                   Style="{StaticResource CardTitle}" />
+                        <!-- 顶部两栏：AI 接入 | AI 怎么说话 -->
+                        <Grid ColumnDefinitions="*,*"
+                              ColumnSpacing="12"
+                              Margin="0,12,0,0">
 
-                            <Label Text="这是你自己的密钥，只存在这台机器上，不会跟着软件一起发给别人。"
-                                   Style="{StaticResource Caption}" />
+                            <!-- ================= AI 接入（密钥） =================
+                                 【为什么放在第一张】拿到软件的人第一件必须做的事就是填密钥。
+                                 【为什么密钥在这里填】界面填 → 存系统凭据区（注册表）→ 随请求交给本机后端，
+                                 后端用完即弃、不写盘。发出去的包里干净得像刚出厂。
+                                 【为什么每个输入框上面加固定小标签（2026-12-15）】
+                                 只靠 placeholder 认，填上之后两个密码框都是一串圆点，分不清哪个是密钥、
+                                 哪个是联网搜索；标签把这两件事分开，placeholder 只留格式提示。 -->
+                            <Border Grid.Column="0"
+                                    Style="{StaticResource CardStyle}"
+                                    Padding="16,14">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="12" />
+                                </Border.StrokeShape>
 
-                            <Entry Placeholder="密钥，一般是 sk- 开头的一长串"
-                                   Text="{Binding AiKeyInput}"
-                                   IsPassword="True"
-                                   Unfocused="OnAiKeyUnfocused" />
+                                <VerticalStackLayout Spacing="8">
+                                    <Label Text="AI 接入"
+                                           Style="{StaticResource CardTitle}" />
 
-                            <Entry Placeholder="接口地址（留空用 DeepSeek）"
-                                   Text="{Binding AiBaseUrlInput}"
-                                   Unfocused="OnAiKeyUnfocused" />
+                                    <Label Text="只存在这台电脑上，不会发给别人。"
+                                           Style="{StaticResource Caption}" />
 
-                            <!-- 看图（+ 截图 / 粘贴图片）用 deepseek-flash；填旧名也会被自动换过去。 -->
-                            <Entry Placeholder="模型名（留空用 deepseek-flash）"
-                                   Text="{Binding AiModelInput}"
-                                   Unfocused="OnAiKeyUnfocused" />
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="密钥"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="sk- 开头的一长串"
+                                               Text="{Binding AiKeyInput}"
+                                               IsPassword="True"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
 
-                            <Entry Placeholder="联网搜索密钥（可选，不填就不上网查）"
-                                   Text="{Binding SearchKeyInput}"
-                                   IsPassword="True"
-                                   Unfocused="OnAiKeyUnfocused" />
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="接口地址"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="留空用 DeepSeek"
+                                               Text="{Binding AiBaseUrlInput}"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
 
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Label Text="{Binding AiStatusText}"
-                                       Style="{StaticResource Caption}"
-                                       VerticalOptions="Center" />
-                                <Button Grid.Column="1"
-                                        Text="{Binding AiTestButtonText}"
-                                        Style="{StaticResource ChipButton}"
-                                        Command="{Binding TestAiCommand}"
-                                        IsEnabled="{Binding IsTestingAi, Converter={StaticResource Not}}"
-                                        HorizontalOptions="End" />
-                            </Grid>
-                        </VerticalStackLayout>
-                    </Border>
+                                    <!-- 看图（+ 截图 / 粘贴图片）用 deepseek-flash；填旧名也会被自动换过去。 -->
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="模型"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="留空用 deepseek-flash"
+                                               Text="{Binding AiModelInput}"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
 
-                    <!-- ================= AI 怎么说话 ================= -->
-                    <Border Grid.Column="1"
-                            Style="{StaticResource CardStyle}"
-                            Padding="16,14">
-                        <Border.StrokeShape>
-                            <RoundRectangle CornerRadius="12" />
-                        </Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="联网搜索密钥"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="选填，不填就不上网查"
+                                               Text="{Binding SearchKeyInput}"
+                                               IsPassword="True"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
 
-                        <VerticalStackLayout Spacing="8">
-                            <Label Text="AI 怎么说话、长什么样"
-                                   Style="{StaticResource CardTitle}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Text="{Binding AiStatusText}"
+                                               Style="{StaticResource Caption}"
+                                               VerticalOptions="Center" />
+                                        <Button Grid.Column="1"
+                                                Text="{Binding AiTestButtonText}"
+                                                Style="{StaticResource ChipButton}"
+                                                Command="{Binding TestAiCommand}"
+                                                IsEnabled="{Binding IsTestingAi, Converter={StaticResource Not}}"
+                                                HorizontalOptions="End" />
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </Border>
 
-                            <HorizontalStackLayout Spacing="16">
-                                <RadioButton Content="克制"
-                                             GroupName="AiTone"
-                                             IsChecked="{Binding IsToneReserved}" />
-                                <RadioButton Content="温和"
-                                             GroupName="AiTone"
-                                             IsChecked="{Binding IsToneWarm}" />
-                                <RadioButton Content="直接"
-                                             GroupName="AiTone"
-                                             IsChecked="{Binding IsToneDirect}" />
-                            </HorizontalStackLayout>
+                            <!-- ================= AI 怎么说话 ================= -->
+                            <Border Grid.Column="1"
+                                    Style="{StaticResource CardStyle}"
+                                    Padding="16,14">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="12" />
+                                </Border.StrokeShape>
 
-                            <Label Text="{Binding ToneHint}"
-                                   Style="{StaticResource Caption}" />
+                                <VerticalStackLayout Spacing="8">
+                                    <Label Text="AI 怎么说话、长什么样"
+                                           Style="{StaticResource CardTitle}" />
 
-                            <Editor Placeholder="它是谁、你俩什么关系、怎么称呼你、要不要夸你、能说多长——都能写，换行随意。&#xA;比如：像个一起熬夜的朋友，做完事别光说知道了，要说具体做完了哪件事；别叫我加油。"
-                                    Text="{Binding AiPersona}"
-                                    MaxLength="500"
-                                    AutoSize="TextChanges"
-                                    Unfocused="OnPersonaUnfocused" />
+                                    <HorizontalStackLayout Spacing="16">
+                                        <RadioButton Content="克制"
+                                                     GroupName="AiTone"
+                                                     IsChecked="{Binding IsToneReserved}" />
+                                        <RadioButton Content="温和"
+                                                     GroupName="AiTone"
+                                                     IsChecked="{Binding IsToneWarm}" />
+                                        <RadioButton Content="直接"
+                                                     GroupName="AiTone"
+                                                     IsChecked="{Binding IsToneDirect}" />
+                                    </HorizontalStackLayout>
 
-                            <Label Text="{Binding PersonaCountText}"
-                                   Style="{StaticResource Caption}"
-                                   HorizontalOptions="End" />
+                                    <Label Text="{Binding ToneHint}"
+                                           Style="{StaticResource Caption}" />
 
-                            <!-- 两边头像：合并成一行，左 AI 右我 -->
-                            <Label Text="头像"
-                                   Style="{StaticResource Caption}"
-                                   Margin="0,2,0,0" />
+                                    <Editor Placeholder="它是谁、你们什么关系、怎么称呼你、能说多长——都能写，换行随意。&#xA;比如：像个一起熬夜的朋友，做完事别光说知道了，要说具体做完了哪件事；别叫我加油。"
+                                            Text="{Binding AiPersona}"
+                                            MaxLength="500"
+                                            AutoSize="TextChanges"
+                                            Unfocused="OnPersonaUnfocused" />
 
-                            <HorizontalStackLayout Spacing="10">
-                                <GraphicsView x:Name="AiAvatarPreview"
-                                              WidthRequest="36"
-                                              HeightRequest="36"
-                                              VerticalOptions="Center"
-                                              Drawable="{Binding AiAvatar}" />
-                                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-                                    <Button Text="给 AI 换一张"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding PickAiAvatarCommand}" />
-                                    <Button Text="恢复默认"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding ClearAiAvatarCommand}"
-                                            IsVisible="{Binding HasCustomAiAvatar}" />
-                                </HorizontalStackLayout>
-                            </HorizontalStackLayout>
+                                    <Label Text="{Binding PersonaCountText}"
+                                           Style="{StaticResource Caption}"
+                                           HorizontalOptions="End" />
 
-                            <HorizontalStackLayout Spacing="10"
-                                                   Margin="0,6,0,0">
-                                <GraphicsView x:Name="MyAvatarPreview"
-                                              WidthRequest="36"
-                                              HeightRequest="36"
-                                              VerticalOptions="Center"
-                                              Drawable="{Binding MyAvatar}" />
-                                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-                                    <Button Text="给我换一张"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding PickMyAvatarCommand}" />
-                                    <Button Text="恢复默认"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding ClearMyAvatarCommand}"
-                                            IsVisible="{Binding HasCustomMyAvatar}" />
-                                </HorizontalStackLayout>
-                            </HorizontalStackLayout>
+                                    <!-- 两边头像：合并成一行，左 AI 右我 -->
+                                    <Label Text="头像"
+                                           Style="{StaticResource Caption}"
+                                           Margin="0,2,0,0" />
 
-                            <Label Text="下一句话就生效，不用重启。"
-                                   Style="{StaticResource Caption}" />
-                        </VerticalStackLayout>
-                    </Border>
-                </Grid>
+                                    <HorizontalStackLayout Spacing="10">
+                                        <GraphicsView x:Name="AiAvatarPreview"
+                                                      WidthRequest="36"
+                                                      HeightRequest="36"
+                                                      VerticalOptions="Center"
+                                                      Drawable="{Binding AiAvatar}" />
+                                        <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                            <Button Text="给 AI 换一张"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding PickAiAvatarCommand}" />
+                                            <Button Text="恢复默认"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding ClearAiAvatarCommand}"
+                                                    IsVisible="{Binding HasCustomAiAvatar}" />
+                                        </HorizontalStackLayout>
+                                    </HorizontalStackLayout>
 
-                <!-- ================= AI 对你的理解（独立卡片） ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="AI 对你的理解"
-                               Style="{StaticResource CardTitle}" />
-                        <Label Text="画像里「聊出来的」那一半，你直接改。"
-                               Style="{StaticResource Caption}" />
-                        <Editor Placeholder="比如「他是夜猫子，晚上效率高」「他做数学题容易低估时长」。写错了或它理解偏了，直接在这里改。"
-                                Text="{Binding AiUnderstanding}"
-                                AutoSize="TextChanges"
-                                Unfocused="OnUnderstandingUnfocused" />
-                    </VerticalStackLayout>
-                </Border>
+                                    <HorizontalStackLayout Spacing="10"
+                                                           Margin="0,6,0,0">
+                                        <GraphicsView x:Name="MyAvatarPreview"
+                                                      WidthRequest="36"
+                                                      HeightRequest="36"
+                                                      VerticalOptions="Center"
+                                                      Drawable="{Binding MyAvatar}" />
+                                        <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                            <Button Text="给我换一张"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding PickMyAvatarCommand}" />
+                                            <Button Text="恢复默认"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding ClearMyAvatarCommand}"
+                                                    IsVisible="{Binding HasCustomMyAvatar}" />
+                                        </HorizontalStackLayout>
+                                    </HorizontalStackLayout>
 
-                <!-- ================= 外观 ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="外观"
-                               Style="{StaticResource CardTitle}" />
-
-                        <Grid ColumnDefinitions="*,Auto">
-                            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-                                <Label Text="深色界面"
-                                       VerticalOptions="Center" />
-                                <Border Padding="5,1"
-                                        Stroke="{StaticResource MutedText}"
-                                        StrokeThickness="1"
-                                        VerticalOptions="Center">
-                                    <Border.StrokeShape>
-                                        <RoundRectangle CornerRadius="9" />
-                                    </Border.StrokeShape>
-                                    <Label Text="实验性"
-                                           FontSize="10"
-                                           TextColor="{StaticResource MutedText}" />
-                                </Border>
-                            </HorizontalStackLayout>
-                            <Switch Grid.Column="1"
-                                    IsToggled="{Binding IsExperimentalDark}" />
+                                    <Label Text="改完下一句就生效。"
+                                           Style="{StaticResource Caption}" />
+                                </VerticalStackLayout>
+                            </Border>
                         </Grid>
-                        <Label Text="开了就是全局深色。有些页面还没逐个调过对比度，可能不好看——先收集问题，别指望它完美。"
-                               Style="{StaticResource Caption}" />
+
+                        <!-- ================= AI 对你的理解（独立卡片） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="AI 对你的理解"
+                                       Style="{StaticResource CardTitle}" />
+                                <Label Text="它对你的印象，可以直接改。"
+                                       Style="{StaticResource Caption}" />
+                                <Editor Placeholder="比如「他是夜猫子，晚上效率高」。"
+                                        Text="{Binding AiUnderstanding}"
+                                        AutoSize="TextChanges"
+                                        Unfocused="OnUnderstandingUnfocused" />
+                            </VerticalStackLayout>
+                        </Border>
                     </VerticalStackLayout>
-                </Border>
 
-                <!-- ================= 数据（备份 / 导出） ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        IsVisible="{Binding HasDataTools}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
+                    <!-- ============================================================
+                         第 2 段：提醒与时间
+                         娱乐超时提醒 / 起身提醒 / AI 主动开口（含晚间总结）/
+                         一天从几点开始 / 一天的容量
+                         ============================================================ -->
+                    <VerticalStackLayout IsVisible="{Binding IsRemindersTab}"
+                                         Spacing="0">
 
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="我的数据"
-                               Style="{StaticResource CardTitle}" />
-
-                        <HorizontalStackLayout Spacing="8">
-                            <Button Text="导出为 CSV"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding ExportDataCommand}" />
-
-                            <Button Text="立刻备份一份"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding BackupNowCommand}" />
-                        </HorizontalStackLayout>
-
-                        <Label Text="{Binding DataText}"
-                               Style="{StaticResource Caption}" />
-                    </VerticalStackLayout>
-                </Border>
-
-                <!-- ================= 后台与开机 ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        IsVisible="{Binding HasShellControls}"
-                        Margin="0,12,0,0"
-                        Padding="14,12">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="14" />
-                    </Border.StrokeShape>
-
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="后台与开机"
-                               Style="{StaticResource CardTitle}" />
-
-                        <HorizontalStackLayout Spacing="8">
-                            <Button Text="{Binding AutoStartText}"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding ToggleAutoStartCommand}" />
-
-                            <Button Text="{Binding CloseToTrayText}"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding ToggleCloseToTrayCommand}" />
-
-                            <Button Text="现在就藏到托盘"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding HideToTrayCommand}" />
-                        </HorizontalStackLayout>
-
-                        <Label Text="藏起来之后，使用时长照记、提醒照弹。任务栏不再占位置，托盘里能把它叫回来。"
-                               Style="{StaticResource Caption}" />
-                    </VerticalStackLayout>
-                </Border>
-
-                <!-- ================= 娱乐超时提醒（从时间页挪过来） ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        IsVisible="{Binding HasIntervention}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="娱乐超时提醒"
-                                   Style="{StaticResource CardTitle}"
-                                   VerticalOptions="Center" />
-                            <Switch Grid.Column="1"
-                                    IsToggled="{Binding IsReminderOn}" />
-                        </Grid>
-                        <Label Text="{Binding ThresholdText}"
-                               Style="{StaticResource Caption}" />
-                        <HorizontalStackLayout Spacing="6">
-                            <Button Text="15 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="15">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold15}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                    </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
-                            <Button Text="30 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="30">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold30}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                    </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
-                            <Button Text="45 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="45">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold45}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                    </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
-                            <Button Text="60 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="60">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsThreshold60}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                    </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
-                        </HorizontalStackLayout>
-                        <HorizontalStackLayout Spacing="6">
-                            <Button Text="测试干预通知"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding SendTestNoticeCommand}" />
-                            <Button Text="测试主动开口通知"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding SendProactiveTestNoticeCommand}" />
-                        </HorizontalStackLayout>
-                    </VerticalStackLayout>
-                </Border>
-
-                <!-- ================= 起身提醒（健康，默认关） ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="起身提醒"
-                                   Style="{StaticResource CardTitle}"
-                                   VerticalOptions="Center" />
-                            <Switch Grid.Column="1"
-                                    IsToggled="{Binding IsStandupOn}" />
-                        </Grid>
-                        <Label Text="连续坐在电脑前太久时提醒一句。默认关——这条管的是身体，不是你的日程。"
-                               Style="{StaticResource Caption}" />
-                        <HorizontalStackLayout Spacing="6">
-                            <Button Text="60 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="60" />
-                            <Button Text="90 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="90" />
-                            <Button Text="120 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="120" />
-                        </HorizontalStackLayout>
-                        <Label Text="{Binding StandupText}"
-                               Style="{StaticResource Caption}" />
-                    </VerticalStackLayout>
-                </Border>
-
-                <!-- ================= 一天从几点开始（日界，独立卡） =================
-                     2026-12-05：这张卡不属于「AI 主动开口」——它是全系统的一条口径：
-                     日程页的「今天」、完成率、每天的任务封账、提醒判定、甚至晚间总结的上限，
-                     全都跟着它走。塞在主动开口卡里会让人以为"关掉主动开口它就不生效了"，
-                     也会让人在找"今天算到几点"时想不到去 AI 那一格里翻。
-                     默认 0 点 = 日历日，不改变任何人的现状。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="一天从几点开始"
-                               Style="{StaticResource CardTitle}" />
-                        <Label Text="睡前都算今天：日程页的「今天」、完成率、每天的任务封账、提醒判定都用这一条。默认 0 点就是日历日。"
-                               Style="{StaticResource Caption}" />
-                        <Label Text="{Binding DayStartHourText}"
-                               Style="{StaticResource Caption}" />
-                        <HorizontalStackLayout Spacing="6"
-                                               BindableLayout.ItemsSource="{Binding DayStartChoices}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ChipChoice">
-                                    <Button Text="{Binding Text}"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SetDayStartHourCommand}"
-                                            CommandParameter="{Binding Value}">
+                        <!-- ================= 娱乐超时提醒（从时间页挪过来） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                IsVisible="{Binding HasIntervention}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="娱乐超时提醒"
+                                           Style="{StaticResource CardTitle}"
+                                           VerticalOptions="Center" />
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsReminderOn}" />
+                                </Grid>
+                                <Label Text="{Binding ThresholdText}"
+                                       Style="{StaticResource Caption}" />
+                                <HorizontalStackLayout Spacing="6">
+                                    <Button Text="15 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="15">
                                         <Button.Triggers>
-                                            <DataTrigger TargetType="Button" Binding="{Binding IsPicked}" Value="True">
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsThreshold15}" Value="True">
                                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                                 <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                                 <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
                                             </DataTrigger>
                                         </Button.Triggers>
                                     </Button>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </HorizontalStackLayout>
-                    </VerticalStackLayout>
-                </Border>
-
-                <!-- ================= 一天的容量（容量校准，2026-12-14） =================
-                     主页面仍然不显示容量数字（只说「比平时多」），这里显示是因为：
-                     用户来调它，总得看见它现在是多少、是谁设的、还会不会自动变。
-                     手动值 = 锚点 + 期限：期限内不自动覆盖；到期若差得多会在这里问一句。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="一天的容量"
-                               Style="{StaticResource CardTitle}" />
-                        <Label Text="只用来判断今天排不排得下：超载时说一句「比平时多」，不会显示成倒计时。"
-                               Style="{StaticResource Caption}" />
-                        <Label Text="{Binding CapacityText}"
-                               Style="{StaticResource Caption}" />
-                        <Label Text="{Binding CapacityStateText}"
-                               Style="{StaticResource Caption}" />
-
-                        <!-- 到期询问（很少出现；出现时在这里答，不弹窗打断） -->
-                        <Border IsVisible="{Binding HasCapacityAsk}"
-                                Stroke="{StaticResource Primary}"
-                                StrokeThickness="1"
-                                Padding="10,8">
-                            <Border.StrokeShape>
-                                <RoundRectangle CornerRadius="8" />
-                            </Border.StrokeShape>
-                            <VerticalStackLayout Spacing="8">
-                                <Label Text="{Binding CapacityAskText}"
-                                       FontSize="13" />
-                                <HorizontalStackLayout Spacing="6">
-                                    <Button Text="改成新的"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding AcceptCapacityAskCommand}" />
-                                    <Button Text="保持原样"
-                                            Style="{StaticResource ChipButton}"
-                                            Command="{Binding DismissCapacityAskCommand}" />
+                                    <Button Text="30 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="30">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsThreshold30}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                    <Button Text="45 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="45">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsThreshold45}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                    <Button Text="60 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetThresholdCommand}" CommandParameter="60">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsThreshold60}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
                         </Border>
 
-                        <HorizontalStackLayout Spacing="6">
-                            <Button Text="改一下（小时）"
-                                    Style="{StaticResource ChipButton}"
-                                    Command="{Binding EditCapacityCommand}" />
-                        </HorizontalStackLayout>
+                        <!-- ================= 起身提醒（健康，默认关） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="起身提醒"
+                                           Style="{StaticResource CardTitle}"
+                                           VerticalOptions="Center" />
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsStandupOn}" />
+                                </Grid>
+                                <Label Text="连续坐太久提醒你起身。默认关。"
+                                       Style="{StaticResource Caption}" />
+                                <HorizontalStackLayout Spacing="6">
+                                    <Button Text="60 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="60" />
+                                    <Button Text="90 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="90" />
+                                    <Button Text="120 分钟" Style="{StaticResource ChipButton}" Command="{Binding SetStandupMinutesCommand}" CommandParameter="120" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
 
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <Label Text="固定，不自动调"
-                                   Style="{StaticResource Caption}"
-                                   VerticalOptions="Center" />
-                            <Switch Grid.Column="1"
-                                    IsToggled="{Binding IsCapacityFixed}" />
-                        </Grid>
-                        <Label Text="自动校准：按最近 14 天完成任务的实际耗时中位数，每周最多调一次、每次最多调 15%；样本少于 7 天或最近连续 3 天没记录时不调。"
-                               Style="{StaticResource Caption}"
-                               Opacity="0.75" />
+                        <!-- ================= AI 主动开口（从时间页挪过来） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                IsVisible="{Binding HasProactive}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="AI 主动开口"
+                                           Style="{StaticResource CardTitle}"
+                                           VerticalOptions="Center" />
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsProactiveOn}" />
+                                </Grid>
+
+                                <!-- 规则压成两行（2026-12-15）：五种场合 + 两条边界各一句。 -->
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="第一次见你、日程开始前 10 分钟、委托到点、晚间总结、连续三天完成率不到三成时，它会主动开口。"
+                                           Style="{StaticResource Caption}" />
+                                    <Label Text="同类一天一次，间隔至少一小时。"
+                                           Style="{StaticResource Caption}" />
+                                </VerticalStackLayout>
+
+                                <!-- 晚间总结时间：点开一个只列合法时刻的面板。
+                                     【为什么不是系统 TimePicker】试过，两个问题：WinUI 那个滚轮和本软件版式
+                                     完全不搭（"好丑"）；它没有 min/max，选到越界值要把值写回去，
+                                     而在控件自己的值变更回调里改它绑定的值会把原生选择器卡死（"卡死了"）。
+                                     现在这个面板只列日界之内、20:00 之后的时刻——非法时间根本选不到。 -->
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Label Text="晚间总结时间"
+                                           Style="{StaticResource Caption}"
+                                           VerticalOptions="Center" />
+                                    <Button Grid.Column="1"
+                                            Text="{Binding EveningStartText}"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding OpenEveningPickerCommand}" />
+                                </Grid>
+                                <!-- 面板打开时这句已经在面板里出现一次了，卡片里这份先藏起来，
+                                     不要同一句话在遮罩前后各摆一遍（2026-12-15 走查）。 -->
+                                <Label Text="{Binding EveningLatestText}"
+                                       Style="{StaticResource Caption}"
+                                       IsVisible="{Binding IsEveningPickerOpen, Converter={StaticResource Not}}" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- ================= 一天从几点开始（日界，独立卡） =================
+                             2026-12-05：这张卡不属于「AI 主动开口」——它是全系统的一条口径：
+                             日程页的「今天」、完成率、每天的任务封账、提醒判定、甚至晚间总结的上限，
+                             全都跟着它走。塞在主动开口卡里会让人以为"关掉主动开口它就不生效了"，
+                             也会让人在找"今天算到几点"时想不到去 AI 那一格里翻。
+                             默认 0 点 = 日历日，不改变任何人的现状。 -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="一天从几点开始"
+                                       Style="{StaticResource CardTitle}" />
+                                <Label Text="凌晨几点前算前一天；日程页的「今天」、完成率、提醒和每日结算都按它。"
+                                       Style="{StaticResource Caption}" />
+                                <Label Text="{Binding DayStartHourText}"
+                                       Style="{StaticResource Caption}" />
+                                <HorizontalStackLayout Spacing="6"
+                                                       BindableLayout.ItemsSource="{Binding DayStartChoices}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChipChoice">
+                                            <Button Text="{Binding Text}"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SetDayStartHourCommand}"
+                                                    CommandParameter="{Binding Value}">
+                                                <Button.Triggers>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsPicked}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- ================= 一天的容量（容量校准，2026-12-14） =================
+                             主页面仍然不显示容量数字（只说「比平时多」），这里显示是因为：
+                             用户来调它，总得看见它现在是多少、是谁设的、还会不会自动变。
+                             手动值 = 锚点 + 期限：期限内不自动覆盖；到期若差得多会在这里问一句。
+                             【2026-12-15】标签从否定说法翻成「自动校准」（开 = 自动）；
+                             原来整段校准规则收进这一行的 tooltip，正文只留一句短的。 -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="一天的容量"
+                                       Style="{StaticResource CardTitle}" />
+                                <Label Text="只用来判断今天排不排得下；超载时提醒一句。"
+                                       Style="{StaticResource Caption}" />
+                                <Label Text="{Binding CapacityText}"
+                                       Style="{StaticResource Caption}" />
+                                <Label Text="{Binding CapacityStateText}"
+                                       Style="{StaticResource Caption}"
+                                       IsVisible="{Binding HasCapacityState}" />
+
+                                <!-- 到期询问（很少出现；出现时在这里答，不弹窗打断） -->
+                                <Border IsVisible="{Binding HasCapacityAsk}"
+                                        Stroke="{StaticResource Primary}"
+                                        StrokeThickness="1"
+                                        Padding="10,8">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="8" />
+                                    </Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="8">
+                                        <Label Text="{Binding CapacityAskText}"
+                                               FontSize="13" />
+                                        <HorizontalStackLayout Spacing="6">
+                                            <Button Text="改成新的"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding AcceptCapacityAskCommand}" />
+                                            <Button Text="保持原样"
+                                                    Style="{StaticResource ChipButton}"
+                                                    Command="{Binding DismissCapacityAskCommand}" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                </Border>
+
+                                <HorizontalStackLayout Spacing="6">
+                                    <Button Text="改"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding EditCapacityCommand}" />
+                                </HorizontalStackLayout>
+
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"
+                                      ToolTipProperties.Text="自动校准：按最近 14 天完成任务的实际耗时中位数，每周最多调一次、每次最多调 15%；样本少于 7 天或最近连续 3 天没记录时不调。">
+                                    <Label Text="自动校准"
+                                           Style="{StaticResource Caption}"
+                                           VerticalOptions="Center" />
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsCapacityAuto}" />
+                                </Grid>
+                                <!-- 完整规则在上面那行的 tooltip 里（别删口径）；正文只留一句短的。 -->
+                                <Label Text="按最近两周实际用时自动调，最多一周一次。"
+                                       Style="{StaticResource Caption}"
+                                       Opacity="0.75" />
+                            </VerticalStackLayout>
+                        </Border>
                     </VerticalStackLayout>
-                </Border>
 
-                <!-- ================= 整理长标题（存量清理，2026-12-14） =================
-                     20 字规则只管住新生成的；旧的长标题在这里批量拆成「短标题 + 备注」。
-                     逐条确认：浮层里默认全选，不同意的点「跳过」，点「应用所选」才改库。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="整理长标题"
-                               Style="{StaticResource CardTitle}" />
-                        <Label Text="超过 20 字的旧标题，让 AI 拆成「短标题 + 备注」。每条建议都先给你看，你点了「应用」才改。"
-                               Style="{StaticResource Caption}" />
-                        <Button Text="扫描长标题"
-                                Style="{StaticResource ChipButton}"
-                                HorizontalOptions="Start"
-                                IsEnabled="{Binding IsTidyBusy, Converter={StaticResource Not}}"
-                                Command="{Binding ScanLongTitlesCommand}" />
-                        <Label Text="{Binding TidyStatusText}"
-                               Style="{StaticResource Caption}" />
+                    <!-- ============================================================
+                         第 3 段：数据与系统
+                         外观 / 我的数据 / 后台与开机 / 整理长标题
+                         ============================================================ -->
+                    <VerticalStackLayout IsVisible="{Binding IsDataSystemTab}"
+                                         Spacing="0">
+
+                        <!-- ================= 外观 ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="外观"
+                                       Style="{StaticResource CardTitle}" />
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Label Text="深色界面"
+                                               VerticalOptions="Center" />
+                                        <Border Padding="5,1"
+                                                Stroke="{StaticResource MutedText}"
+                                                StrokeThickness="1"
+                                                VerticalOptions="Center">
+                                            <Border.StrokeShape>
+                                                <RoundRectangle CornerRadius="9" />
+                                            </Border.StrokeShape>
+                                            <Label Text="实验性"
+                                                   FontSize="10"
+                                                   TextColor="{StaticResource MutedText}" />
+                                        </Border>
+                                    </HorizontalStackLayout>
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsExperimentalDark}" />
+                                </Grid>
+                                <Label Text="全局深色。部分页面还没调好，可能不够好看。"
+                                       Style="{StaticResource Caption}" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- ================= 数据（备份 / 导出） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                IsVisible="{Binding HasDataTools}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="我的数据"
+                                       Style="{StaticResource CardTitle}" />
+
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="导出为 CSV"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding ExportDataCommand}" />
+
+                                    <Button Text="立刻备份一份"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding BackupNowCommand}" />
+                                </HorizontalStackLayout>
+
+                                <Label Text="{Binding DataText}"
+                                       Style="{StaticResource Caption}" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- ================= 后台与开机 =================
+                             【2026-12-15】三个按钮（两个"状态按钮" + 一个一次性动作）改成两个开关行：
+                             开关和娱乐/起身/主动开口统一，开没开一眼能看出来；
+                             那个立即藏托盘的一次性按钮删掉——它不是设置项。 -->
+                        <Border Style="{StaticResource CardStyle}"
+                                IsVisible="{Binding HasShellControls}"
+                                Margin="0,12,0,0"
+                                Padding="14,12">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="14" />
+                            </Border.StrokeShape>
+
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="后台与开机"
+                                       Style="{StaticResource CardTitle}" />
+
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Label Text="开机自启"
+                                           VerticalOptions="Center" />
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsAutoStartOn}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Label Text="关窗口时藏到托盘"
+                                           VerticalOptions="Center" />
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsCloseToTray}" />
+                                </Grid>
+
+                                <Label Text="藏起来后照常记录和提醒；点托盘图标能叫回来。"
+                                       Style="{StaticResource Caption}" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- ================= 整理长标题（存量清理，2026-12-14） =================
+                             20 字规则只管住新生成的；旧的长标题在这里批量拆成「短标题 + 备注」。
+                             逐条确认：浮层里默认全选，行尾按钮显示动作（默认「跳过」），
+                             点「应用所选」才改库。 -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="整理长标题"
+                                       Style="{StaticResource CardTitle}" />
+                                <Label Text="把超过 20 字的旧标题拆成短标题 + 备注；看建议，点「应用所选」才改。"
+                                       Style="{StaticResource Caption}" />
+                                <Button Text="扫描长标题"
+                                        Style="{StaticResource ChipButton}"
+                                        HorizontalOptions="Start"
+                                        IsEnabled="{Binding IsTidyBusy, Converter={StaticResource Not}}"
+                                        Command="{Binding ScanLongTitlesCommand}" />
+                                <Label Text="{Binding TidyStatusText}"
+                                       Style="{StaticResource Caption}" />
+                            </VerticalStackLayout>
+                        </Border>
                     </VerticalStackLayout>
-                </Border>
 
-                <!-- ================= AI 主动开口（从时间页挪过来） ================= -->
-                <Border Style="{StaticResource CardStyle}"
-                        IsVisible="{Binding HasProactive}"
-                        Margin="0,12,0,0"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-                    <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="AI 主动开口"
+                    <!-- ============================================================
+                         页底折叠：测试与排查（默认收起）
+                         两条测试通知 / 试一句 / 主动开口状态
+                         这些是排障用的低频入口，不再和日常开关挤在一屏里（2026-12-15）。
+                         叫法统一成动作：通知类「发一条……通知」，让 AI 开口「试一句」。
+                         ============================================================ -->
+                    <VerticalStackLayout Spacing="8"
+                                         IsVisible="{Binding HasDiagnostics}"
+                                         Margin="0,16,0,24">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Text="测试与排查"
                                    Style="{StaticResource CardTitle}"
                                    VerticalOptions="Center" />
-                            <Switch Grid.Column="1"
-                                    IsToggled="{Binding IsProactiveOn}" />
-                        </Grid>
-
-                        <Label Text="{Binding ProactiveRuleText}"
-                               Style="{StaticResource Caption}" />
-
-                        <!-- 晚间总结时间：点开一个只列合法时刻的面板。
-                             【为什么不是系统 TimePicker】试过，两个问题：WinUI 那个滚轮和本软件版式
-                             完全不搭（"好丑"）；它没有 min/max，选到越界值要把值写回去，
-                             而在控件自己的值变更回调里改它绑定的值会把原生选择器卡死（"卡死了"）。
-                             现在这个面板只列日界之内、20:00 之后的时刻——非法时间根本选不到。 -->
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <Label Text="晚间总结时间"
-                                   Style="{StaticResource Caption}"
-                                   VerticalOptions="Center" />
                             <Button Grid.Column="1"
-                                    Text="{Binding EveningStartText}"
+                                    Text="{Binding DiagnosticsToggleText}"
                                     Style="{StaticResource ChipButton}"
-                                    Command="{Binding OpenEveningPickerCommand}" />
+                                    Command="{Binding ToggleDiagnosticsCommand}" />
                         </Grid>
-                        <Label Text="{Binding EveningLatestText}"
-                               Style="{StaticResource Caption}" />
 
-                        <Label Text="{Binding ProactiveStatusText}"
-                               Style="{StaticResource Caption}" />
+                        <Border IsVisible="{Binding IsDiagnosticsOpen}"
+                                Style="{StaticResource CardStyle}"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="8">
+                                <!-- 两条测试通知都走干预服务（主动开口样式那条也是）；服务不在时整排不显示。 -->
+                                <HorizontalStackLayout Spacing="6"
+                                                       IsVisible="{Binding HasIntervention}">
+                                    <Button Text="发一条测试通知"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding SendTestNoticeCommand}" />
+                                    <Button Text="发一条主动开口通知"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding SendProactiveTestNoticeCommand}" />
+                                </HorizontalStackLayout>
 
-                        <Button Text="现在让它说一句"
-                                Style="{StaticResource ChipButton}"
-                                HorizontalOptions="Start"
-                                Command="{Binding TestProactiveCommand}" />
+                                <HorizontalStackLayout Spacing="6"
+                                                       IsVisible="{Binding HasProactive}">
+                                    <Button Text="试一句"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding TestProactiveCommand}" />
+                                </HorizontalStackLayout>
+
+                                <Label Text="{Binding ProactiveStatusText}"
+                                       Style="{StaticResource Caption}"
+                                       IsVisible="{Binding HasProactive}" />
+                            </VerticalStackLayout>
+                        </Border>
                     </VerticalStackLayout>
-                </Border>
-            </VerticalStackLayout>
-        </ScrollView>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
 
         <!-- ========== 晚间时间面板（2026-12-05：避开原生 TimePicker 的坑） ==========
              只列合法档位：日界之前、20:00 之后的半小时档 + 最后一档"日界前一分钟"。
-             遮罩点一下 = 取消；点卡片内部不会冒泡到遮罩（两个平级元素，不是嵌套手势）。 -->
+             遮罩点一下 = 取消；点卡片内部不会冒泡到遮罩（两个平级元素，不是嵌套手势）。
+             面板打开时卡片里那句"最晚 HH:mm…"会藏起来，这里只留一份。 -->
         <Grid IsVisible="{Binding IsEveningPickerOpen}">
             <BoxView Color="#66000000">
                 <BoxView.GestureRecognizers>
@@ -617,8 +759,9 @@
         </Grid>
 
         <!-- ========== 长标题整理确认浮层（2026-12-14） ==========
-             每条：原标题（小字）→ AI 建议的新标题 + 备注；右边按钮「采用 / 跳过」。
-             默认全选，不同意的点掉；点「应用所选」才真的写库。
+             每条：原标题（小字）→ AI 建议的新标题 + 备注；右边按钮显示「动作」：
+             默认全选所以写着「跳过」（点了 = 不采用），点掉后变成「采用」（点了 = 恢复）。
+             点「应用所选」才真的写库。
              遮罩点一下 = 取消（一条都不改），和晚间面板同一套做法。 -->
         <Grid IsVisible="{Binding IsTidyTitlesOpen}">
             <BoxView Color="#66000000">
@@ -640,7 +783,7 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="整理长标题"
                            Style="{StaticResource CardTitle}" />
-                    <Label Text="上面小字是原标题，下面是把细节搬进备注后的新标题。不同意的点「跳过」，改完点「应用所选」。"
+                    <Label Text="不同意的点掉，确认后一起改。"
                            Style="{StaticResource Caption}" />
 
                     <ScrollView MaximumHeightRequest="420">

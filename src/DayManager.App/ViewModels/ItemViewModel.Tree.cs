@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
@@ -79,12 +79,4 @@ public partial class ItemViewModel
     public partial bool IsExpanded { get; set; }
 
     public string StageToggleText => IsExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
-
-    /// <summary>
-    /// 每过一小会儿叫一次：重算那句"已进行几分钟"，值变了就让绑定自己刷新。
-    ///
-    /// 【为什么不等用户操作再刷】
-    /// 计时数字存在的全部意义就是"它在走"。
-    /// 一个不会自己动的秒表等于没有计时，人只会去别处看时间。
-    /// </summary>
 }

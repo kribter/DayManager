@@ -401,7 +401,7 @@ public sealed class ProactiveNudgeService : IDisposable
 
         if (!health.Ok)
         {
-            SetStatus($"想说话但连不上后端：{health.ErrorMessage}");
+            SetStatus($"想说话但连不上 AI 服务：{health.ErrorMessage}");
             await MarkAttemptedAsync(markAsFired, false, kind, today, decision.ItemId);
             return string.Empty;
         }
@@ -411,7 +411,7 @@ public sealed class ProactiveNudgeService : IDisposable
         // "该开口的晚上一次都没说"，所以要宽松而不是严格。
         if (!health.AiReady && !_ai.HasKey)
         {
-            SetStatus("后端在，但 AI 密钥还没填（时间页「AI 接入」）");
+            SetStatus("AI 服务在，但 AI 密钥还没填（设置 → AI 接入）");
             await MarkAttemptedAsync(markAsFired, false, kind, today, decision.ItemId);
             return string.Empty;
         }

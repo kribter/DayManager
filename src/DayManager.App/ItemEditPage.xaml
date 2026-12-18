@@ -20,6 +20,10 @@
 
                     <!-- 日期 + 时间同一排；时间用无箭头按钮点选，可空 -->
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                        <!-- 日期格式统一成别处的「1月4日」：非 Windows 平台由代码设 Format="M月d日"；
+                             Windows 上 MAUI 的 DatePicker 不认中文格式串，由 ItemEditPage.xaml.cs 在处理器接上后
+                             把 WinUI 模板写成「{month.integer}月{day.integer}日」。
+                             这里留一个 Windows 认得的写法当兜底：万一那一步没接上，退回原来的显示而不是只剩日期。 -->
                         <DatePicker x:Name="DayPicker" Grid.Column="0" Format="yyyy-MM-dd" FontSize="13" WidthRequest="120" />
                         <HorizontalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End" VerticalOptions="Center">
                             <Border x:Name="StartHourBox" StrokeThickness="1" Stroke="{StaticResource CardBorderLight}" BackgroundColor="#F0F0F0" Padding="6,3" MinimumWidthRequest="42">
@@ -53,9 +57,11 @@
                             AutoSize="TextChanges"
                             Placeholder="备注" />
 
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <Entry x:Name="EstimateEntry" Grid.Column="0" Keyboard="Numeric" Placeholder="预计分钟" />
-                        <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                    <!-- 预计时长：输入框后面固定跟一个「分钟」后缀，填了数字也知道单位。 -->
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <Entry x:Name="EstimateEntry" Grid.Column="0" Keyboard="Numeric" Placeholder="预计时长" />
+                        <Label Grid.Column="1" Text="分钟" FontSize="13" VerticalOptions="Center" />
+                        <HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
                             <Label Text="重要" FontSize="13" VerticalOptions="Center" />
                             <Switch x:Name="ImportantSwitch" />
                         </HorizontalStackLayout>

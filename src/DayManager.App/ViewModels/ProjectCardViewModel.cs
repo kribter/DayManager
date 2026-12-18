@@ -95,6 +95,16 @@ public partial class ProjectCardViewModel : ObservableObject
 
     public string NextText { get; }
 
+    /// <summary>
+    /// 有没有"下一件"可报。
+    ///
+    /// 【为什么空串之外还要一个 HasNext】
+    /// 空项目以前会同时显示"还没有任务"和一行"底下空着"的说明——同一件事说两遍，
+    /// 大任务页上还连着出现三次"没有"。现在没有下一件时 NextText 为空，
+    /// 整行不显示；XAML 绑 HasNext，不再留一行空 Label 占位。
+    /// </summary>
+    public bool HasNext => NextText.Length > 0;
+
     public Color TargetColor { get; }
 
     /// <summary>
@@ -132,12 +142,16 @@ public partial class ProjectCardViewModel : ObservableObject
     /// 百分比是一个抽象的总结，它不指向任何动作；
     /// "下一件 11月2日到期"才是一个能立刻判断"今天该不该动它"的信息。
     /// 打开大任务页的人要的是后者。
+    ///
+    /// 【为什么没有下一件时返回空串，而不是补一句"底下空着"】
+    /// 空项目已经有"还没有任务"说清没有子任务了，再补一句就是同一件事说第二遍。
+    /// 没有就整行不显示（见 HasNext）。
     /// </summary>
     private static string BuildNextText(DateTimeOffset? nextDueAt)
     {
         if (nextDueAt is null)
         {
-            return "底下还没有待办";
+            return string.Empty;
         }
 
         var local = nextDueAt.Value.ToLocalTime();

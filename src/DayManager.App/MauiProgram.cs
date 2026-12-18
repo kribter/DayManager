@@ -63,10 +63,9 @@ public static class MauiProgram
 
 	// ================= 数据库注册 =================
 
-		// 数据库位置：Windows 写死 data\（单一来源比环境变量灵活更稳，删掉过 DAYMANAGER_DATA_DIR）；
-		// 老目录在就用它、不在就落 %LOCALAPPDATA%（发给别人不崩）。Android 走 FileSystem.AppDataDirectory。
-		// 数据库统一放 %LOCALAPPDATA%\DayManager（和打包版同一个位置），
-		// 开发版和打包版共用一份数据，不再分叉。
+		// 数据库位置：Windows 统一放 %LOCALAPPDATA%\DayManager（和打包版同一个位置），
+		// 开发版和打包版共用一份数据，不再分叉；Android 走 FileSystem.AppDataDirectory。
+		// 仓库根 data\ 是早期开发留下的旧库，当前代码不再使用。
 		var portableDir = Path.Combine(
 			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 			"DayManager");
@@ -326,6 +325,7 @@ public static class MauiProgram
 		builder.Logging.AddDebug();
 #endif
 
+
 		var app = builder.Build();
 
 		Services = app.Services;
@@ -418,55 +418,6 @@ public static class MauiProgram
 			catch (Exception ex)
 			{
 				CrashLogger.Write("后端预热失败", ex);
-			}
-		});
-	}
-
-	/// <summary>
-	/// 启动时补算还没结算过的那些天。
-	///
-	/// 【为什么放在启动路径上，而不是做成定时任务】
-	/// 定时任务要求程序一直开着，而它经常被关掉。
-	/// 启动时补算天然就是"每天至少一次"，而且只在缺的时候才动。
-	///
-	/// 【为什么扔后台线程且不抛错】
-	/// 日结要扫库，放在启动路径上会让窗口晚出来。
-	/// 它失败了最多是趋势缺一天，不该挡着程序起来。
-	/// </summary>
-	private static void StartDailyRollup(IServiceProvider services)
-	{
-		_ = Task.Run(async () =>
-		{
-			try
-			{
-				await services.GetRequiredService<DailyRollupService>().RollupMissingAsync();
-			}
-			catch (Exception ex)
-			{
-				CrashLogger.Write("日结失败", ex);
-			}
-		});
-	}
-
-	/// <summary>
-	/// 启动时做一次容量校准（容量校准一周最多一次，不需要定时器）。
-	///
-	/// 【为什么扔后台线程且不抛错】
-	/// 要读最近 14 天完成记录，放启动路径上会拖慢窗口；失败了最多是本周容量没校准，
-	/// 不该挡着程序起来。
-	/// </summary>
-	private static void StartCapacityCalibration(IServiceProvider services)
-	{
-		_ = Task.Run(async () =>
-		{
-			try
-			{
-				// 结论不写崩溃日志（那不是失败）；真出异常在下面记。
-				_ = await services.GetRequiredService<CapacityCalibrationService>().RunIfDueAsync();
-			}
-			catch (Exception ex)
-			{
-				CrashLogger.Write("容量校准失败", ex);
 			}
 		});
 	}
@@ -569,6 +520,55 @@ public static class MauiProgram
 #endif
 
 	/// <summary>
+	/// 启动时补算还没结算过的那些天。
+	///
+	/// 【为什么放在启动路径上，而不是做成定时任务】
+	/// 定时任务要求程序一直开着，而它经常被关掉。
+	/// 启动时补算天然就是"每天至少一次"，而且只在缺的时候才动。
+	///
+	/// 【为什么扔后台线程且不抛错】
+	/// 日结要扫库，放在启动路径上会让窗口晚出来。
+	/// 它失败了最多是趋势缺一天，不该挡着程序起来。
+	/// </summary>
+	private static void StartDailyRollup(IServiceProvider services)
+	{
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await services.GetRequiredService<DailyRollupService>().RollupMissingAsync();
+			}
+			catch (Exception ex)
+			{
+				CrashLogger.Write("日结失败", ex);
+			}
+		});
+	}
+
+	/// <summary>
+	/// 启动时做一次容量校准（容量校准一周最多一次，不需要定时器）。
+	///
+	/// 【为什么扔后台线程且不抛错】
+	/// 要读最近 14 天完成记录，放启动路径上会拖慢窗口；失败了最多是本周容量没校准，
+	/// 不该挡着程序起来。
+	/// </summary>
+	private static void StartCapacityCalibration(IServiceProvider services)
+	{
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				// 结论不写崩溃日志（那不是失败）；真出异常在下面记。
+				_ = await services.GetRequiredService<CapacityCalibrationService>().RunIfDueAsync();
+			}
+			catch (Exception ex)
+			{
+				CrashLogger.Write("容量校准失败", ex);
+			}
+		});
+	}
+
+	/// <summary>
 	/// 启动时收拾上一次会话留下的"还在走"的计时。
 	///
 	/// 【为什么正常退出已经结算了，还要这一层】
@@ -615,6 +615,31 @@ public static class MauiProgram
 				// 收拾不成最坏的结果是那条记录带着关机时间显示一晚。
 				// 不影响程序启动，但原因要留：这个功能的失效是安静的。
 				CrashLogger.Write("启动清理遗留计时失败", ex);
+			}
+
+			// 【F3】启动兜底清扫：在正常/崩溃遗留结算之后，再把任何孤儿计时收干净。
+			// 它不看时间窗，专收两类残留：已删却还带 RunningSince 的任务、没有归属/归属已删/
+			// 归属已停却还开着的计时段（存量库、备份恢复、强杀、或漏掉的写路径都可能留下）。
+			// 幂等：没有残留时一行不改、不写日志；失败只记日志，不影响启动。
+			// 单独 try/catch：它失败不能连带把上面"启动清理遗留计时失败"的日志口径带偏，
+			// 而且即便上面的结算抛了异常，这一层仍然要跑。
+			try
+			{
+				var swept = await items.SweepOrphanTimersAsync(DateTimeOffset.Now);
+
+				if (swept > 0)
+				{
+					CrashLogger.Write(
+						"启动清扫孤儿计时",
+						new InvalidOperationException(
+							$"清扫了 {swept} 处孤儿计时残留（已删任务残留的 RunningSince / 未正常收尾的计时段）"));
+				}
+			}
+			catch (Exception ex)
+			{
+				// 清扫失败最坏的结果是孤儿计时多留一会儿（下一次启动还会再扫）；
+				// 不影响程序启动，但原因要留：这个功能的失效是安静的。
+				CrashLogger.Write("启动清扫孤儿计时失败", ex);
 			}
 		});
 	}

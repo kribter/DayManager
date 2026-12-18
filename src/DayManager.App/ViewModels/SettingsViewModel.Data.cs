@@ -28,7 +28,7 @@ public partial class SettingsViewModel
     /// </remarks>
     [ObservableProperty]
     public partial string DataText { get; set; } =
-        "备份每天自动做一份（留最近 7 份）。导出会把全部数据写成一堆 CSV，能直接丢进 Excel。";
+        "每天自动备份（留 7 份）；导出 CSV，可直接用 Excel 打开。";
 
     /// <summary>这台机器上有没有可用的数据读写能力（没有时这一节整个不显示）。</summary>
     public bool HasDataTools => _export is not null || _backup is not null;

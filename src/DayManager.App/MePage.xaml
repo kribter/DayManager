@@ -5,7 +5,6 @@
              xmlns:entities="clr-namespace:DayManager.Core.Entities"
              x:Class="DayManager.App.MePage"
              x:DataType="vm:MeViewModel"
-             Shell.NavBarIsVisible="False"
              Title="我">
 
     <!--
@@ -13,12 +12,16 @@
       「我」页（定稿 2026-12-04 2.5：时间 / 我 拆成两页）。
 
       【为什么要有这一页】时间页回答"我的时间去哪了"，这一页回答"我是个什么样的人"：
-      我是什么样（画像 + 变化）+ 做成的（成就）+ 它记的你（记忆）+ 我设过的规矩。
+      做成的（成就）+ 我是什么样（画像 + 变化）+ 它记的你（记忆）+ 我设过的规矩。
       两块混在时间页里时，每次想看时长都要先滚过"我"的内容，
       而想回顾自己时又要穿过一堆图表。
 
       【2026-12-04 晚】四块已经全在这一页，绑定的是自己的 MeViewModel
       （以前复用 TimeViewModel，两个页面互相拖）。
+
+      【2026-12-15 UI 瘦身】顺序改为 做成的 → 我是什么样 → 它记的你 → 我设过的规矩
+      （50 条记忆不该把画像挤到第二屏）；页头交给 Shell 标题栏（Title="我"），
+      不再隐藏导航栏，和对话/日程/大任务/时间/设置用同一套页头。
       ============================================================
     -->
     <ContentPage.Resources>
@@ -59,7 +62,7 @@
                         <Label Text="做成的"
                                Style="{StaticResource CardTitle}" />
 
-                        <Label Text="你报喜时它记下的事。这是它记着你的另一种方式：不是它觉得，是你说过的。"
+                        <Label Text="你说过的才算数，它觉得的不算。"
                                Style="{StaticResource Caption}" />
 
                         <Label Text="还没有成就。跟它说一句「我拿到省三了」，它就会记下来。"
@@ -106,7 +109,7 @@
                                                             IsVisible="{Binding HasReceipt}"
                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=OpenAchievementReceiptCommand}"
                                                             CommandParameter="{Binding Achievement}" />
-                                                    <Button Text="改时间"
+                                                    <Button Text="改日期"
                                                             Style="{StaticResource ChipButton}"
                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=EditAchievementDateCommand}"
                                                             CommandParameter="{Binding Achievement}" />
@@ -126,85 +129,6 @@
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
-
-                <!-- ================= AI 记忆 =================
-                     "管家记得你"的那份账。可看、可删（记错了就删掉）。 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Padding="16,14">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="12" />
-                    </Border.StrokeShape>
-
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="它记的你"
-                               Style="{StaticResource CardTitle}" />
-
-                        <Label Text="AI 记下的关于你的事，记错了就改掉或删掉。"
-                               Style="{StaticResource Caption}" />
-
-                        <Label Text="还没有记忆。今晚总结后，AI 会自己记下关于你的事。"
-                               Style="{StaticResource Caption}"
-                               IsVisible="{Binding HasNoMemories}" />
-
-                        <Button Text="现在提炼"
-                                Style="{StaticResource ChipButton}"
-                                IsVisible="{Binding HasNoMemories}"
-                                Command="{Binding DistillNowCommand}"
-                                HorizontalOptions="Start" />
-
-                        <VerticalStackLayout Spacing="10"
-                                             IsVisible="{Binding HasMemories}"
-                                             BindableLayout.ItemsSource="{Binding VisibleMemories}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="entities:AiMemory">
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
-                                        <VerticalStackLayout Spacing="2">
-                                            <Label Text="{Binding Content}"
-                                                   FontSize="14" />
-                                            <HorizontalStackLayout Spacing="6">
-                                                <Label Text="{Binding Reason}"
-                                                       FontSize="12"
-                                                       TextColor="{StaticResource MutedText}" />
-                                                <Label Text="{Binding CreatedText}"
-                                                       FontSize="11"
-                                                       Opacity="0.7"
-                                                       TextColor="{StaticResource MutedText}" />
-                                            </HorizontalStackLayout>
-                                        </VerticalStackLayout>
-                                        <Button Grid.Column="1"
-                                                Text="改"
-                                                Style="{StaticResource ChipButton}"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=EditMemoryCommand}"
-                                                CommandParameter="{Binding .}" />
-                                        <!-- 「别记」= 删掉这条 + 以后别再记（2026-12-14）。和「删」分开：
-                                             删只是这次删掉，明天蒸馏可能又记回来。 -->
-                                        <Button Grid.Column="2"
-                                                Text="别记"
-                                                Style="{StaticResource ChipButton}"
-                                                ToolTipProperties.Text="删掉这条，以后别再记这类"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=DismissMemoryCommand}"
-                                                CommandParameter="{Binding .}" />
-                                        <Button Grid.Column="3"
-                                                Text="删"
-                                                Style="{StaticResource ChipButton}"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=DeleteMemoryCommand}"
-                                                CommandParameter="{Binding .}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
-
-                        <!-- 折叠：默认只显示前八条。这条按钮只在"多于三条"时出现，
-                             记忆就那么几条的时候摆个"展开全部"是纯噪音。 -->
-                        <Button Text="{Binding MemoriesToggleText}"
-                                Style="{StaticResource ChipButton}"
-                                IsVisible="{Binding HasMoreMemories}"
-                                Command="{Binding ToggleMemoriesCommand}"
-                                HorizontalOptions="Start" />
-                    </VerticalStackLayout>
-                </Border>
-
-
 
                 <!-- ================= 我是什么样 / 看着自己的变化 =================
                      【为什么这两块合成一张卡，而不是各占一块】
@@ -260,6 +184,78 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- ================= AI 记忆 =================
+                     "管家记得你"的那份账。可看、可删（记错了就删掉）。
+                     【2026-12-15 UI 瘦身】行上只留内容 + 日期 + 改 / 删：
+                     理由句（Reason）是写给 AI 的第三人称指令，和页面"你"的口吻打架，
+                     收进 tooltip；「别记」并进删除确认（删时问「只删这条」/「以后别再记这类」）。 -->
+                <Border Style="{StaticResource CardStyle}"
+                        Padding="16,14">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="它记的你"
+                               Style="{StaticResource CardTitle}" />
+
+                        <Label Text="记错了就改，不想留就删。"
+                               Style="{StaticResource Caption}" />
+
+                        <Label Text="还没有记忆。今晚总结后，AI 会自己记下关于你的事。"
+                               Style="{StaticResource Caption}"
+                               IsVisible="{Binding HasNoMemories}" />
+
+                        <Button Text="现在提炼"
+                                Style="{StaticResource ChipButton}"
+                                IsVisible="{Binding HasNoMemories}"
+                                Command="{Binding DistillNowCommand}"
+                                HorizontalOptions="Start" />
+
+                        <VerticalStackLayout Spacing="10"
+                                             IsVisible="{Binding HasMemories}"
+                                             BindableLayout.ItemsSource="{Binding VisibleMemories}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="entities:AiMemory">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                        <VerticalStackLayout Spacing="2">
+                                            <!-- 理由句（Reason）收进 tooltip：它是写给 AI 的第三人称指令，
+                                                 常驻正文会和页面"你"的口吻打架。 -->
+                                            <Label Text="{Binding Content}"
+                                                   FontSize="14"
+                                                   ToolTipProperties.Text="{Binding Reason}" />
+                                            <Label Text="{Binding CreatedText}"
+                                                   FontSize="11"
+                                                   Opacity="0.7"
+                                                   TextColor="{StaticResource MutedText}" />
+                                        </VerticalStackLayout>
+                                        <Button Grid.Column="1"
+                                                Text="改"
+                                                Style="{StaticResource ChipButton}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=EditMemoryCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        <!-- 「删」= 确认后二选一：「只删这条」/「以后别再记这类」。
+                                             以前「删」和「别记」都是一点即删、没有确认；现在合成一个入口。 -->
+                                        <Button Grid.Column="2"
+                                                Text="删"
+                                                Style="{StaticResource ChipButton}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=DeleteMemoryCommand}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+
+                        <!-- 折叠：默认只显示前五条。这条按钮只在"多于五条"时出现，
+                             记忆就那么几条的时候摆个"展开全部"是纯噪音。 -->
+                        <Button Text="{Binding MemoriesToggleText}"
+                                Style="{StaticResource ChipButton}"
+                                IsVisible="{Binding HasMoreMemories}"
+                                Command="{Binding ToggleMemoriesCommand}"
+                                HorizontalOptions="Start" />
+                    </VerticalStackLayout>
+                </Border>
+
             <!-- ================= 我设过的规矩 =================
                  定稿：「规则不是记忆」——它是结构化约束，由代码执行；这里能看能停能删。 -->
             <Border Style="{StaticResource CardStyle}"
@@ -270,7 +266,7 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="我设过的规矩"
                            Style="{StaticResource CardTitle}" />
-                    <Label Text="跟它说过「以后周五别给我排事」这类话，就会出现在这里。规矩由程序执行，不靠它记性。"
+                    <Label Text="「以后周五别给我排事」这种话会落在这里，由程序执行。"
                            Style="{StaticResource Caption}" />
                     <Label Text="还没有规矩。"
                            Style="{StaticResource Caption}"

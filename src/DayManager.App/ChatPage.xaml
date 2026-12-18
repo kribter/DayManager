@@ -69,7 +69,7 @@
                     Style="{StaticResource ChipButton}"
                     Command="{Binding ClearHistoryCommand}"
                     IsVisible="{Binding HasMessages}"
-                    ToolTipProperties.Text="把之前的对话收起来" />
+                    ToolTipProperties.Text="把之前的对话从界面上清掉" />
         </Grid>
 
         <!-- ================= 第 1 行：消息列表 =================
@@ -299,11 +299,13 @@
         </ScrollView>
 
         <!-- ================= 第 2 行：思考中 =================
-             【为什么非要这一行，状态条上不是已经写了"AI 正在想……"吗】
+             【为什么非要这一行】
              状态条在顶部，字号 11、灰色，而且离输入框很远。
              AI 一轮要跑二三十秒（拆一整批任务时更久），
              这二三十秒里如果界面上唯一的变化是顶部一行小字，
              用户的判断是"卡住了 / 没发出去"，然后要么狂点发送、要么直接关掉。
+             （2026-12-15 UI 瘦身：顶部状态条只表达连接状态，不再重复写"AI 正在想……"，
+             这句话只在这里出现。）
 
              转圈这个动作本身信息量为零，但它回答了用户此刻唯一关心的问题：
              "它到底还在不在跑？"
@@ -435,7 +437,7 @@
                 </Border.StrokeShape>
                 <VerticalStackLayout Spacing="10">
                     <Label Text="委托" Style="{StaticResource CardTitle}" FontSize="15" />
-                    <Label Text="你让它到点问你的事。到点它会主动开口，说完就结账。"
+                    <Label Text="你让它到点问你的事。到点它会主动开口，问完这条就算完。"
                            Style="{StaticResource Caption}" />
                     <Label Text="没有未完成的委托。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
                     <VerticalStackLayout Spacing="8"

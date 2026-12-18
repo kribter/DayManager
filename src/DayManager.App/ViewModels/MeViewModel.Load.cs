@@ -16,7 +16,7 @@ namespace DayManager.App.ViewModels;
 public partial class MeViewModel
 {
     /// <summary>
-    /// 只刷新「我」页的四块：我是什么样（画像 + 变化）/ 它记的你 / 做成的 / 规矩。
+    /// 只刷新「我」页的四块：做成的 / 我是什么样（画像 + 变化）/ 它记的你 / 规矩。
     ///
     /// 【为什么不复用时间页那套整页 Load】
     /// 那个会重算环图、时间账——在这一页上全是白干，而且会让页面出现"图表闪一下"的噪声。
@@ -145,7 +145,7 @@ public partial class MeViewModel
     /// </summary>
     private void RebuildVisibleMemories()
     {
-        const int CollapsedCount = 8;
+        const int CollapsedCount = 5;
 
         VisibleMemories.Clear();
         var take = IsMemoriesExpanded

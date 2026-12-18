@@ -3029,7 +3029,7 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
         !xamlBody35.Contains("\u25BE") && !xamlBody35.Contains("\u2039")
         && !xamlBody35.Contains("\u203A")
         && vm35.Contains("\"今天 v\"") && vm35.Contains("\"定点 v\"")
-        && vm35.Contains("\"截止日 v\"") && vm35.Contains("\"每天 v\"")
+        && vm35.Contains("\"期限 v\"") && vm35.Contains("\"每天 v\"")
         && !vm35.Contains("=> \"今天 \u25BE\""));
 
     Check("提示语跟着形态变，防「我以为在建普通待办」",
@@ -3767,9 +3767,11 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         page42.Contains("IsVisible=\"{Binding CanDelete}\"")
         && page42.Contains("Path=DeleteArchivedCommand"));
 
-    Check("归档区默认展开，且标题里直接写出分类（收起时看不到「搁下的」）",
+    Check("归档区默认展开，标题只报总数；分组标题只在两类都有时显示",
         vm42.Contains("IsArchivedExpanded = true")
-        && vm42.Contains("做成 {done}"));
+        && vm42.Contains("已归档 · {total} 个")
+        && vm42.Contains("ShowArchivedGroupLabels => HasArchivedDone && HasArchivedShelved")
+        && page42.Contains("IsVisible=\"{Binding ShowArchivedGroupLabels}\""));
 
     // ⑥ 只有容器（阶段性目标）的项目：ActiveCount 是 0，但它不是空的。
     // 11-23 00:45 用户报「删除不了」，根因就是这里——
@@ -5549,8 +5551,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("删成就时顺手清本地凭证文件", meCmd70.Contains("TryDelete"));
 
     var timeXaml70 = Read70(Path.Combine("DayManager.App", "MePage.xaml"));
-    Check("「我」页有「凭证」「看图」「改时间」入口",
-        timeXaml70.Contains("凭证") && timeXaml70.Contains("看图") && timeXaml70.Contains("改时间"));
+    Check("「我」页有「凭证」「看图」「改日期」入口",
+        timeXaml70.Contains("凭证") && timeXaml70.Contains("看图") && timeXaml70.Contains("改日期"));
     Check("有凭证的成就显示缩略图", timeXaml70.Contains("ReceiptPath"));
 
     var attach70 = Read70(Path.Combine("DayManager.App", "Services", "AchievementAttachmentService.cs"));
@@ -6257,13 +6259,16 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     Check("设置页真的有「一天从几点开始」这一排",
         settingsXaml82.Contains("一天从几点开始") && settingsXaml82.Contains("DayStartChoices"));
-    Check("它独立成卡，不再塞在「AI 主动开口」里",
-        settingsXaml82.IndexOf("一天从几点开始", StringComparison.Ordinal)
-        < settingsXaml82.IndexOf("AI 主动开口", StringComparison.Ordinal));
-    Check("那张卡不受「有没有主动开口服务」影响（系统级设置）",
-        !settingsXaml82.Contains("IsVisible=\"{Binding HasProactive}\"")
-        || settingsXaml82.IndexOf("一天从几点开始", StringComparison.Ordinal)
-           < settingsXaml82.IndexOf("IsVisible=\"{Binding HasProactive}\"", StringComparison.Ordinal));
+    Check("它独立成卡，按 B1 分段排在「提醒与时间」段里（AI 主动开口 之后、容量 之前）",
+        settingsXaml82.IndexOf("IsVisible=\"{Binding IsRemindersTab}\"", StringComparison.Ordinal) >= 0
+        && settingsXaml82.IndexOf("IsVisible=\"{Binding HasProactive}\"", StringComparison.Ordinal)
+           < settingsXaml82.IndexOf("Text=\"一天从几点开始\"", StringComparison.Ordinal)
+        && settingsXaml82.IndexOf("Text=\"AI 主动开口\"", StringComparison.Ordinal)
+           < settingsXaml82.IndexOf("Text=\"一天从几点开始\"", StringComparison.Ordinal)
+        && settingsXaml82.IndexOf("Text=\"一天从几点开始\"", StringComparison.Ordinal)
+           < settingsXaml82.IndexOf("Text=\"一天的容量\"", StringComparison.Ordinal)
+        && settingsXaml82.IndexOf("Text=\"一天的容量\"", StringComparison.Ordinal)
+           < settingsXaml82.IndexOf("IsVisible=\"{Binding IsDataSystemTab}\"", StringComparison.Ordinal));
 
     foreach (var (file, label) in new[]
     {
@@ -6542,7 +6547,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var timeXaml86 = Read86(Path.Combine("DayManager.App", "TimePage.xaml"));
     Check("名单浮层真的摆出了四个按钮",
         timeXaml86.Contains("SetAppNotCountedCommand") && timeXaml86.Contains("SetAppFollowListCommand")
-        && timeXaml86.Contains("Text=\"不算\"") && timeXaml86.Contains("Text=\"跟随\""));
+        && timeXaml86.Contains("Text=\"不算\"") && timeXaml86.Contains("Text=\"默认\""));
 
     // ---- 跳过段：不许启动 + 勾完成不重复 + 能撤销 ----
     var mainPaging86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
@@ -6761,9 +6766,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         Read87(Path.Combine("DayManager.Core", "Entities", "AiMemory.cs")).Contains("CreatedText")
         && meXaml87.Contains("CreatedText"));
 
-    Check("记忆默认只显示最近八条（5–10 之间）",
+    Check("记忆默认只显示最近五条（3–10 之间）",
         Read87(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"))
-            .Contains("CollapsedCount = 8"));
+            .Contains("CollapsedCount = 5"));
 
     var timeXaml87 = Read87(Path.Combine("DayManager.App", "TimePage.xaml"));
     Check("时间页大数字有说明了（什么叫有记录的时间）",
@@ -6997,9 +7002,22 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && memorySvc89.Contains("这条别记"));
 
     var meXaml89 = Read89(Path.Combine("DayManager.App", "MePage.xaml"));
-    Check("「我」页记忆行有「别记」按钮",
-        meXaml89.Contains("Text=\"别记\"") && meXaml89.Contains("DismissMemoryCommand"));
-    Check("「别记」= 记排除 + 删这条",
+    Check("「我」页记忆行只留 内容 + 日期 + 改 / 删（理由句收 tooltip；「别记」按钮合进删除确认）",
+        !meXaml89.Contains("Text=\"别记\"") && !meXaml89.Contains("DismissMemoryCommand")
+        && meXaml89.Contains("Text=\"改\"") && meXaml89.Contains("Text=\"删\"")
+        && meXaml89.Contains("DeleteMemoryCommand")
+        && meXaml89.Contains("ToolTipProperties.Text=\"{Binding Reason}\"")
+        && meXaml89.Split("Text=\"{Binding Reason}\"").Length == 2);
+    Check("删记忆先确认、二选一：「只删这条」/「以后别再记这类」（后者 = 记排除 + 删这条）",
+        Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+            .Contains("删掉这条记忆？")
+        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+            .Contains("\"只删这条\"")
+        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+            .Contains("\"以后别再记这类\"")
+        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+            .Contains("DisplayActionSheetAsync"));
+    Check("「以后别再记这类」仍 = 记排除 + 删这条",
         Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
             .Contains("DismissMemoryAsync")
         && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
@@ -7057,9 +7075,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     // 容量卡接线
     var settingsXaml89 = Read89(Path.Combine("DayManager.App", "SettingsPage.xaml"));
-    Check("设置页有「一天的容量」卡：改、固定开关、到期询问两个按钮",
+    Check("设置页有「一天的容量」卡：改、自动校准开关、到期询问两个按钮",
         settingsXaml89.Contains("一天的容量") && settingsXaml89.Contains("EditCapacityCommand")
-        && settingsXaml89.Contains("IsCapacityFixed") && settingsXaml89.Contains("AcceptCapacityAskCommand")
+        && settingsXaml89.Contains("IsCapacityAuto") && settingsXaml89.Contains("AcceptCapacityAskCommand")
         && settingsXaml89.Contains("DismissCapacityAskCommand"));
     Check("容量校准在启动时跑（MauiProgram 注册 + 启动）",
         Read89(Path.Combine("DayManager.App", "MauiProgram.cs"))
@@ -7150,7 +7168,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         Read89(Path.Combine("DayManager.App", "ViewModels", "TidyProposalRow.cs"))
             .Contains("Adopt { get; set; } = true")
         && Read89(Path.Combine("DayManager.App", "ViewModels", "TidyProposalRow.cs"))
-            .Contains("Adopt ? \"采用\" : \"跳过\"")
+            .Contains("Adopt ? \"跳过\" : \"采用\"")
         && Read89(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.TitleTidy.cs"))
             .Contains("UpdateTitleAndNotesAsync"));
 
@@ -7500,6 +7518,720 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("附了图片时，不打字按回车也能发",
         Read91(Path.Combine("DayManager.App", "Platforms", "Windows", "ChatPage.Windows.cs"))
             .Contains("_viewModel.HasPendingImage"));
+}
+
+// ===== 第 92 节：2026-12-15 UI 瘦身（A 批文案 + B 批结构，用户已拍板）=====
+{
+    var src92 = FindSrcRoot();
+    string Read92(string rel) => src92 is null ? "" : ReadSource(src92, rel);
+
+    // ---------- 设置页：A1 文案 + B1 三段 tab + B3 页头 ----------
+    var settings92 = Read92(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var settingsVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
+    var behaviour92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Behaviour.cs"));
+    var capacity92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Capacity.cs"));
+    var data92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Data.cs"));
+    var system92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.System.cs"));
+    var titleTidy92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.TitleTidy.cs"));
+    var tidyRow92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TidyProposalRow.cs"));
+    var settingsAll92 = settingsVm92 + behaviour92 + capacity92 + data92 + system92 + titleTidy92;
+
+    Check("设置页：三段 tab（AI / 提醒与时间 / 数据与系统）+ 记住上次停在哪段",
+        settings92.Contains("Text=\"AI\"") && settings92.Contains("Text=\"提醒与时间\"") && settings92.Contains("Text=\"数据与系统\"")
+        && settings92.Contains("IsAiTab") && settings92.Contains("IsRemindersTab") && settings92.Contains("IsDataSystemTab")
+        && settings92.Contains("SelectTabCommand")
+        && settingsVm92.Contains("ui.settingsTab") && settingsVm92.Contains("RestoreTab"));
+    Check("设置页：页头交给 Shell（无 Shell.NavBarIsVisible、无页内「AI 设置」）",
+        !settings92.Contains("Shell.NavBarIsVisible") && settings92.Contains("Title=\"设置\"")
+        && !settings92.Contains("AI 设置"));
+    Check("设置页：每段只显示自己的卡",
+        settings92.Contains("IsVisible=\"{Binding IsAiTab}\"")
+        && settings92.Contains("IsVisible=\"{Binding IsRemindersTab}\"")
+        && settings92.Contains("IsVisible=\"{Binding IsDataSystemTab}\""));
+    Check("AI 接入：说明缩短 + 四个固定标签 + placeholder 只留格式 + 保存状态不带后半句",
+        settings92.Contains("只存在这台电脑上，不会发给别人。")
+        && settings92.Contains("Text=\"密钥\"") && settings92.Contains("Text=\"接口地址\"")
+        && settings92.Contains("Text=\"模型\"") && settings92.Contains("Text=\"联网搜索密钥\"")
+        && settings92.Contains("sk- 开头的一长串") && settings92.Contains("留空用 DeepSeek")
+        && settings92.Contains("留空用 deepseek-flash") && settings92.Contains("选填，不填就不上网查")
+        && settingsVm92.Contains("已保存（") && !settingsVm92.Contains("回对话页说句话就是它在回答"));
+    Check("设置页：人设 / 理解 / 外观 / 后台 / 起身 / 日界 / 容量 / 数据 旧长句已收短",
+        settings92.Contains("改完下一句就生效。")
+        && settings92.Contains("它对你的印象，可以直接改。")
+        && settings92.Contains("全局深色。部分页面还没调好，可能不够好看。")
+        && settings92.Contains("藏起来后照常记录和提醒；点托盘图标能叫回来。")
+        && settings92.Contains("连续坐太久提醒你起身。默认关。")
+        && settings92.Contains("凌晨几点前算前一天；日程页的「今天」、完成率、提醒和每日结算都按它。")
+        && settings92.Contains("只用来判断今天排不排得下；超载时提醒一句。")
+        && data92.Contains("每天自动备份（留 7 份）；导出 CSV，可直接用 Excel 打开。"));
+    Check("设置页：后台与开机 = 两个开关行（开机自启 / 关窗口时藏到托盘），删「现在就藏到托盘」",
+        settings92.Contains("IsAutoStartOn") && settings92.Contains("IsCloseToTray")
+        && settings92.Contains("Text=\"开机自启\"") && settings92.Contains("Text=\"关窗口时藏到托盘\"")
+        && !settings92.Contains("现在就藏到托盘")
+        && !settingsAll92.Contains("AutoStartText") && !settingsAll92.Contains("CloseToTrayText")
+        && !settingsAll92.Contains("HideToTrayCommand"));
+    Check("设置页：容量「自动校准」开关（开 = 自动）、规则进 tooltip + 正文短句、「改一下」→「改」",
+        settings92.Contains("IsCapacityAuto") && settings92.Contains("自动校准")
+        && !settingsAll92.Contains("IsCapacityFixed") && !settings92.Contains("固定，不自动调")
+        && settings92.Contains("按最近两周实际用时自动调，最多一周一次。")
+        && capacity92.Contains("IsCapacityAuto")
+        && !capacity92.Contains("自动校准中（规则见下面那行）")
+        && capacity92.Contains("点「改」"));
+    Check("设置页：娱乐阈值句不带数字；起身重复句已删；测试按钮收进页底「测试与排查」折叠（默认收起）",
+        behaviour92.Contains("同一娱乐应用连续用满阈值就提醒一次")
+        && !settingsAll92.Contains("StandupText") && !settings92.Contains("连续坐满 60 分钟")
+        && settings92.Contains("测试与排查") && settings92.Contains("IsDiagnosticsOpen")
+        && settings92.Contains("ToggleDiagnosticsCommand")
+        && settings92.Contains("发一条测试通知") && settings92.Contains("发一条主动开口通知")
+        && settings92.Contains("试一句"));
+    Check("设置页：AI 主动开口规则压成两行、最晚句收短且不重复",
+        settings92.Contains("第一次见你、日程开始前 10 分钟、委托到点、晚间总结、连续三天完成率不到三成时，它会主动开口。")
+        && settings92.Contains("同类一天一次，间隔至少一小时。")
+        && behaviour92.Contains("（再晚就跨日界）") && !behaviour92.Contains("最晚能设到"));
+    Check("设置页：整理长标题说明收短、浮层说明一句、行按钮显示动作（默认「跳过」）、统一「应用所选」",
+        settings92.Contains("把超过 20 字的旧标题拆成短标题 + 备注；看建议，点「应用所选」才改。")
+        && settings92.Contains("不同意的点掉，确认后一起改。")
+        && tidyRow92.Contains("Adopt ? \"跳过\" : \"采用\"")
+        && titleTidy92.Contains("再点「应用所选」"));
+
+    // ---------- 日程 / 大任务：A4 + A5 + B5 + B3 ----------
+    var main92 = Read92(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var mainVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
+    var card92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ProjectCardViewModel.cs"));
+    var projects92 = Read92(Path.Combine("DayManager.App", "ProjectsPage.xaml"));
+    var projectsVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ProjectsViewModel.cs"));
+
+    Check("日程：页标题改「日程」、左栏标题 今日待办 / 这天待办 动态",
+        main92.Contains("Title=\"日程\"") && !main92.Contains("Title=\"DayManager\"")
+        && main92.Contains("{Binding TodaySectionTitle}")
+        && mainVm92.Contains("IsViewingToday ? \"今日待办\" : \"这天待办\""));
+    Check("日程：空日只留一处引导（顶部保留、列表只留后半句）",
+        mainVm92.Contains("在下面加一条，哪怕只是「先看两分钟」。")
+        && mainVm92.Contains("可以提前把想做的事放进来，那天就自动出现。")
+        && !main92.Contains("今天还没有安排。&#10;"));
+    Check("日程：折叠且有件时标题旁报「N 件待办已折叠」（0 件不显示）",
+        main92.Contains("{Binding CollapsedTodaySummary}") && main92.Contains("IsVisible=\"{Binding ShowCollapsedTodaySummary}\"")
+        && mainVm92.Contains("件待办已折叠"));
+    Check("日程：到点没动说明收短（四个选项与「今天先跳过」不变）",
+        main92.Contains("过了开始时间还没勾；一天只问一次，今天跳过的不会再问。"));
+    Check("大任务：空项目不再有第三行、无下一件时整行隐藏、归档只报总数、分组标题只在两类都有时显示、底部留 80",
+        !card92.Contains("底下还没有待办") && card92.Contains("HasNext")
+        && projects92.Contains("IsVisible=\"{Binding HasNext}\"")
+        && projectsVm92.Contains("已归档 · {total} 个")
+        && projects92.Contains("IsVisible=\"{Binding ShowArchivedGroupLabels}\"")
+        && projects92.Contains("Padding=\"0,0,0,80\""));
+
+    // ---------- 我页：A2 + B2 + B3 ----------
+    var me92 = Read92(Path.Combine("DayManager.App", "MePage.xaml"));
+    var meCmd92 = Read92(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"));
+    var meLoad92 = Read92(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+
+    Check("我页：页头交给 Shell；四块顺序 做成的 → 我是什么样 → 它记的你 → 我设过的规矩",
+        !me92.Contains("Shell.NavBarIsVisible") && me92.Contains("Title=\"我\"")
+        && me92.IndexOf("做成的（成就展柜 v1）", StringComparison.Ordinal) >= 0
+        && me92.IndexOf("做成的（成就展柜 v1）", StringComparison.Ordinal) < me92.IndexOf("Text=\"我是什么样\"", StringComparison.Ordinal)
+        && me92.IndexOf("Text=\"我是什么样\"", StringComparison.Ordinal) < me92.IndexOf("Text=\"它记的你\"", StringComparison.Ordinal)
+        && me92.IndexOf("Text=\"它记的你\"", StringComparison.Ordinal) < me92.IndexOf("Text=\"我设过的规矩\"", StringComparison.Ordinal));
+    Check("我页：说明句收短 + 成就「改时间」→「改日期」",
+        me92.Contains("你说过的才算数，它觉得的不算。") && me92.Contains("记错了就改，不想留就删。")
+        && me92.Contains("「以后周五别给我排事」这种话会落在这里，由程序执行。")
+        && me92.Contains("改日期") && !me92.Contains("Text=\"改时间\"")
+        && !me92.Contains("你报喜时") && !me92.Contains("AI 记下的关于你") && !me92.Contains("跟它说过"));
+    Check("我页：记忆默认 5 条；行上 内容+日期+改/删，理由收 tooltip；删有确认二选一",
+        meLoad92.Contains("CollapsedCount = 5")
+        && me92.Contains("ToolTipProperties.Text=\"{Binding Reason}\"")
+        && me92.Split("Text=\"{Binding Reason}\"").Length == 2
+        && !me92.Contains("Text=\"别记\"") && !me92.Contains("DismissMemoryCommand")
+        && meCmd92.Contains("删掉这条记忆？") && meCmd92.Contains("\"只删这条\"")
+        && meCmd92.Contains("\"以后别再记这类\"")
+        && meCmd92.Contains("AddMemoryExclusionAsync") && meCmd92.Contains("DismissMemoryAsync"));
+
+    // ---------- 时间页：A3 + B4 + B3 ----------
+    var time92 = Read92(Path.Combine("DayManager.App", "TimePage.xaml"));
+    var timeVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    var timeHelps92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"));
+
+    Check("时间页：页头交给 Shell；「按小时」「标记」「跟随」和行内按钮都已去掉",
+        !time92.Contains("Shell.NavBarIsVisible") && time92.Contains("Title=\"时间\"")
+        && !time92.Contains("按小时") && !time92.Contains("ChartCaption")
+        && !time92.Contains("标记") && !time92.Contains("MarkAppCommand") && !time92.Contains("CanMark")
+        && !time92.Contains("Text=\"跟随\"") && time92.Contains("Text=\"默认\""));
+    Check("时间页：口径说明压短 + 完整句进 tooltip；「其中任务计时」只在和总时长不等时显示；0% 改「不到 1%」",
+        time92.Contains("只算屏幕前 + 按了计时的时间。") && time92.Contains("没开电脑")
+        && timeVm92.Contains("其中任务计时") && timeVm92.Contains("range.WorkSeconds != range.AccountedSeconds")
+        && timeHelps92.Contains("BuildEntertainmentText") && timeHelps92.Contains("不到 1%")
+        && !timeHelps92.Contains("占有记录时间的") && !timeHelps92.Contains("0%"));
+    Check("时间页：应用行前 5 个 + 其余一行；名单浮层说明一句；「跟随」→「默认」",
+        timeHelps92.Contains("const int TopCount = 5;")
+        && timeHelps92.Contains("其余 {rest.Count} 个应用 · ")
+        && time92.Contains("IsVisible=\"{Binding HasDuration}\"")
+        && time92.Contains("环图、娱乐时长和 AI 都按这里算。")
+        && time92.Contains("默认：按内置名单猜"));
+
+    // ---------- 对话 + 错误文案：A6 ----------
+    var chat92 = Read92(Path.Combine("DayManager.App", "ChatPage.xaml"));
+    var chatSend92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Send.cs"));
+    var chatUndo92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Undo.cs"));
+    var chatHist92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.History.cs"));
+    var nudge92 = Read92(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    var guard92 = Read92(Path.Combine("DayManager.App", "Services", "BackendGuard.cs"));
+    var apiInt92 = Read92(Path.Combine("DayManager.App", "Services", "ApiClient.Internal.cs"));
+
+    Check("对话：「AI 正在想……」只在输入区上方一处；轮次结束状态条回就绪（SetReadyStatus）",
+        !chatSend92.Contains("StatusText = \"AI 正在想……\"") && chat92.Contains("AI 正在想……")
+        && chatSend92.Contains("SetReadyStatus") && chatUndo92.Contains("SetReadyStatus"));
+    Check("过期指路统一成「设置 → AI 接入」（对话 / 撤回 / 主动开口）",
+        chatSend92.Contains("设置 → AI 接入") && chatUndo92.Contains("设置 → AI 接入") && nudge92.Contains("设置 → AI 接入")
+        && !chatSend92.Contains("时间页「AI 接入」") && !chatUndo92.Contains("时间页「AI 接入」")
+        && !nudge92.Contains("时间页「AI 接入」"));
+    Check("用户可见的「后端」改成「AI 服务 / 服务」（对话 / 撤回 / 主动开口 / 探活 / 客户端错误）",
+        chatSend92.Contains("连不上 AI 服务") && !chatSend92.Contains("连不上后端（")
+        && chatUndo92.Contains("AI 服务")
+        && nudge92.Contains("AI 服务") && !nudge92.Contains("连不上后端")
+        && guard92.Contains("AI 服务") && !guard92.Contains("后端没在跑")
+        && apiInt92.Contains("AI 服务") && !apiInt92.Contains("连不上服务器（"));
+    Check("清空确认说「从界面上清掉」；委托浮层「问完这条就算完」",
+        chatHist92.Contains("从界面上清掉") && !chatHist92.Contains("全部收起来")
+        && chat92.Contains("问完这条就算完") && !chat92.Contains("说完就结账"));
+
+    // ---------- 编辑弹窗 / 日期面板：A7 ----------
+    var itemEditXaml92 = Read92(Path.Combine("DayManager.App", "ItemEditPage.xaml"));
+    var itemEditCs92 = Read92(Path.Combine("DayManager.App", "ItemEditPage.xaml.cs"));
+    var dateSheet92 = Read92(Path.Combine("DayManager.App", "Controls", "DatePickerSheet.xaml"));
+
+    Check("编辑弹窗：保留「形态」；选项「期限」对齐清单；预计时长加「分钟」；日期统一「1月4日」",
+        itemEditXaml92.Contains("Title=\"形态\"")
+        && itemEditCs92.Contains("\"一次\", \"期限\", \"每天\", \"工作日\", \"周末\"")
+        && !itemEditCs92.Contains("截止日")
+        && itemEditXaml92.Contains("Text=\"分钟\"") && itemEditXaml92.Contains("预计时长")
+        && itemEditCs92.Contains("M月d日") && itemEditCs92.Contains("{month.integer}月{day.integer}日"));
+    Check("日期面板「还没定」→「不设日期」",
+        dateSheet92.Contains("不设日期") && !dateSheet92.Contains("还没定"));
+    Check("日期面板的日期也统一成「12月15日」（Windows 平台模板 / Android .NET 格式串）；快速添加的「截止日」→「期限」",
+        dateSheet92.Contains("Format=\"yyyy-MM-dd\"")
+        && Read92(Path.Combine("DayManager.App", "Controls", "DatePickerSheet.xaml.cs")).Contains("{month.integer}月{day.integer}日")
+        && Read92(Path.Combine("DayManager.App", "Controls", "DatePickerSheet.xaml.cs")).Contains("M月d日 dddd")
+        && Read92(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs")).Contains("AddShape.Deadline => \"期限 v\""));
+
+    // ---------- B3 汇总：六个主页面都用 Shell 标题栏 ----------
+    Check("B3 页头统一：设置 / 我 / 大任务 / 时间 去掉 NavBarIsVisible，日程标题改「日程」",
+        !settings92.Contains("Shell.NavBarIsVisible")
+        && !me92.Contains("Shell.NavBarIsVisible")
+        && !time92.Contains("Shell.NavBarIsVisible")
+        && !projects92.Contains("Shell.NavBarIsVisible")
+        && main92.Contains("Title=\"日程\"")
+        && chat92.Contains("Title=\"对话\""));
+}
+
+// ===== 第 93 节：2026-12-15 手机端 M0（Android 能编、空壳上真机）=====
+{
+    var src93 = FindSrcRoot();
+    string Read93(string rel) => src93 is null ? "" : ReadSource(src93, rel);
+
+    // 判一个标记是不是落在 #if WINDOWS 块里（只数 #if WINDOWS / 它的 #endif；#if DEBUG 等不影响）。
+    static bool InsideWindowsBlock(string text, string marker)
+    {
+        var idx = text.IndexOf(marker, StringComparison.Ordinal);
+        if (idx < 0) return false;
+        var depth = 0;
+        using var reader = new StringReader(text[..idx]);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            var t = line.Trim();
+            if (t == "#if WINDOWS") depth++;
+            else if (t == "#endif" && depth > 0) depth--;
+        }
+        return depth > 0;
+    }
+
+    var spf93 = Read93(Path.Combine("DayManager.App", "Services", "ShellPageFrame.cs"));
+    Check("M0-1：ShellPageFrame 的 MauiWindow 别名提到 #if 外（Android 不再 CS0246）",
+        spf93.Contains("using MauiWindow = Microsoft.Maui.Controls.Window;")
+        && !InsideWindowsBlock(spf93, "using MauiWindow = Microsoft.Maui.Controls.Window;")
+        && spf93.IndexOf("using MauiWindow = Microsoft.Maui.Controls.Window;", StringComparison.Ordinal)
+           < spf93.IndexOf("namespace DayManager.App.Services", StringComparison.Ordinal));
+
+    var app93 = Read93(Path.Combine("DayManager.App", "App.xaml.cs"));
+    Check("M0-1：App.xaml.cs 的 Services using 提到 #if 外（ThemeService 在 CreateWindow 里 Android 也能解析）",
+        app93.Contains("using DayManager.App.Services;")
+        && !InsideWindowsBlock(app93, "using DayManager.App.Services;"));
+
+    var maui93 = Read93(Path.Combine("DayManager.App", "MauiProgram.cs"));
+    Check("M0-1：日结补算 / 容量校准的调用与定义都不在 #if WINDOWS 里（Android 不再 CS0103）",
+        maui93.Contains("private static void StartDailyRollup(IServiceProvider services)")
+        && maui93.Contains("private static void StartCapacityCalibration(IServiceProvider services)")
+        && !InsideWindowsBlock(maui93, "private static void StartDailyRollup")
+        && !InsideWindowsBlock(maui93, "private static void StartCapacityCalibration")
+        && !InsideWindowsBlock(maui93, "StartDailyRollup(app.Services)")
+        && !InsideWindowsBlock(maui93, "StartCapacityCalibration(app.Services)"));
+
+    var csproj93 = Read93(Path.Combine("DayManager.App", "DayManager.App.csproj"));
+    Check("M0-1：托盘图标 Content 只对 Windows 目标生效（Android 不再 XA0101）",
+        csproj93.Contains("<ItemGroup Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'\">")
+        && csproj93.Contains("Resources\\Tray\\tray-running.ico"));
+
+    var guard93 = Read93(Path.Combine("DayManager.App", "Services", "BackendGuard.cs"));
+    Check("M0-1：BackendGuard 的 onStatus 注释挂回 EnsureAsync（Android 构建 0 警）",
+        guard93.IndexOf("<param name=\"onStatus\">", StringComparison.Ordinal)
+           > guard93.IndexOf("private readonly SemaphoreSlim _startGate", StringComparison.Ordinal)
+        && guard93.IndexOf("<param name=\"onStatus\">", StringComparison.Ordinal)
+           < guard93.IndexOf("public async Task<HealthResult> EnsureAsync", StringComparison.Ordinal));
+
+    var tree93 = Read93(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Tree.cs"));
+    Check("M0-1：ItemViewModel.Tree 不再留悬空 XML 注释（Android 构建 0 警）",
+        !tree93.Contains("每过一小会儿叫一次"));
+}
+
+// ===== 第 94 节：12-18 计时 bug 修复（删除即停表 / 软删清理 / 读路径防御 / 启动兜底清扫）=====
+// 事故：12-14 22:23:53 启动「看数据库1章/PPT」，3 秒后删除 → RunningSince 没清、开段没闭；
+// 软删过滤器让退出/启动/忘停清理都看不见它；读路径把开段一路补到 now →
+// 12-18 时间页 21 小时 41 分、晚间总结「任务计时 1290 分钟」、画像被带偏。
+// 这节守四件事：F1 删除即停表、F2 清理查询忽略软删、F3 启动兜底清扫幂等、F4 读路径不再盲信 EndAt ?? now。
+{
+    var now94 = DateTimeOffset.Now;
+    var day94 = DateOnly.FromDateTime(now94.LocalDateTime);
+    var dayBase94 = new DateTimeOffset(
+        day94.ToDateTime(TimeOnly.MinValue),
+        TimeZoneInfo.Local.GetUtcOffset(day94.ToDateTime(TimeOnly.MinValue)));
+    var dayEnd94 = dayBase94.AddDays(1);
+
+    // ---------- F4 纯函数：OpenSegmentEndResolver 各分支 ----------
+    var rStart94 = new DateTimeOffset(2026, 12, 14, 22, 23, 53, TimeSpan.FromHours(8));
+    var rDel94 = rStart94.AddSeconds(3);
+    var rNow94 = rStart94.AddDays(4);
+
+    Check("F4 读防御：已删任务的残留开段停在 DeletedAt（不是 now）",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { Title = "看数据库1章/PPT", RunningSince = rStart94, DeletedAt = rDel94, UpdatedAt = rDel94 }, rNow94) == rDel94);
+    Check("F4 读防御：已删优先于 RunningSince（旧脏数据正是「已删 + RunningSince 仍有值」）",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = rStart94, DeletedAt = rDel94, UpdatedAt = rDel94 }, rNow94) == rDel94);
+    Check("F4 读防御：活着且在走 → 才补 now",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = rStart94, UpdatedAt = rStart94 }, rNow94) == rNow94);
+    Check("F4 读防御：活着但已停 → 停在 CompletedAt（clamp 到 now）",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = null, CompletedAt = rStart94.AddMinutes(5), UpdatedAt = rStart94.AddMinutes(6) }, rNow94)
+            == rStart94.AddMinutes(5));
+    Check("F4 读防御：没 CompletedAt 时用 UpdatedAt（暂停/放弃/跳过都会刷新它）",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = null, UpdatedAt = rStart94.AddMinutes(7) }, rNow94) == rStart94.AddMinutes(7));
+    Check("F4 读防御：归属缺失 → 0 长（StartAt），绝不补 now",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null, null, rNow94) == rStart94);
+    Check("F4 读防御：已闭段原样返回（读路径不改写既有数据）",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, rStart94.AddMinutes(10),
+            new Item { RunningSince = rStart94, DeletedAt = rDel94, UpdatedAt = rDel94 }, rNow94) == rStart94.AddMinutes(10));
+    Check("F4 读防御：边界 clamp —— DeletedAt 早于 StartAt / now 早于 StartAt / 停表晚于 now 都不产生倒挂或膨胀",
+        OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = rStart94, DeletedAt = rStart94.AddMinutes(-5), UpdatedAt = rStart94 }, rNow94) == rStart94
+        && OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = rStart94, UpdatedAt = rStart94 }, rStart94.AddMinutes(-3)) == rStart94
+        && OpenSegmentEndResolver.ResolveEnd(rStart94, null,
+            new Item { RunningSince = null, UpdatedAt = rNow94.AddHours(1) }, rNow94) == rNow94);
+
+    // ---------- F1 删除即停表（真实路径：启动 → 删除）----------
+    var dbFile94a = Path.Combine(Path.GetTempPath(), $"dm-smoke-timer94a-{Guid.NewGuid():N}.db");
+    var factory94a = new TestFactory(dbFile94a);
+    await using (var dbA = factory94a.CreateDbContext())
+    {
+        await dbA.Database.EnsureCreatedAsync();
+    }
+
+    var items94a = new ItemRepository(factory94a);
+    var work94a = new WorkSegmentRepository(factory94a);
+    var usage94a = new UsageRepository(factory94a, work94a);
+    var actions94a = new ActionLogRepository(factory94a);
+
+    var delTask94 = await items94a.AddAsync("冒烟94-计时中删除");
+    await items94a.ToggleStartPauseAsync(delTask94.Id);
+    await Task.Delay(1100);
+    await items94a.SoftDeleteAsync(delTask94.Id);
+
+    await using (var db = factory94a.CreateDbContext())
+    {
+        var row = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == delTask94.Id);
+        var segs = await db.WorkSegments.IgnoreQueryFilters().Where(x => x.ItemId == delTask94.Id).ToListAsync();
+        Check("F1 删除计时中的任务：墓碑有值 + RunningSince 清空 + 不置 AutoStoppedAt",
+            row.DeletedAt is not null && row.RunningSince is null && row.AutoStoppedAt is null);
+        Check("F1 删除计时中的任务：段已闭合、没有 EndAt == null 的残留开段",
+            segs.Count == 1 && segs.All(x => x.EndAt is not null));
+        Check("F1 段停在删除时刻附近（不是删完后继续涨）",
+            segs.Count == 1 && segs[0].EndAt is { } end94a && Math.Abs((end94a - row.DeletedAt!.Value).TotalSeconds) < 2
+            && (end94a - segs[0].StartAt).TotalSeconds < 10,
+            segs.Count == 1 ? $"{segs[0].StartAt:HH:mm:ss}→{segs[0].EndAt:HH:mm:ss}" : "no seg");
+        Check("F1 不足一分钟的段：ActualMinutes 不硬编一个 0（沿用 Elapsed/OrNullIfZero → null）",
+            row.ActualMinutes is null, row.ActualMinutes?.ToString() ?? "null");
+    }
+
+    var delRange94a = await usage94a.GetRangeAsync(day94, day94.AddDays(1));
+    await Task.Delay(1200);
+    var delRange94b = await usage94a.GetRangeAsync(day94, day94.AddDays(1));
+    Check("F1 时间账不因已删任务膨胀：只算删除前那几秒，且不随时间增长",
+        delRange94a.WorkSeconds <= 10 && delRange94b.WorkSeconds == delRange94a.WorkSeconds,
+        $"{delRange94a.WorkSeconds}s → {delRange94b.WorkSeconds}s");
+
+    // ---- F1 另一条删除路径：改成「每天」时清旧账 ----
+    var left94 = await items94a.AddDeadlineAsync("冒烟94-清旧账", day94.AddDays(-2));
+    await items94a.ToggleStartPauseAsync(left94.Id);
+    var keep94 = await items94a.AddToDayAsync("冒烟94-清旧账", day94);
+    var cleared94 = await items94a.SetDailyAsync(keep94.Id, daily: true);
+    await using (var db = factory94a.CreateDbContext())
+    {
+        var row = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == left94.Id);
+        var open = await db.WorkSegments.IgnoreQueryFilters().CountAsync(x => x.ItemId == left94.Id && x.EndAt == null);
+        Check("F1 改成「每天」清旧账：被连带软删的旧任务也在删前停表（RunningSince 清空、段闭合、不置 AutoStoppedAt）",
+            cleared94 == 1 && row.DeletedAt is not null && row.RunningSince is null && row.AutoStoppedAt is null && open == 0,
+            $"cleared={cleared94} open={open}");
+    }
+
+    // ---- F1 另一条删除路径：撤销「新建」= 软删 ----
+    var undoTask94 = await items94a.AddAsync("冒烟94-撤销新建");
+    await items94a.ToggleStartPauseAsync(undoTask94.Id);
+    Item undoAfter94;
+    await using (var db = factory94a.CreateDbContext())
+    {
+        undoAfter94 = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == undoTask94.Id);
+    }
+
+    var undoBatch94 = await actions94a.LogBatchAsync(ActionActor.Ai, new[]
+    {
+        new ActionLogRepository.ActionEntry(
+            ActionType.Create, undoTask94.Id, null, JsonSerializer.Serialize(ItemSnapshot.From(undoAfter94)))
+    }, "冒烟94：AI 新建");
+    var undoResult94 = await actions94a.UndoBatchAsync(undoBatch94, force: true);
+    await using (var db = factory94a.CreateDbContext())
+    {
+        var row = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == undoTask94.Id);
+        var open = await db.WorkSegments.IgnoreQueryFilters().CountAsync(x => x.ItemId == undoTask94.Id && x.EndAt == null);
+        Check("F1 撤销「新建」= 软删时：也在删前停表（RunningSince 清空、段闭合、不置 AutoStoppedAt）",
+            undoResult94.UndoneCount == 1 && row.DeletedAt is not null && row.RunningSince is null
+            && row.AutoStoppedAt is null && open == 0,
+            $"undone={undoResult94.UndoneCount} open={open}");
+    }
+
+    try { File.Delete(dbFile94a); } catch { }
+
+    // ---------- F4 读路径防御 + F3 启动兜底清扫（造 12-14 同款脏数据）----------
+    var dbFile94b = Path.Combine(Path.GetTempPath(), $"dm-smoke-timer94b-{Guid.NewGuid():N}.db");
+    var factory94b = new TestFactory(dbFile94b);
+    await using (var dbB = factory94b.CreateDbContext())
+    {
+        await dbB.Database.EnsureCreatedAsync();
+    }
+
+    var items94b = new ItemRepository(factory94b);
+    var work94b = new WorkSegmentRepository(factory94b);
+    var usage94b = new UsageRepository(factory94b, work94b);
+    var profile94b = new ProfileRepository(factory94b);
+
+    // 脏数据：今日 01:00:00 启动、01:00:03 删除，RunningSince 没清、开段没闭（和 12-14 那条一模一样，只是日期换今天）
+    var dirtyStart94 = dayBase94.AddHours(1);
+    var dirtyDeleted94 = dirtyStart94.AddSeconds(3);
+    var dirtyItem94 = new Item
+    {
+        Id = Guid.NewGuid(),
+        Title = "冒烟94-脏数据-看数据库",
+        Status = ItemStatus.InProgress,
+        RunningSince = dirtyStart94,
+        DeletedAt = dirtyDeleted94,
+        CreatedAt = dirtyStart94,
+        UpdatedAt = dirtyDeleted94
+    };
+    var dirtySeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(),
+        ItemId = dirtyItem94.Id,
+        StartAt = dirtyStart94,
+        EndAt = null,
+        CreatedAt = dirtyStart94,
+        UpdatedAt = dirtyStart94
+    };
+    await using (var db = factory94b.CreateDbContext())
+    {
+        db.Items.Add(dirtyItem94);
+        db.WorkSegments.Add(dirtySeg94);
+        await db.SaveChangesAsync();
+    }
+
+    // 不开清扫，直接读
+    var overlap94 = await work94b.GetOverlappingAsync(dayBase94, dayEnd94);
+    var overlapRow94 = overlap94.FirstOrDefault(x => x.Id == dirtySeg94.Id);
+    Check("F4 GetOverlappingAsync：已删任务的残留开段停在 DeletedAt（不补 now）",
+        overlapRow94?.EndAt is { } end94b && Math.Abs((end94b - dirtyDeleted94).TotalSeconds) < 2,
+        overlapRow94?.EndAt is { } e94b ? $"{e94b:HH:mm:ss}" : "null");
+
+    var started94 = await work94b.GetStartedInAsync(dayBase94, dayEnd94);
+    var startedRow94 = started94.FirstOrDefault(x => x.Id == dirtySeg94.Id);
+    Check("F4 GetStartedInAsync：同样停在 DeletedAt",
+        startedRow94?.EndAt is { } end94c && Math.Abs((end94c - dirtyDeleted94).TotalSeconds) < 2,
+        startedRow94?.EndAt is { } e94c ? $"{e94c:HH:mm:ss}" : "null");
+
+    await using (var db = factory94b.CreateDbContext())
+    {
+        var raw = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == dirtySeg94.Id);
+        Check("F4 读路径只改内存、不写库：库里这条段仍是开段（EndAt == null）", raw.EndAt is null);
+    }
+
+    var dirtyRange94a = await usage94b.GetRangeAsync(day94, day94.AddDays(1));
+    await Task.Delay(1100);
+    var dirtyRange94b = await usage94b.GetRangeAsync(day94, day94.AddDays(1));
+    Check("F4 时间账不被脏段撑大：只算删除前的 3 秒、且不再随时间增长",
+        dirtyRange94a.WorkSeconds <= 10 && dirtyRange94b.WorkSeconds == dirtyRange94a.WorkSeconds,
+        $"{dirtyRange94a.WorkSeconds}s → {dirtyRange94b.WorkSeconds}s");
+    Check("F4 只有计时段、没有设备会话的一天：GetRangeAsync 不再抛异常（首末时刻退回计时段）",
+        dirtyRange94a.FirstAt is not null && dirtyRange94a.LastAt is not null,
+        $"{dirtyRange94a.FirstAt:HH:mm}–{dirtyRange94a.LastAt:HH:mm}");
+
+    var dirtyYesterday94 = await usage94b.GetRangeAsync(day94.AddDays(-1), day94);
+    Check("F4 昨天不被这条「已删但仍开着」的段撑大（跨天不泄漏）",
+        dirtyYesterday94.WorkSeconds == 0, $"{dirtyYesterday94.WorkSeconds}s");
+
+    var dirtyProfile94 = await profile94b.BuildAsync(day94);
+    Check("F4 画像「什么时候在状态」不被已删开段带偏（这段只算 3 秒，够不到出结论的门槛）",
+        dirtyProfile94.ActiveHours.Count == 0, $"hours={dirtyProfile94.ActiveHours.Count}");
+
+    // F3 清扫：再造一条「活着但在走」（保留开段）和一条「活着已停但残留开段」（要收）
+    var aliveRun94 = new Item
+    {
+        Id = Guid.NewGuid(),
+        Title = "冒烟94-活着在走",
+        Status = ItemStatus.InProgress,
+        RunningSince = now94.AddMinutes(-5),
+        CreatedAt = now94.AddMinutes(-5),
+        UpdatedAt = now94.AddMinutes(-5)
+    };
+    var aliveRunSeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(),
+        ItemId = aliveRun94.Id,
+        StartAt = now94.AddMinutes(-5),
+        EndAt = null,
+        CreatedAt = now94.AddMinutes(-5),
+        UpdatedAt = now94.AddMinutes(-5)
+    };
+    var aliveStopStart94 = dayBase94.AddHours(2);
+    var aliveStopDone94 = aliveStopStart94.AddMinutes(10);
+    var aliveStop94 = new Item
+    {
+        Id = Guid.NewGuid(),
+        Title = "冒烟94-活着已停-孤儿段",
+        Status = ItemStatus.Done,
+        RunningSince = null,
+        CompletedAt = aliveStopDone94,
+        CreatedAt = aliveStopStart94,
+        UpdatedAt = aliveStopDone94
+    };
+    var aliveStopSeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(),
+        ItemId = aliveStop94.Id,
+        StartAt = aliveStopStart94,
+        EndAt = null,
+        CreatedAt = aliveStopStart94,
+        UpdatedAt = aliveStopStart94
+    };
+    await using (var db = factory94b.CreateDbContext())
+    {
+        db.Items.AddRange(aliveRun94, aliveStop94);
+        db.WorkSegments.AddRange(aliveRunSeg94, aliveStopSeg94);
+        await db.SaveChangesAsync();
+    }
+
+    // 清扫前先量一次：此刻「脏的已删开段」按读防御只算 3 秒，
+    // 另外两条（活着在走 ~5 分钟、活着已停 10 分钟）是正常应该计入的。
+    var preSweepRange94 = await usage94b.GetRangeAsync(day94, day94.AddDays(1));
+
+    var sweepAt94 = now94.AddMinutes(1);
+    var swept94 = await items94b.SweepOrphanTimersAsync(sweepAt94);
+    Check("F3 启动兜底清扫：一次收掉「已删残留 RunningSince/开段」+「活着已停的孤儿开段」，活着在走的不动（改 3 行）",
+        swept94 == 3, $"swept={swept94}");
+
+    await using (var db = factory94b.CreateDbContext())
+    {
+        var dirtyRow = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == dirtyItem94.Id);
+        var dirtySeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == dirtySeg94.Id);
+        var aliveRunRow = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == aliveRun94.Id);
+        var aliveRunSeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == aliveRunSeg94.Id);
+        var aliveStopSeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == aliveStopSeg94.Id);
+        Check("F3 已删脏数据被收干净：RunningSince 清空、不置 AutoStoppedAt、段闭在 DeletedAt",
+            dirtyRow.RunningSince is null && dirtyRow.AutoStoppedAt is null
+            && dirtySeg.EndAt is { } dirtyEnd94 && Math.Abs((dirtyEnd94 - dirtyDeleted94).TotalSeconds) < 2,
+            $"{dirtySeg.EndAt:HH:mm:ss}");
+        Check("F3 活着且在走：开段保留（真在走的不能误伤）",
+            aliveRunRow.RunningSince is not null && aliveRunSeg.EndAt is null);
+        Check("F3 活着但已停的残留开段：停在 CompletedAt（不是 now）",
+            aliveStopSeg.EndAt is { } aliveEnd94 && Math.Abs((aliveEnd94 - aliveStopDone94).TotalSeconds) < 2,
+            $"{aliveStopSeg.EndAt:HH:mm:ss}");
+    }
+
+    var swept94b = await items94b.SweepOrphanTimersAsync(sweepAt94.AddMinutes(1));
+    Check("F3 清扫幂等：再跑一次一行不改（返回 0）", swept94b == 0, $"swept={swept94b}");
+
+    var afterSweepRange94 = await usage94b.GetRangeAsync(day94, day94.AddDays(1));
+    Check("F3 清扫前后时间账口径不变：只看得到正常时长（3 秒 + 10 分钟 + 5 分钟），没有 3 小时那种膨胀",
+        preSweepRange94.WorkSeconds < 1000
+        && afterSweepRange94.WorkSeconds >= preSweepRange94.WorkSeconds
+        && afterSweepRange94.WorkSeconds <= preSweepRange94.WorkSeconds + 10,
+        $"{preSweepRange94.WorkSeconds}s → {afterSweepRange94.WorkSeconds}s");
+
+    try { File.Delete(dbFile94b); } catch { }
+
+    // ---------- F2 退出结算 / 启动清理 不再被软删过滤器挡住 ----------
+    var dbFile94c = Path.Combine(Path.GetTempPath(), $"dm-smoke-timer94c-{Guid.NewGuid():N}.db");
+    var factory94c = new TestFactory(dbFile94c);
+    await using (var dbC = factory94c.CreateDbContext())
+    {
+        await dbC.Database.EnsureCreatedAsync();
+    }
+
+    var items94c = new ItemRepository(factory94c);
+
+    // ① 退出结算：一条已删但 RunningSince 还在 + 一条活着在走
+    var exitDelStart94 = now94.AddHours(-3);
+    var exitDelAt94 = exitDelStart94.AddSeconds(5);
+    var exitDelItem94 = new Item
+    {
+        Id = Guid.NewGuid(), Title = "冒烟94-退出结算-已删仍走", Status = ItemStatus.InProgress,
+        RunningSince = exitDelStart94, DeletedAt = exitDelAt94, CreatedAt = exitDelStart94, UpdatedAt = exitDelAt94
+    };
+    var exitDelSeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(), ItemId = exitDelItem94.Id, StartAt = exitDelStart94, EndAt = null,
+        CreatedAt = exitDelStart94, UpdatedAt = exitDelStart94
+    };
+    var exitLiveStart94 = now94.AddMinutes(-10);
+    var exitLiveItem94 = new Item
+    {
+        Id = Guid.NewGuid(), Title = "冒烟94-退出结算-活着在走", Status = ItemStatus.InProgress,
+        RunningSince = exitLiveStart94, CreatedAt = exitLiveStart94, UpdatedAt = exitLiveStart94
+    };
+    var exitLiveSeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(), ItemId = exitLiveItem94.Id, StartAt = exitLiveStart94, EndAt = null,
+        CreatedAt = exitLiveStart94, UpdatedAt = exitLiveStart94
+    };
+    await using (var db = factory94c.CreateDbContext())
+    {
+        db.Items.AddRange(exitDelItem94, exitLiveItem94);
+        db.WorkSegments.AddRange(exitDelSeg94, exitLiveSeg94);
+        await db.SaveChangesAsync();
+    }
+
+    var exitAt94 = now94.AddMinutes(1);
+    var settledExit94 = await items94c.SettleRunningAsync(exitAt94);
+    Check("F2 退出结算带 IgnoreQueryFilters：已删仍走的也收（返回 2，含已删项）",
+        settledExit94 == 2, $"settled={settledExit94}");
+
+    await using (var db = factory94c.CreateDbContext())
+    {
+        var delRow = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == exitDelItem94.Id);
+        var delSeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == exitDelSeg94.Id);
+        var liveRow = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == exitLiveItem94.Id);
+        var liveSeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == exitLiveSeg94.Id);
+        Check("F2 退出结算：已删项停在 min(退出时刻, DeletedAt)，清 RunningSince、不置 AutoStoppedAt",
+            delRow.RunningSince is null && delRow.AutoStoppedAt is null
+            && delSeg.EndAt is { } delEnd94 && Math.Abs((delEnd94 - exitDelAt94).TotalSeconds) < 2,
+            $"{delSeg.EndAt:HH:mm:ss}");
+        Check("F2 退出结算：活项照旧停在退出时刻、不置 AutoStoppedAt",
+            liveRow.RunningSince is null && liveRow.AutoStoppedAt is null
+            && liveSeg.EndAt is { } liveEnd94 && Math.Abs((liveEnd94 - exitAt94).TotalSeconds) < 2,
+            $"{liveSeg.EndAt:HH:mm:ss}");
+    }
+
+    // ② 启动清理：一条已删且起点早于本次启动 + 一条活着且起点早于本次启动
+    var processStart94 = now94.AddMinutes(2);
+    var staleDelStart94 = processStart94.AddHours(-3);
+    var staleDelAt94 = staleDelStart94.AddSeconds(5);
+    var staleDelItem94 = new Item
+    {
+        Id = Guid.NewGuid(), Title = "冒烟94-启动清理-已删", Status = ItemStatus.InProgress,
+        RunningSince = staleDelStart94, DeletedAt = staleDelAt94, CreatedAt = staleDelStart94, UpdatedAt = staleDelAt94
+    };
+    var staleDelSeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(), ItemId = staleDelItem94.Id, StartAt = staleDelStart94, EndAt = null,
+        CreatedAt = staleDelStart94, UpdatedAt = staleDelStart94
+    };
+    var staleLiveStart94 = processStart94.AddHours(-10);
+    var staleLiveItem94 = new Item
+    {
+        Id = Guid.NewGuid(), Title = "冒烟94-启动清理-活着", Status = ItemStatus.InProgress,
+        RunningSince = staleLiveStart94, ActualMinutes = 20, CreatedAt = staleLiveStart94, UpdatedAt = staleLiveStart94
+    };
+    var staleLiveSeg94 = new WorkSegment
+    {
+        Id = Guid.NewGuid(), ItemId = staleLiveItem94.Id, StartAt = staleLiveStart94, EndAt = null,
+        CreatedAt = staleLiveStart94, UpdatedAt = staleLiveStart94
+    };
+    await using (var db = factory94c.CreateDbContext())
+    {
+        db.Items.AddRange(staleDelItem94, staleLiveItem94);
+        db.WorkSegments.AddRange(staleDelSeg94, staleLiveSeg94);
+        await db.SaveChangesAsync();
+    }
+
+    var lastActivity94 = processStart94.AddHours(-2);
+    var settledStale94 = await items94c.SettleStaleRunningAsync(processStart94, lastActivity94);
+    Check("F2 启动清理带 IgnoreQueryFilters：已删遗留也收（返回 2，含已删项）",
+        settledStale94 == 2, $"settled={settledStale94}");
+
+    await using (var db = factory94c.CreateDbContext())
+    {
+        var delRow = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == staleDelItem94.Id);
+        var delSeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == staleDelSeg94.Id);
+        var liveRow = await db.Items.IgnoreQueryFilters().FirstAsync(x => x.Id == staleLiveItem94.Id);
+        var liveSeg = await db.WorkSegments.IgnoreQueryFilters().FirstAsync(x => x.Id == staleLiveSeg94.Id);
+        Check("F2 启动清理：已删项停在 min(最后活动, DeletedAt)、不置 AutoStoppedAt",
+            delRow.RunningSince is null && delRow.AutoStoppedAt is null
+            && delSeg.EndAt is { } delStaleEnd94 && Math.Abs((delStaleEnd94 - staleDelAt94).TotalSeconds) < 2,
+            $"{delSeg.EndAt:HH:mm:ss}");
+        Check("F2 启动清理：活项照旧结到「最后一次在电脑前」并留 AutoStoppedAt 痕迹（20 + 8h = 500 分钟）",
+            liveRow.RunningSince is null
+            && liveRow.AutoStoppedAt is { } autoStopped94 && Math.Abs((autoStopped94 - lastActivity94).TotalSeconds) < 2
+            && liveRow.ActualMinutes == 500
+            && liveSeg.EndAt is { } liveStaleEnd94 && Math.Abs((liveStaleEnd94 - lastActivity94).TotalSeconds) < 2,
+            $"Actual={liveRow.ActualMinutes} AutoStopped={liveRow.AutoStoppedAt:HH:mm}");
+    }
+
+    try { File.Delete(dbFile94c); } catch { }
+
+    // ---------- 接线守卫 ----------
+    var src94 = FindSrcRoot();
+    string Read94(string rel) => src94 is null ? "" : ReadSource(src94, rel);
+
+    var misc94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Misc.cs"));
+    var daily94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Daily.cs"));
+    var timer94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Timer.cs"));
+    var status94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Status.cs"));
+    var undo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ActionLogRepository.cs"));
+    var maui94 = Read94(Path.Combine("DayManager.App", "MauiProgram.cs"));
+    var workRepo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "WorkSegmentRepository.cs"));
+    var profileRepo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ProfileRepository.cs"));
+    var usageRepo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+
+    Check("F1 接线：SoftDeleteAsync 两处（链上 + 当前）/ SetDailyAsync leftovers / ActionLog 撤销 都走停表 helper",
+        misc94.Contains("StopTimerIfRunningAsync") && misc94.Split("StopTimerIfRunningAsync").Length == 3
+        && daily94.Contains("StopTimerIfRunningAsync")
+        && undo94.Contains("StopTimerIfRunningAsync"));
+    Check("F1 接线：StopTimerIfRunningAsync 存在；CloseSegmentsAsync 忽略软删过滤器（被软删的开段也一起收）",
+        timer94.Contains("StopTimerIfRunningAsync(")
+        && status94.Contains("CloseSegmentsAsync")
+        && status94.Contains("IgnoreQueryFilters"));
+    Check("F2 接线：SettleRunningAsync / SettleStaleRunningAsync 都带 IgnoreQueryFilters",
+        timer94.Contains("SettleRunningAsync") && timer94.Contains("SettleStaleRunningAsync")
+        && Regex.Matches(timer94, @"IgnoreQueryFilters").Count >= 2);
+    Check("F3 接线：MauiProgram.SettleStaleTimers 在启动结算之后调 SweepOrphanTimersAsync（独立 catch、有日志）",
+        maui94.Contains("SweepOrphanTimersAsync")
+        && maui94.IndexOf("SettleStaleRunningAsync", StringComparison.Ordinal) >= 0
+        && maui94.IndexOf("SweepOrphanTimersAsync", StringComparison.Ordinal)
+           > maui94.IndexOf("SettleStaleRunningAsync", StringComparison.Ordinal)
+        && maui94.Contains("启动清扫孤儿计时"));
+    Check("F4 接线：WorkSegmentRepository / ProfileRepository 都走 OpenSegmentEndResolver，UsageRepository 不再回退 now",
+        workRepo94.Contains("OpenSegmentEndResolver")
+        && profileRepo94.Contains("OpenSegmentEndResolver")
+        && !usageRepo94.Contains("EndAt ?? DateTimeOffset.Now")
+        && usageRepo94.Contains("s.EndAt ?? s.StartAt"));
 }
 
 Console.WriteLine();

@@ -2,10 +2,8 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:DayManager.App.ViewModels"
-             xmlns:entities="clr-namespace:DayManager.Core.Entities"
              x:Class="DayManager.App.TimePage"
              x:DataType="vm:TimeViewModel"
-             Shell.NavBarIsVisible="False"
              Title="时间">
 
     <!--
@@ -26,6 +24,11 @@
       一进来就把"你今天刷了两小时"摆在最显眼的地方，
       结果是人不敢打开这一页 —— 而不看的统计等于没做。
       收起不是隐藏：按钮就在摘要卡片里，想看的人一次点击就到。
+
+      【页头（2026-12-15 UI 瘦身，B3）】
+      不再隐藏 Shell 导航栏：页头统一用 Shell 标题栏显示「时间」，
+      和对话 / 日程 / 大任务 / 我 / 设置一致；页内没有再放一遍大标题，
+      所以这里没有标题要删、也没有空位要补。
       ============================================================
     -->
 
@@ -161,10 +164,14 @@
                                Style="{StaticResource Caption}" />
 
                         <!-- 【2026-12-12】给那个大数字一句人话。
-                             走查时问的是「50 分钟是什么时间？」——屏幕前？有效工作？ -->
-                        <Label Text="上面是「有记录的时间」：屏幕前 + 你按了启动的任务计时。没开电脑、也没计时的时段不在这里。"
+                             走查时问的是「50 分钟是什么时间？」——屏幕前？有效工作？
+                             【2026-12-15 UI 瘦身】常驻正文只留口径本身；完整解释
+                             （「有记录的时间」包括什么、哪些时段不算）收进 tooltip，
+                             需要时悬停能看到，不用每天在摘要卡上占位置。 -->
+                        <Label Text="只算屏幕前 + 按了计时的时间。"
                                Style="{StaticResource Caption}"
-                               Opacity="0.75" />
+                               Opacity="0.75"
+                               ToolTipProperties.Text="上面是「有记录的时间」：屏幕前 + 你按了启动的任务计时。没开电脑、也没计时的时段不在这里。" />
 
                         <!-- 【2026-12-12】娱乐时长直接显示，不再收在「看看娱乐时长」后面。
                              他之前就说过「显示吧」；一个要点一下才看得见的数，等于默认不想让他看。 -->
@@ -174,7 +181,11 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- 柱状图：日看 24 小时，周/月看每天，年看每月。 -->
+                <!-- 时间分配卡片：左边环图 + 分类时长，右边应用排行。
+                     【2026-12-15 UI 瘦身】柱状图早就不在页面上了（卡片右上角还悬着一个柱状图说明标签，
+                     VM 里也还在每次刷新白算一遍柱子数据）；这次把说明标签删掉、柱子数据一并清掉，
+                     【2026-12-18 整理】柱子画刷与柱子类型也已删；
+                     卡片里只留环图 / 分类 / 应用排行这三样还在用的东西。 -->
                 <Border Style="{StaticResource CardStyle}"
                         Padding="16,14">
                     <Border.StrokeShape>
@@ -182,19 +193,17 @@
                     </Border.StrokeShape>
 
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <Label Grid.Column="0"
                                    Text="时间分配"
                                    Style="{StaticResource CardTitle}"
                                    VerticalOptions="Center" />
-                            <Label Grid.Column="1"
-                                   Text="{Binding ChartCaption}"
-                                   Style="{StaticResource Caption}"
-                                   VerticalOptions="Center" />
                             <!-- 卡片右上角的「应用名单」。
                                  放在这里而不是行内，是因为它管的是"整份名单"，
-                                 和下面那几行"这一行是什么"不是一回事。 -->
-                            <Button Grid.Column="2"
+                                 和下面那几行"这一行是什么"不是一回事。
+                                 【2026-12-15 UI 瘦身】行内每行那个改分类按钮和它重复，
+                                 已删；现在这里是改分类的唯一入口。 -->
+                            <Button Grid.Column="1"
                                     Text="应用名单"
                                     Style="{StaticResource ChipButton}"
                                     WidthRequest="78"
@@ -245,11 +254,16 @@
                                 <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Apps}">
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate x:DataType="vm:AppUsageRow">
-                                            <!-- 名字 | 分类徽章 | 时长 | 标记。
+                                            <!-- 名字 | 分类徽章 | 时长。
                                                  徽章是这次补上的：只写"2 小时 20 分"看不出
                                                  这个应用到底算不算娱乐，而"算不算"才决定
-                                                 这 2 小时记在环图哪一段上。 -->
-                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                                 这 2 小时记在环图哪一段上。
+                                                 【2026-12-15 UI 瘦身】行内那个改分类按钮删掉：
+                                                 它和右上角「应用名单」重复，而且那个 30 高的按钮
+                                                 把每一行都撑得又高又松。改分类统一去名单里改。
+                                                 汇总行把用时写进名字里，所以时长那一列留空、
+                                                 不占位置（HasDuration）。 -->
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                                 <Label Text="{Binding Name}" FontSize="13" LineBreakMode="TailTruncation" VerticalOptions="Center" />
                                                 <Border Grid.Column="1"
                                                         Padding="4,0"
@@ -264,8 +278,11 @@
                                                            TextColor="{Binding BadgeColor}"
                                                            FontSize="10" />
                                                 </Border>
-                                                <Label Grid.Column="2" Text="{Binding DurationText}" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                                <Button Grid.Column="3" Text="标记" Style="{StaticResource ChipButton}" IsVisible="{Binding CanMark}" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=MarkAppCommand}" CommandParameter="{Binding .}" />
+                                                <Label Grid.Column="2"
+                                                       Text="{Binding DurationText}"
+                                                       IsVisible="{Binding HasDuration}"
+                                                       Style="{StaticResource Caption}"
+                                                       VerticalOptions="Center" />
                                             </Grid>
                                         </DataTemplate>
                                     </BindableLayout.ItemTemplate>
@@ -343,7 +360,7 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="应用名单" Style="{StaticResource CardTitle}" FontSize="15" />
 
-                    <Label Text="这里定了哪些应用算娱乐、哪些算工作——环图、娱乐时长和 AI 看到的数都按它算。四个按钮：工作 / 娱乐 / 不算（明确不管它）/ 跟随（按内置名单猜）。"
+                    <Label Text="环图、娱乐时长和 AI 都按这里算。"
                            Style="{StaticResource Caption}" />
 
                     <Label Text="这段时间还没有用过的应用。"
@@ -407,11 +424,14 @@
                                             </Button.Triggers>
                                         </Button>
 
+                                        <!-- 【2026-12-15 UI 瘦身】按钮文字改成「默认」：
+                                             "默认"= 没手动标过时按内置名单猜；
+                                             解释放在 tooltip 里（保留"按内置名单"的说法）。 -->
                                         <Button Grid.Column="4"
-                                                Text="跟随"
+                                                Text="默认"
                                                 Style="{StaticResource ChipButton}"
                                                 WidthRequest="52"
-                                                ToolTipProperties.Text="跟随名单：删掉手动标记，回到「由内置名单猜」"
+                                                ToolTipProperties.Text="默认：按内置名单猜（清掉手动选过的分类，回到没标过的状态）"
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppFollowListCommand}"
                                                 CommandParameter="{Binding .}">
                                             <Button.Triggers>

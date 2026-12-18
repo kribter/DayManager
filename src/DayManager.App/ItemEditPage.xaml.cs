@@ -1,12 +1,17 @@
-﻿using DayManager.Core.Entities;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Data.Repositories;
 using DayManager.App.Services.Data;
 
+#if WINDOWS
+using WinCalendarDateChangedEventArgs = Microsoft.UI.Xaml.Controls.CalendarDatePickerDateChangedEventArgs;
+using WinCalendarDatePicker = Microsoft.UI.Xaml.Controls.CalendarDatePicker;
+#endif
+
 namespace DayManager.App;
 
 /// <summary>
-/// 任务详情/新建弹窗：形态 / 标题 / 日期时间 / 备注 / 预计用时 / 重要星标。
+/// 任务详情/新建弹窗：形态 / 标题 / 日期时间 / 备注 / 预计时长（分钟） / 重要星标。
 /// item 传 null = 新建（标题「新建」、按钮「创建」）；传 item = 编辑（「详情」/「保存」）。
 /// 时间用输入框样式的 Label 点选（空置灰）；标题必填，空则不让创建。
 /// </summary>
@@ -14,9 +19,9 @@ public partial class ItemEditPage : ContentPage
 {
     private static readonly string[] HourOptions = BuildOptions(0, 23, 1);
     private static readonly string[] MinuteOptions = BuildOptions(0, 55, 5);
-    // 后三个都是"重复"，区别只在 RRule（设计定稿 B5）：
+    // 选项用清单里的形态词（一次 / 期限 / 每天）；后三个都是"重复"，区别只在 RRule（设计定稿 B5）：
     // 界面不新增形态词，只在「每天」旁边多给两个预设。
-    private static readonly string[] ShapeOptions = { "一次", "截止日", "每天", "工作日", "周末" };
+    private static readonly string[] ShapeOptions = { "一次", "期限", "每天", "工作日", "周末" };
 
     private readonly IItemStore _items;
     private readonly Guid? _itemId;
@@ -29,6 +34,19 @@ public partial class ItemEditPage : ContentPage
         _onSaved = onSaved;
 
         ShapePicker.ItemsSource = ShapeOptions;
+
+#if WINDOWS
+        // Windows 上让日期显示成「1月4日」（原因见 HookWindowsDateFormat）。
+        DayPicker.HandlerChanged += (_, _) => HookWindowsDateFormat();
+        DayPicker.Loaded += (_, _) => HookWindowsDateFormat();
+        DayPicker.DateSelected += (_, _) =>
+        {
+            Microsoft.Maui.Controls.Application.Current?.Dispatcher.Dispatch(HookWindowsDateFormat);
+        };
+#else
+        // 其它平台（Android）：.NET 格式串原生生效，日期统一显示成「1月4日」。
+        DayPicker.Format = "M月d日";
+#endif
 
         if (item is null)
         {
@@ -130,14 +148,14 @@ public partial class ItemEditPage : ContentPage
             return;
         }
 
-        // 预计分钟：留空=不估；填了必须是正整数，否则报错而不是静默吞掉。
+        // 预计时长（分钟，输入框后面有固定后缀）：留空=不估；填了必须是正整数，否则报错而不是静默吞掉。
         int? estimate = null;
         var estimateText = EstimateEntry.Text?.Trim() ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(estimateText))
         {
             if (!int.TryParse(estimateText, out var m) || m <= 0)
             {
-                await DisplayAlertAsync("预计时间不对", "预计分钟填个正整数，或者留空", "好");
+                await DisplayAlertAsync("预计时间不对", "预计时长填个正整数，或者留空", "好");
                 return;
             }
 
@@ -224,4 +242,39 @@ public partial class ItemEditPage : ContentPage
 
         return new TimeSpan(h, m, 0);
     }
+
+#if WINDOWS
+    /// <summary>
+    /// Windows 上日期显示成「1月4日」用的平台模板（WinUI CalendarDatePicker 的写法）。
+    ///
+    /// 【为什么 Windows 要自己设一遍模板】
+    /// MAUI 在 Windows 上会把 .NET 格式串转成 WinUI 模板，但它只认 d / M / y 和
+    /// `-` `.` `/` 空格分隔的写法：`M月d日` 整段被当成"含 d 的一段"，结果只剩日期
+    /// （显示成「4」），月份和「月 / 日」都会丢。所以 Android 那边用 .NET 格式串
+    /// `M月d日`；Windows 这边在处理器接上后直接把平台模板写成
+    /// `{month.integer}月{day.integer}日`，与别处的「1月4日」对齐。
+    /// </summary>
+    private const string WindowsDateFormat = "{month.integer}月{day.integer}日";
+
+    /// <summary>把 Windows 平台控件的日期模板写回「1月4日」，并挂上用户选完日期后的重写。</summary>
+    private void HookWindowsDateFormat()
+    {
+        if (DayPicker.Handler?.PlatformView is not WinCalendarDatePicker picker)
+        {
+            return;
+        }
+
+        picker.DateFormat = WindowsDateFormat;
+
+        // 用户选完日期时，MAUI 的映射会按 Format 把模板重置掉；
+        // 它的订阅在处理器连接时就挂好了、比这里早，所以这里后执行，能把模板再写回来。
+        picker.DateChanged -= OnWindowsDateChanged;
+        picker.DateChanged += OnWindowsDateChanged;
+    }
+
+    private void OnWindowsDateChanged(WinCalendarDatePicker sender, WinCalendarDateChangedEventArgs args)
+    {
+        sender.DateFormat = WindowsDateFormat;
+    }
+#endif
 }

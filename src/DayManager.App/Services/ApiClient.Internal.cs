@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Headers;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -35,11 +35,11 @@ public partial class ApiClient
         try
         {
             var dto = JsonSerializer.Deserialize<AgentTurn>(body, ReadOpts);
-            return dto ?? AgentTurn.Fail("后端返回的内容是空的。");
+            return dto ?? AgentTurn.Fail("AI 服务返回的内容是空的。");
         }
         catch (JsonException ex)
         {
-            return AgentTurn.Fail($"解析后端返回内容失败：{ex.Message}");
+            return AgentTurn.Fail($"解析 AI 服务返回内容失败：{ex.Message}");
         }
     }
 
@@ -68,10 +68,10 @@ public partial class ApiClient
     {
         if (ex is TaskCanceledException)
         {
-            return $"请求超时。后端地址是 {_settings.BaseUrl}，确认服务在跑，且这个地址能访问。";
+            return $"请求超时。AI 服务地址是 {_settings.BaseUrl}，确认服务在跑，且这个地址能访问。";
         }
 
-        return $"连不上服务器（{_settings.BaseUrl}）。后端没启动，或者地址不对。";
+        return $"连不上 AI 服务（{_settings.BaseUrl}）。服务没启动，或者地址不对。";
     }
 
     /// <param name="tokenSent">
@@ -96,12 +96,12 @@ public partial class ApiClient
                 "客户端没有配置 token。检查 F:\\DayManager\\data\\client.json 里有没有 token 字段，"
                 + "以及它是否被真正读到了。",
 
-            401 => "token 不对。客户端填的令牌要和后端 appsettings.Local.json 里的 Auth:Token 完全一致，"
+            401 => "token 不对。客户端填的令牌要和 AI 服务的 appsettings.Local.json 里的 Auth:Token 完全一致，"
                    + "注意别多复制了空格或换行。",
 
             403 => "没有权限。" + serverMessage,
             503 => "服务器还没配好：" + serverMessage,
-            502 or 504 => "后端连 AI 供应商失败：" + serverMessage,
+            502 or 504 => "服务连 AI 供应商失败：" + serverMessage,
             _ => $"服务器返回 {statusCode}。{serverMessage}"
         };
     }

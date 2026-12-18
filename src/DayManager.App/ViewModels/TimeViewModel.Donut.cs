@@ -1,13 +1,4 @@
-﻿using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
-using DayManager.Core.Entities;
-using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Profile;
+﻿using DayManager.Core.Enums;
 using DayManager.Data.Repositories;
 
 namespace DayManager.App.ViewModels;

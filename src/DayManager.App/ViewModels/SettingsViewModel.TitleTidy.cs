@@ -13,7 +13,8 @@ namespace DayManager.App.ViewModels;
 /// 【这一块在做什么】
 /// 20 字标题规则只管住了 AI 新生成的；以前存下来的、手动建的长标题没人管（真机上一条 32 字占三行）。
 /// 这里做「存量清理」：扫出超过 20 字的标题 → 请后端让 AI 拆成「短标题 + 备注」→
-/// **逐条列出、默认采用、可点「跳过」→ 点「应用所选」才真的改库**。
+/// **逐条列出、默认采用：行尾按钮显示动作（「跳过」= 不采用，「采用」= 恢复）→
+/// 点「应用所选」才真的改库**。
 ///
 /// 【为什么入口在设置页而不是日程页】
 /// 这是一次性的清理工具，不是每天要点的东西；放日程页会占掉本来就紧的清单空间。
@@ -53,7 +54,7 @@ public partial class SettingsViewModel
 
         if (_api is null)
         {
-            TidyStatusText = "没连上后端，整理不了。";
+            TidyStatusText = "没连上 AI 服务，整理不了。";
             return;
         }
 
@@ -114,7 +115,7 @@ public partial class SettingsViewModel
             }
 
             IsTidyTitlesOpen = true;
-            TidyStatusText = $"AI 给了 {TidyRows.Count} 条建议，逐条看一下再应用。";
+            TidyStatusText = $"AI 给了 {TidyRows.Count} 条建议，逐条看一下再点「应用所选」。";
             UpdateTidyApplyText();
         }
         catch (Exception ex)
@@ -128,7 +129,7 @@ public partial class SettingsViewModel
         }
     }
 
-    /// <summary>浮层里点一行上的「采用 / 跳过」。</summary>
+    /// <summary>浮层里点一行上的「跳过 / 采用」（按钮显示的是动作：默认全选所以显示「跳过」）。</summary>
     [RelayCommand]
     private void ToggleTidyRow(TidyProposalRow row)
     {

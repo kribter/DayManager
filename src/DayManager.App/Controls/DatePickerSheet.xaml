@@ -66,9 +66,15 @@
                 <Label Text="打算什么时候做完？"
                        Style="{StaticResource Caption}" />
 
-                <DatePicker Date="{Binding SelectedDate, Source={x:Reference Root}, Mode=TwoWay}"
+                <!-- 日期格式同编辑弹窗：显示成「12月15日」。
+                     Windows 上 MAUI 不认中文格式串（会把 M月d日 整段吃掉，只剩日），
+                     所以这里留一个 Windows 认得的写法当兜底，由 DatePickerSheet.xaml.cs 在
+                     处理器接上后把平台模板写成「{month.integer}月{day.integer}日」；
+                     Android 那边用 .NET 格式串 M月d日 dddd。 -->
+                <DatePicker x:Name="DayPicker"
+                            Date="{Binding SelectedDate, Source={x:Reference Root}, Mode=TwoWay}"
                             MinimumDate="{Binding MinimumDate, Source={x:Reference Root}}"
-                            Format="yyyy年M月d日 dddd"
+                            Format="yyyy-MM-dd"
                             FontSize="15"
                             HorizontalOptions="Fill" />
 
@@ -101,9 +107,9 @@
                 </FlexLayout>
 
                 <HorizontalStackLayout Spacing="8" HorizontalOptions="End">
-                    <!-- 「还没定」不是「取消」：前者会真的把日期清掉，后者什么都不做。
+                    <!-- 「不设日期」不是「取消」：前者会真的把日期清掉，后者什么都不做。
                          两个按钮并排放，措辞必须让区别一眼看得见。 -->
-                    <Button Text="还没定"
+                    <Button Text="不设日期"
                             Style="{StaticResource ChipButton}"
                             ToolTipProperties.Text="清掉目标日期"
                             Command="{Binding ClearCommand, Source={x:Reference Root}}" />

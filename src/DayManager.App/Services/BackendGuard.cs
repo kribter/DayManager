@@ -27,13 +27,6 @@ public sealed class BackendGuard
     public string DisplayAddress => _launcher.DisplayAddress;
 
     /// <summary>
-    /// 确保后端可用，返回结果。
-    /// </summary>
-    /// <param name="onStatus">
-    /// 过程中的状态回调："后端没在跑，正在启动……"这类话要说给用户听，
-    /// 否则他看到的是点了按钮之后界面毫无反应，只能猜是不是卡住了。
-    /// </param>
-    /// <summary>
     /// 同一时刻只允许一次"确保后端"在跑。
     ///
     /// 【为什么需要它（2026-12-05）】启动时有两处会同时调：MauiProgram 的预热和
@@ -43,6 +36,13 @@ public sealed class BackendGuard
     /// </summary>
     private readonly SemaphoreSlim _startGate = new(1, 1);
 
+    /// <summary>
+    /// 确保后端可用，返回结果。
+    /// </summary>
+    /// <param name="onStatus">
+    /// 过程中的状态回调："AI 服务没在跑，正在启动……"这类话要说给用户听，
+    /// 否则他看到的是点了按钮之后界面毫无反应，只能猜是不是卡住了。
+    /// </param>
     public async Task<HealthResult> EnsureAsync(
         Action<string>? onStatus = null,
         CancellationToken cancellationToken = default)
@@ -68,11 +68,11 @@ public sealed class BackendGuard
         if (_launcher.CanAutoStart
             && !await _launcher.IsListeningAsync(TimeSpan.FromMilliseconds(400)))
         {
-            onStatus?.Invoke("后端没在跑，正在启动……");
+            onStatus?.Invoke("AI 服务没在跑，正在启动……");
 
             if (!_launcher.TryStart(out var startError))
             {
-                return HealthResult.Fail($"没能自动启动后端：{startError}");
+                return HealthResult.Fail($"没能自动启动 AI 服务：{startError}");
             }
 
             var (started, health) = await WaitAsync(onStatus, cancellationToken);
@@ -80,7 +80,7 @@ public sealed class BackendGuard
             return started
                 ? health
                 : HealthResult.Fail(
-                    $"后端启动了但一直没响应（{_launcher.DisplayAddress}）。"
+                    $"AI 服务启动了但一直没响应（{_launcher.DisplayAddress}）。"
                     + "直接用 start.bat 启动可以看到它的报错。");
         }
 
@@ -112,7 +112,7 @@ public sealed class BackendGuard
 
             if (i > 0)
             {
-                onStatus?.Invoke($"后端正在启动……（已等 {i} 秒）");
+                onStatus?.Invoke($"AI 服务正在启动……（已等 {i} 秒）");
             }
 
             health = await _api.GetHealthAsync(cancellationToken);

@@ -101,7 +101,53 @@ public partial class SettingsViewModel : ObservableObject
         // 设置从库里读一次（构造函数不能 await，后台跑）。
         // 【为什么不再按"有没有干预/主动开口"来条件加载】2026-12-05 起「一天从几点开始」
         // 是一张独立的系统卡，任何平台都要能改——它不属于那两个可选服务。
+        // 上次停在哪一段是视图偏好（Preferences），构造函数里同步回显即可。
+        RestoreTab();
         _ = LoadPolicyAsync();
+    }
+
+    // ==================== 三段 tab（2026-12-15 UI 瘦身） ====================
+
+    /// <summary>
+    /// 设置页从一条长卷拆成三段：AI / 提醒与时间 / 数据与系统，每段只显示自己的卡。
+    /// 上次停在哪一段记在 Preferences 里——这只是视图偏好，不算一个新的设置项。
+    /// </summary>
+    private const string SettingsTabKey = "ui.settingsTab";
+
+    private const string TabAi = "ai";
+    private const string TabReminders = "reminders";
+    private const string TabDataSystem = "dataSystem";
+
+    [ObservableProperty]
+    public partial bool IsAiTab { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsRemindersTab { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDataSystemTab { get; set; }
+
+    /// <summary>切到某一段，并记住这次的选择（下次打开还停在这里）。</summary>
+    [RelayCommand]
+    private void SelectTab(string value)
+    {
+        var tab = NormalizeTab(value);
+        ApplyTab(tab);
+        Preferences.Default.Set(SettingsTabKey, tab);
+    }
+
+    /// <summary>打开设置页时回到上次停的那一段；没记过（或记录坏了）就回到 AI。</summary>
+    private void RestoreTab() => ApplyTab(NormalizeTab(Preferences.Default.Get(SettingsTabKey, TabAi)));
+
+    /// <summary>只认三个值；CommandParameter 永远来自 XAML 的字符串，认不出来就当 AI。</summary>
+    private static string NormalizeTab(string value) =>
+        value == TabReminders || value == TabDataSystem ? value : TabAi;
+
+    private void ApplyTab(string tab)
+    {
+        IsAiTab = tab == TabAi;
+        IsRemindersTab = tab == TabReminders;
+        IsDataSystemTab = tab == TabDataSystem;
     }
 
     // ==================== AI 接入（密钥） ====================
@@ -163,7 +209,7 @@ public partial class SettingsViewModel : ObservableObject
 
         if (_api is null)
         {
-            AiStatusText = "后端还没连上，稍等几秒再试。";
+            AiStatusText = "AI 服务还没连上，稍等几秒再试。";
             return;
         }
 
@@ -192,7 +238,7 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             AiStatusOk = false;
-            AiStatusText = "连不上后端。";
+            AiStatusText = "连不上 AI 服务。";
             CrashLogger.Write("测试 AI 密钥", ex);
         }
         finally
@@ -369,10 +415,7 @@ public partial class SettingsViewModel : ObservableObject
             // 刚读出来就被排了一次自动存，那是把已经存好的东西再写一遍。撤掉。
             _personaSaveCts?.Cancel();
             _understandingSaveCts?.Cancel();
-            IsCloseToTray = closeToTray;
-
-            // 托盘那边马上要知道：它在任何界面操作之前就得按这个偏好拦住"关闭"。
-            _shell?.SetCloseToTray(IsCloseToTray);
+            LoadCloseToTray(closeToTray);
 
             // 密钥属于"连接设置"，不进 policy_settings：那张表在数据库里，
             // 而数据库是要能被拷给别人看数据的——密钥绝不能搭这趟车。
@@ -382,14 +425,10 @@ public partial class SettingsViewModel : ObservableObject
             SearchKeyInput = _ai.SearchApiKey;
             AiStatusOk = _ai.HasKey;
             AiStatusText = _ai.HasKey
-                ? $"已保存（{AiSettings.Mask(_ai.ApiKey)}）。回对话页说句话就是它在回答。"
+                ? $"已保存（{AiSettings.Mask(_ai.ApiKey)}）。"
                 : "还没填密钥，AI 现在没法回答。";
 
-            if (_autoStart is not null)
-            {
-                IsAutoStartSupported = _autoStart.IsSupported;
-                IsAutoStartOn = _autoStart.IsEnabled;
-            }
+            LoadAutoStart();
         }
         catch (Exception ex)
         {

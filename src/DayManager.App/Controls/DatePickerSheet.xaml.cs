@@ -1,5 +1,10 @@
 using System.Windows.Input;
 
+#if WINDOWS
+using WinCalendarDateChangedEventArgs = Microsoft.UI.Xaml.Controls.CalendarDatePickerDateChangedEventArgs;
+using WinCalendarDatePicker = Microsoft.UI.Xaml.Controls.CalendarDatePicker;
+#endif
+
 namespace DayManager.App.Controls;
 
 /// <summary>
@@ -22,7 +27,48 @@ public partial class DatePickerSheet : ContentView
     public DatePickerSheet()
     {
         InitializeComponent();
+
+#if WINDOWS
+        // 与编辑弹窗同一个做法：Windows 上 MAUI 不认中文格式串（M月d日 会被整段吃掉），
+        // 处理器接上后直接写 WinUI 的日期模板；之后每次用户选日期再写回。
+        DayPicker.HandlerChanged += (_, _) => HookWindowsDateFormat();
+        DayPicker.Loaded += (_, _) => HookWindowsDateFormat();
+        DayPicker.DateSelected += (_, _) =>
+        {
+            Microsoft.Maui.Controls.Application.Current?.Dispatcher.Dispatch(HookWindowsDateFormat);
+        };
+#else
+        // 其它平台（Android）：.NET 格式串原生生效，显示成「12月15日 星期二」。
+        DayPicker.Format = "M月d日 dddd";
+#endif
     }
+
+#if WINDOWS
+    /// <summary>
+    /// Windows 上日期显示成「12月15日」用的平台模板（WinUI CalendarDatePicker 的写法）。
+    /// 原因同 ItemEditPage.xaml.cs：MAUI 只认 d/M/y + 分隔符，中文格式串会丢掉月和「月/日」。
+    /// </summary>
+    private const string WindowsDateFormat = "{month.integer}月{day.integer}日";
+
+    private void HookWindowsDateFormat()
+    {
+        if (DayPicker.Handler?.PlatformView is not WinCalendarDatePicker picker)
+        {
+            return;
+        }
+
+        picker.DateFormat = WindowsDateFormat;
+
+        // MAUI 的映射会按 Format 重置模板（它的订阅更早），所以这里后执行、再写回来。
+        picker.DateChanged -= OnWindowsDateChanged;
+        picker.DateChanged += OnWindowsDateChanged;
+    }
+
+    private void OnWindowsDateChanged(WinCalendarDatePicker sender, WinCalendarDateChangedEventArgs args)
+    {
+        sender.DateFormat = WindowsDateFormat;
+    }
+#endif
 
     /// <summary>面板标题：正在给哪个项目改日期。</summary>
     public static readonly BindableProperty TitleProperty = BindableProperty.Create(
@@ -75,7 +121,7 @@ public partial class DatePickerSheet : ContentView
         set => SetValue(ConfirmCommandProperty, value);
     }
 
-    /// <summary>「还没定」：把目标日期清空。</summary>
+    /// <summary>「不设日期」：把目标日期清空。</summary>
     public static readonly BindableProperty ClearCommandProperty = BindableProperty.Create(
         nameof(ClearCommand), typeof(ICommand), typeof(DatePickerSheet));
 

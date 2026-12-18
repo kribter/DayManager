@@ -1,5 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.App.Drawables;
 using DayManager.App.Services;
 using DayManager.Core.Ai;
@@ -15,6 +14,11 @@ namespace DayManager.App.ViewModels;
 ///
 /// 【为什么拆】2026-12-02：一个类上千行之后，改一处要先把整个文件读一遍。
 /// 分部类不改任何调用点，只换文件位置。
+///
+/// 【2026-12-15 UI 瘦身】原来三个「状态按钮」改成两个开关行
+/// （开机自启 / 关窗口时藏到托盘）：和娱乐、起身、主动开口那几张卡一样用开关，
+/// 不用再从按钮文案里读"现在到底是开还是关"；那个立即藏托盘的一次性按钮
+/// 不是设置项，删掉。
 /// </summary>
 public partial class SettingsViewModel
 {
@@ -29,20 +33,81 @@ public partial class SettingsViewModel
     /// </summary>
     public bool HasShellControls => _shell?.IsSupported == true;
 
-    /// <summary>注册表里现在登记了没有。</summary>
+    /// <summary>正在把库/服务里的值回显到开关上：这时不要反过来写注册表或落库。</summary>
+    private bool _suppressSystemSave;
+
+    // ---------- 开机自启 ----------
+
+    /// <summary>注册表里现在登记了没有。开关一动就写注册表，写完再按真实状态回显。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AutoStartText))]
     public partial bool IsAutoStartOn { get; set; }
 
-    /// <summary>改不了自启时要说清为什么，而不是让按钮看起来像坏了。</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AutoStartText))]
-    public partial bool IsAutoStartSupported { get; set; }
+    partial void OnIsAutoStartOnChanged(bool value)
+    {
+        if (_suppressSystemSave)
+        {
+            return;
+        }
 
-    public string AutoStartText =>
-        IsAutoStartSupported
-            ? (IsAutoStartOn ? "开机自启：开" : "开机自启：关")
-            : "开机自启：当前不能设置";
+        _ = ApplyAutoStartAsync(value);
+    }
+
+    /// <summary>
+    /// 按开关的目标值登记 / 取消开机自启。
+    ///
+    /// 【为什么失败要弹框而不是静默】
+    /// 写注册表失败（权限、被策略软件拦、不是从 exe 启动）不会自己好转；
+    /// 开关自己弹回去却不解释，用户只会以为"点了没反应"。
+    /// 失败时把开关拨回服务里的真实状态，不让它停在一个假的开/关上。
+    /// </summary>
+    private async Task ApplyAutoStartAsync(bool enabled)
+    {
+        if (_autoStart is null)
+        {
+            SyncAutoStartFromService();
+            return;
+        }
+
+        try
+        {
+            if (!_autoStart.TrySetEnabled(enabled, out var error))
+            {
+                SyncAutoStartFromService();
+                await ShowMessageAsync("没改成", error);
+                return;
+            }
+
+            SyncAutoStartFromService();
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("切换开机自启", ex);
+            SyncAutoStartFromService();
+        }
+    }
+
+    /// <summary>按服务里的真实状态回显开关（加载、失败回滚、成功后对齐都走这里，不触发写回）。</summary>
+    private void SyncAutoStartFromService()
+    {
+        _suppressSystemSave = true;
+        IsAutoStartOn = _autoStart?.IsEnabled == true;
+        _suppressSystemSave = false;
+    }
+
+    /// <summary>进页面时把注册表里的真实状态回显到开关。</summary>
+    private void LoadAutoStart()
+    {
+        if (_autoStart is null)
+        {
+            return;
+        }
+
+        _suppressSystemSave = true;
+        IsAutoStartOn = _autoStart.IsEnabled;
+        _suppressSystemSave = false;
+    }
+
+    // ---------- 关窗口时藏到托盘 ----------
 
     /// <summary>
     /// 点 X 时是藏起来还是真退出。
@@ -53,57 +118,29 @@ public partial class SettingsViewModel
     /// 想要它彻底停下来，从托盘菜单里退出，那是一个明确的动作。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CloseToTrayText))]
     public partial bool IsCloseToTray { get; set; } = true;
 
-    public string CloseToTrayText => IsCloseToTray ? "关闭窗口时：藏到托盘继续跑" : "关闭窗口时：真的退出";
-
-    /// <summary>
-    /// 登记 / 取消开机自启。
-    ///
-    /// 【为什么失败要弹框而不是静默】
-    /// 写注册表失败（权限、被策略软件拦）不会自己好转，
-    /// 而用户看到的是"我点了开，它又跳回关"——比任何时候都需要一句解释。
-    /// </summary>
-    [RelayCommand]
-    private async Task ToggleAutoStartAsync()
+    partial void OnIsCloseToTrayChanged(bool value)
     {
-        if (_autoStart is null)
+        if (_suppressSystemSave)
         {
             return;
         }
 
-        try
-        {
-            if (!_autoStart.TrySetEnabled(!IsAutoStartOn, out var error))
-            {
-                await ShowMessageAsync("没改成", error);
-                return;
-            }
-
-            IsAutoStartOn = _autoStart.IsEnabled;
-        }
-        catch (Exception ex)
-        {
-            CrashLogger.Write("切换开机自启", ex);
-        }
-    }
-
-    /// <summary>切换"X 是藏还是退"。立刻告诉托盘，不用等下一次刷新。</summary>
-    [RelayCommand]
-    private void ToggleCloseToTray()
-    {
-        IsCloseToTray = !IsCloseToTray;
-        _shell?.SetCloseToTray(IsCloseToTray);
-
-        _ = SavePolicyAsync(PolicyKeys.CloseToTray, IsCloseToTray ? "true" : "false");
+        _shell?.SetCloseToTray(value);
+        _ = SavePolicyAsync(PolicyKeys.CloseToTray, value ? "true" : "false");
     }
 
     /// <summary>
-    /// 现在就把窗口藏起来——用来立刻验证托盘通不通，
-    /// 不必先琢磨 X 按钮按下去会发生什么。
+    /// 进页面时回显「关窗口时藏到托盘」，并立刻告诉托盘：
+    /// 它在任何界面操作之前就得按这个偏好拦住"关闭"。
     /// </summary>
-    [RelayCommand]
-    private void HideToTray() => _shell?.HideToTray(notify: true);
+    private void LoadCloseToTray(bool closeToTray)
+    {
+        _suppressSystemSave = true;
+        IsCloseToTray = closeToTray;
+        _suppressSystemSave = false;
 
+        _shell?.SetCloseToTray(IsCloseToTray);
+    }
 }

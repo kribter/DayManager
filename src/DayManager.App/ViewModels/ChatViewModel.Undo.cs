@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -85,14 +85,38 @@ public partial class ChatViewModel
     private async Task CheckServerAsync()
     {
         var health = await _guard.EnsureAsync(s => StatusText = s);
-        IsServerReady = health.Ok && (health.AiReady || _ai.HasKey);
 
-        StatusText = !health.Ok
-            ? $"连不上后端：{health.ErrorMessage}"
-            : !IsServerReady
-                ? "后端起来了，AI 密钥还没填（时间页「AI 接入」）"
-                : health.AiReady
-                    ? "准备好了"
-                    : "准备好了（用你填的密钥）";
+        if (!health.Ok)
+        {
+            IsServerReady = false;
+            StatusText = $"连不上 AI 服务：{health.ErrorMessage}";
+            return;
+        }
+
+        if (!health.AiReady && !_ai.HasKey)
+        {
+            // 服务在、钥匙没有：不算就绪（状态点不亮绿的），和 RunAsync 的判断一致。
+            IsServerReady = false;
+            StatusText = "AI 服务起来了，AI 密钥还没填（设置 → AI 接入）";
+            return;
+        }
+
+        SetReadyStatus(health.AiReady);
+    }
+
+    /// <summary>
+    /// 把顶部状态条置成"就绪"：连得上、也有钥匙可用。
+    ///
+    /// 【为什么抽出来】2026-12-15 UI 瘦身：顶部状态条只表达连接状态——
+    /// 不再写「AI 正在想……」（那是输入区上方那一行的事），也不再写「改了 N 条 / 说完了」；
+    /// 页面探活（CheckServerAsync）和每一轮对话结束都回到这里。
+    /// </summary>
+    /// <param name="serverHasKey">
+    /// 服务端自己有没有配密钥；没有时用的是用户在「设置 → AI 接入」填的那把。
+    /// </param>
+    private void SetReadyStatus(bool serverHasKey)
+    {
+        IsServerReady = true;
+        StatusText = serverHasKey ? "准备好了" : "准备好了（用你填的密钥）";
     }
 }

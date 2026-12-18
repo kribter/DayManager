@@ -5,7 +5,7 @@
              xmlns:services="clr-namespace:DayManager.App.Services"
              x:Class="DayManager.App.MainPage"
              x:DataType="vm:MainViewModel"
-             Title="DayManager">
+             Title="日程">
 
     <!--
       ============================================================
@@ -406,10 +406,19 @@
                     <VerticalStackLayout Spacing="4">
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <Label Grid.Column="0"
-                                   Text="今日待办"
-                                   Style="{StaticResource CardTitle}"
-                                   VerticalOptions="Center" />
+                            <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                                <!-- 看今天写「今日待办」，翻到别的日子写「这天待办」：
+                                     翻到 13 日还写「今日待办」是在说错话。 -->
+                                <Label Text="{Binding TodaySectionTitle}"
+                                       Style="{StaticResource CardTitle}"
+                                       VerticalOptions="Center" />
+                                <!-- 折叠态别留整片空白：当前这一天有件时标题旁报一句
+                                     「N 件待办已折叠」；0 件时 ShowCollapsedTodaySummary 为假，不显示。 -->
+                                <Label Text="{Binding CollapsedTodaySummary}"
+                                       IsVisible="{Binding ShowCollapsedTodaySummary}"
+                                       Style="{StaticResource Caption}"
+                                       VerticalOptions="Center" />
+                            </HorizontalStackLayout>
                             <Button Grid.Column="1"
                                     Text="{Binding TodayToggleText}"
                                     FontFamily="Segoe MDL2 Assets"
@@ -489,7 +498,9 @@
 
                 <!-- ③ 真的什么都没有时才说这句。
                      不能靠"主清单为空"来判断：今天全做完时主清单也是空的，
-                     那时候说"今天还没有安排"等于把一整天抹掉。 -->
+                     那时候说"今天还没有安排"等于把一整天抹掉。
+                     顶部 SummaryText 已经写过"今天还没有安排"，这里只留下一步的引导，
+                     同一句不再说两遍（翻到别的日子同理）。 -->
                 <Label Text="{Binding EmptyHint}"
                        IsVisible="{Binding ShowEmptyHint}"
                        Style="{StaticResource Caption}"
@@ -768,7 +779,7 @@
                     <Label Text="到点没动"
                            Style="{StaticResource CardTitle}"
                            FontSize="15" />
-                    <Label Text="过了开始时间还没勾的。先问一次：今晚补 / 明天 / 拆小 / 放弃。一天只问一次，不逐条弹；今天跳过的不会再问。"
+                    <Label Text="过了开始时间还没勾；一天只问一次，今天跳过的不会再问。"
                            Style="{StaticResource Caption}" />
 
                     <ScrollView MaximumHeightRequest="380">

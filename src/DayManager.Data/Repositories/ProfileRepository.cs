@@ -61,10 +61,30 @@ public class ProfileRepository
                         || (x.CompletedAt >= from && x.CompletedAt < to))
             .ToListAsync(ct);
 
+        // AsNoTracking：下面会在内存里给开段填解析出的 EndAt，读路径不写回库。
         var segments = await db.WorkSegments
+            .AsNoTracking()
             .Where(x => x.DeletedAt == null)
             .Where(x => x.StartAt < to && (x.EndAt == null || x.EndAt >= from))
             .ToListAsync(ct);
+
+        // 开段（EndAt == null）不一定是"还在走"：可能是已删 / 已停 / 已放弃却残留的段。
+        // 归属任务必须**另取**：上面那个 items 查询带了日期窗口和 DeletedAt == null，
+        // 已删或窗口外的任务不在里面，拿它来判定会把"已删"误当成"归属缺失"。
+        // 一次批量取全（IgnoreQueryFilters），别在循环里逐条查。
+        var openSegmentItemIds = segments
+            .Where(x => x.EndAt is null)
+            .Select(x => x.ItemId)
+            .Distinct()
+            .ToList();
+
+        var openSegmentOwners = openSegmentItemIds.Count == 0
+            ? new Dictionary<Guid, Item>()
+            : await db.Items
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(x => openSegmentItemIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, ct);
 
         var usage = await db.UsageSessions
             .Where(x => x.DeletedAt == null && !x.IsEntertainment)
@@ -74,6 +94,11 @@ public class ProfileRepository
             .ToListAsync(ct);
 
         var now = DateTimeOffset.Now;
+
+        // 开段的右端按归属任务判定（2026-12-18 bug）：只有活着且 RunningSince 非空才补 now；
+        // 已删停在 DeletedAt；已停却残留的停在 clamp(CompletedAt ?? UpdatedAt, StartAt, now)；
+        // 归属缺失按 0 长。和 WorkSegmentRepository 用同一个 resolver，口径只有一份。
+        OpenSegmentEndResolver.ResolveOpenEnds(segments, openSegmentOwners, now);
 
         var samples = items
             .Select(x => new WorkSample(
@@ -100,7 +125,9 @@ public class ProfileRepository
         var active = new List<ActiveSpan>();
 
         active.AddRange(segments.Select(x =>
-            new ActiveSpan(x.StartAt, x.EndAt ?? now)));
+            // resolver 已经给开段补好了右端；这里再兜底也只退到 StartAt（0 长），
+            // 绝不再回退到 now——不能再让一条漏解析的开段把画像拉成"一直在做事"。
+            new ActiveSpan(x.StartAt, x.EndAt ?? x.StartAt)));
 
         // 屏幕那段用"开始 + 净时长"补出右端点。
         // 这是近似：一次会话里不足三分钟的小空档被算成在做事了。

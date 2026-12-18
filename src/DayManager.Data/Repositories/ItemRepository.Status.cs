@@ -140,11 +140,18 @@ public partial class ItemRepository
     /// 只收最后一条就会永远剩一条没有结束时刻的段——
     /// 它的右端被当成"现在"，于是每查一次就多算一截，分母越滚越大。
     /// 一律收干净，代价只是多一次查询。
+    ///
+    /// 【为什么加 IgnoreQueryFilters】
+    /// WorkSegment 和 Item 一样带软删全局过滤器（AppDbContext.ConfigureWorkSegment）。
+    /// 这里要收的是"所有 EndAt == null 的段"，不能因为某条段恰好带着 DeletedAt 就漏收；
+    /// 而且 ActionLogRepository 的撤销、启动清扫都复用这一处，统一在这里兜住。
+    /// 当前没有正常路径会软删计时段，但兜底逻辑不该依赖这个假设。
     /// </summary>
-    private static async Task CloseSegmentsAsync(
+    internal static async Task CloseSegmentsAsync(
         AppDbContext db, Guid itemId, DateTimeOffset at, CancellationToken ct)
     {
         var open = await db.WorkSegments
+            .IgnoreQueryFilters()
             .Where(x => x.ItemId == itemId && x.EndAt == null)
             .ToListAsync(ct);
 

@@ -8,7 +8,7 @@ using DayManager.Data.Repositories;
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// 「我」页的 ViewModel：展柜（成就）+ 它记的你（记忆）+ 我是什么样（画像 / 变化）+ 我设过的规矩。
+/// 「我」页的 ViewModel：展柜（成就）+ 我是什么样（画像 / 变化）+ 它记的你（记忆）+ 我设过的规矩。
 ///
 /// 【为什么从 TimeViewModel 里拆出来（2026-12-04）】
 /// 页面早就拆了（时间页只留时间账），但两块还在共用一个 ViewModel：
@@ -28,7 +28,7 @@ public partial class MeViewModel : ObservableObject
     // 【文件地图】2026-12-04 拆分：
     //   本文件                    —— 状态、字段、构造
     //   MeViewModel.Load.cs       —— 装载（画像 / 变化 / 记忆 / 成就 / 规矩）
-    //   MeViewModel.Commands.cs   —— 删除、改时间、凭证、停用规矩……
+    //   MeViewModel.Commands.cs   —— 删除、改日期、凭证、停用规矩……
     // 分部类不改调用点，只是为了「改哪一块就开哪个文件」。
 
     /// <summary>
@@ -134,17 +134,17 @@ public partial class MeViewModel : ObservableObject
     public ObservableCollection<AiMemory> VisibleMemories { get; } = new();
 
     /// <summary>
-    /// 「它记的你」展开了没有。默认收起，只显示前三条。
+    /// 「它记的你」展开了没有。默认收起，只显示前五条。
     ///
-    /// 【为什么默认前三条】
+    /// 【为什么默认前五条】
     /// 这一块是"AI 记下的关于我的事"，条目只会越来越多（一天一条，半年一百多）。
-    /// 全部铺开的话，这一页会变成一面字墙，把展柜挤到看不见。
-    /// 三条足够让人确认"它确实记着东西"，想细看的再点一下。
+    /// 全部铺开的话，这一页会变成一面字墙，把「我是什么样」和规矩挤到看不见。
+    /// 五条足够让人确认"它确实记着东西"，想细看的再点一下。
     /// </summary>
     [ObservableProperty]
     public partial bool IsMemoriesExpanded { get; set; }
 
-    /// <summary>记忆多于八条才需要那个"展开"按钮。</summary>
+    /// <summary>记忆多于五条才需要那个"展开"按钮。</summary>
     [ObservableProperty]
     public partial bool HasMoreMemories { get; set; }
 
