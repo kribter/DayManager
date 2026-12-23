@@ -12,7 +12,7 @@
 
       【为什么这一页存在】
       它们原先全堆在时间页底部，而时间页是每天要翻的——
-      想看今天的时长，得先滚过密钥输入框、主题、语气、托盘开关。
+      想看今天的时长，得先滚过密钥输入框、主题、托盘开关。
       设置不该住在每天要路过的地方。
 
       【为什么不占 Tab】
@@ -84,7 +84,8 @@
 
                     <!-- ============================================================
                          第 1 段：AI
-                         AI 接入 / AI 怎么说话、长什么样 / AI 对你的理解
+                         AI 接入 / AI 怎么说话、长什么样 / AI 权限
+                         （2026-12-22 修稳单：精简掉三档选项与两个旧输入项）
                          ============================================================ -->
                     <VerticalStackLayout IsVisible="{Binding IsAiTab}"
                                          Spacing="0">
@@ -98,9 +99,10 @@
                                  【为什么放在第一张】拿到软件的人第一件必须做的事就是填密钥。
                                  【为什么密钥在这里填】界面填 → 存系统凭据区（注册表）→ 随请求交给本机后端，
                                  后端用完即弃、不写盘。发出去的包里干净得像刚出厂。
-                                 【为什么每个输入框上面加固定小标签（2026-12-15）】
-                                 只靠 placeholder 认，填上之后两个密码框都是一串圆点，分不清哪个是密钥、
-                                 哪个是联网搜索；标签把这两件事分开，placeholder 只留格式提示。 -->
+                                  【为什么每个输入框上面加固定小标签（2026-12-15）】
+                                  只靠 placeholder 认，填上之后密钥框就是一串圆点；
+                                  标签把密钥 / 接口地址 / 模型分开，placeholder 只留格式提示。
+                                  【2026-12-22 修稳单 §3】旧搜索输入项已删（搜索已收起，不恢复）。 -->
                             <Border Grid.Column="0"
                                     Style="{StaticResource CardStyle}"
                                     Padding="16,14">
@@ -141,15 +143,6 @@
                                                Unfocused="OnAiKeyUnfocused" />
                                     </VerticalStackLayout>
 
-                                    <VerticalStackLayout Spacing="2">
-                                        <Label Text="联网搜索密钥"
-                                               Style="{StaticResource Caption}" />
-                                        <Entry Placeholder="选填，不填就不上网查"
-                                               Text="{Binding SearchKeyInput}"
-                                               IsPassword="True"
-                                               Unfocused="OnAiKeyUnfocused" />
-                                    </VerticalStackLayout>
-
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <Label Text="{Binding AiStatusText}"
                                                Style="{StaticResource Caption}"
@@ -175,21 +168,6 @@
                                 <VerticalStackLayout Spacing="8">
                                     <Label Text="AI 怎么说话、长什么样"
                                            Style="{StaticResource CardTitle}" />
-
-                                    <HorizontalStackLayout Spacing="16">
-                                        <RadioButton Content="克制"
-                                                     GroupName="AiTone"
-                                                     IsChecked="{Binding IsToneReserved}" />
-                                        <RadioButton Content="温和"
-                                                     GroupName="AiTone"
-                                                     IsChecked="{Binding IsToneWarm}" />
-                                        <RadioButton Content="直接"
-                                                     GroupName="AiTone"
-                                                     IsChecked="{Binding IsToneDirect}" />
-                                    </HorizontalStackLayout>
-
-                                    <Label Text="{Binding ToneHint}"
-                                           Style="{StaticResource Caption}" />
 
                                     <Editor Placeholder="它是谁、你们什么关系、怎么称呼你、能说多长——都能写，换行随意。&#xA;比如：像个一起熬夜的朋友，做完事别光说知道了，要说具体做完了哪件事；别叫我加油。"
                                             Text="{Binding AiPersona}"
@@ -247,7 +225,10 @@
                             </Border>
                         </Grid>
 
-                        <!-- ================= AI 对你的理解（独立卡片） ================= -->
+                        <!-- ================= AI 权限（2026-12-19「朋友核心第一刀」） =================
+                             默认档 = 读 + 日常写（可撤销）；高影响 = 删任务 / 删记忆，默认关。
+                             权限只能由用户在这里改（落库 ai.permission.high_impact）；AI 没有任何工具能写它。
+                             开了之后，每次删除前仍要用户在对话里明确确认（见 Core 的 HighImpactConfirmGate）。 -->
                         <Border Style="{StaticResource CardStyle}"
                                 Margin="0,12,0,0"
                                 Padding="16,14">
@@ -255,14 +236,21 @@
                                 <RoundRectangle CornerRadius="12" />
                             </Border.StrokeShape>
                             <VerticalStackLayout Spacing="8">
-                                <Label Text="AI 对你的理解"
+                                <Label Text="AI 权限"
                                        Style="{StaticResource CardTitle}" />
-                                <Label Text="它对你的印象，可以直接改。"
+                                <Label Text="默认档：读 + 日常写（可撤销）。权限只能在这里改，AI 自己改不了。"
                                        Style="{StaticResource Caption}" />
-                                <Editor Placeholder="比如「他是夜猫子，晚上效率高」。"
-                                        Text="{Binding AiUnderstanding}"
-                                        AutoSize="TextChanges"
-                                        Unfocused="OnUnderstandingUnfocused" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                        <Label Text="高影响操作"
+                                               VerticalOptions="Center" />
+                                        <Label Text="删除任务、删除记忆。默认关；开启后每次删除前仍会先问你确认。"
+                                               Style="{StaticResource Caption}" />
+                                    </VerticalStackLayout>
+                                    <Switch Grid.Column="1"
+                                            IsToggled="{Binding IsHighImpactAllowed}"
+                                            VerticalOptions="Center" />
+                                </Grid>
                             </VerticalStackLayout>
                         </Border>
                     </VerticalStackLayout>
@@ -275,9 +263,11 @@
                     <VerticalStackLayout IsVisible="{Binding IsRemindersTab}"
                                          Spacing="0">
 
-                        <!-- ================= 娱乐超时提醒（从时间页挪过来） ================= -->
+                        <!-- ================= 娱乐超时提醒（从时间页挪过来） =================
+                             2026-12-19「朋友核心第一刀」：先收起（IsVisible=False）。
+                             控件、绑定、命令与数据都保留；后台 InterventionService 已不再启动。 -->
                         <Border Style="{StaticResource CardStyle}"
-                                IsVisible="{Binding HasIntervention}"
+                                IsVisible="False"
                                 Margin="0,12,0,0"
                                 Padding="16,14">
                             <Border.StrokeShape>
@@ -335,7 +325,9 @@
                         </Border>
 
                         <!-- ================= 起身提醒（健康，默认关） ================= -->
+                        <!-- 2026-12-19：先收起（IsVisible=False）。后台服务已不再启动，数据保留。 -->
                         <Border Style="{StaticResource CardStyle}"
+                                IsVisible="False"
                                 Margin="0,12,0,0"
                                 Padding="16,14">
                             <Border.StrokeShape>
@@ -360,8 +352,11 @@
                         </Border>
 
                         <!-- ================= AI 主动开口（从时间页挪过来） ================= -->
+                        <!-- 2026-12-19：先收起（IsVisible=False）。早晨/晚间/周回顾/低完成率等全停，
+                             只保留「日程前 10 分钟」的到点提醒（BeforeReminderService）。
+                             晚间总结时间、总开关与策略值都保留不删。 -->
                         <Border Style="{StaticResource CardStyle}"
-                                IsVisible="{Binding HasProactive}"
+                                IsVisible="False"
                                 Margin="0,12,0,0"
                                 Padding="16,14">
                             <Border.StrokeShape>
@@ -453,7 +448,9 @@
                              手动值 = 锚点 + 期限：期限内不自动覆盖；到期若差得多会在这里问一句。
                              【2026-12-15】标签从否定说法翻成「自动校准」（开 = 自动）；
                              原来整段校准规则收进这一行的 tooltip，正文只留一句短的。 -->
+                        <!-- 2026-12-19：先收起（IsVisible=False）。容量校准后台任务不再启动，数据保留。 -->
                         <Border Style="{StaticResource CardStyle}"
+                                IsVisible="False"
                                 Margin="0,12,0,0"
                                 Padding="16,14">
                             <Border.StrokeShape>
@@ -623,8 +620,10 @@
                         <!-- ================= 整理长标题（存量清理，2026-12-14） =================
                              20 字规则只管住新生成的；旧的长标题在这里批量拆成「短标题 + 备注」。
                              逐条确认：浮层里默认全选，行尾按钮显示动作（默认「跳过」），
-                             点「应用所选」才改库。 -->
+                             点「应用所选」才改库。
+                             2026-12-19：先收起（IsVisible=False），命令与浮层保留。 -->
                         <Border Style="{StaticResource CardStyle}"
+                                IsVisible="False"
                                 Margin="0,12,0,0"
                                 Padding="16,14">
                             <Border.StrokeShape>
@@ -651,9 +650,11 @@
                          两条测试通知 / 试一句 / 主动开口状态
                          这些是排障用的低频入口，不再和日常开关挤在一屏里（2026-12-15）。
                          叫法统一成动作：通知类「发一条……通知」，让 AI 开口「试一句」。
+                         2026-12-19「朋友核心第一刀」：先收起（IsVisible=False）——
+                         测试通知 / 主动开口试一句都不再暴露，后台主动开口也已停。
                          ============================================================ -->
                     <VerticalStackLayout Spacing="8"
-                                         IsVisible="{Binding HasDiagnostics}"
+                                         IsVisible="False"
                                          Margin="0,16,0,24">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <Label Text="测试与排查"

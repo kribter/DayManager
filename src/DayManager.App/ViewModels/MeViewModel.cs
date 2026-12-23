@@ -8,7 +8,7 @@ using DayManager.Data.Repositories;
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// 「我」页的 ViewModel：展柜（成就）+ 我是什么样（画像 / 变化）+ 它记的你（记忆）+ 我设过的规矩。
+/// 「我」页的 ViewModel：展柜（成就）+ 我是什么样（画像 / 变化）+ 记忆 + 我设过的规矩。
 ///
 /// 【为什么从 TimeViewModel 里拆出来（2026-12-04）】
 /// 页面早就拆了（时间页只留时间账），但两块还在共用一个 ViewModel：
@@ -48,7 +48,6 @@ public partial class MeViewModel : ObservableObject
     private readonly AchievementAttachmentService _attachments;
     private readonly RuleRepository _ruleRepository;
     private readonly PolicyRepository _policy;
-    private readonly ApiClient _api;
 
     /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
     private readonly DayClock _clock;
@@ -73,7 +72,6 @@ public partial class MeViewModel : ObservableObject
         AchievementAttachmentService attachments,
         RuleRepository ruleRepository,
         PolicyRepository policy,
-        ApiClient api,
         DayClock clock)
     {
         _contexts = contexts;
@@ -83,7 +81,6 @@ public partial class MeViewModel : ObservableObject
         _attachments = attachments;
         _ruleRepository = ruleRepository;
         _policy = policy;
-        _api = api;
         _clock = clock;
     }
 
@@ -125,7 +122,7 @@ public partial class MeViewModel : ObservableObject
     public ObservableCollection<AiMemory> Memories { get; } = new();
 
     /// <summary>
-    /// 「它记的你」实际显示的那几条。
+    /// 「记忆」卡实际显示的那几条。
     ///
     /// 【为什么另开一个集合，而不是给每条记忆加一个"隐藏"标记】
     /// 折叠只是显示层的事，记忆本身没有"该不该显示"的语义。
@@ -134,7 +131,7 @@ public partial class MeViewModel : ObservableObject
     public ObservableCollection<AiMemory> VisibleMemories { get; } = new();
 
     /// <summary>
-    /// 「它记的你」展开了没有。默认收起，只显示前五条。
+    /// 「记忆」卡展开了没有。默认收起，只显示前五条。
     ///
     /// 【为什么默认前五条】
     /// 这一块是"AI 记下的关于我的事"，条目只会越来越多（一天一条，半年一百多）。
@@ -155,11 +152,11 @@ public partial class MeViewModel : ObservableObject
 
     partial void OnIsMemoriesExpandedChanged(bool value) => RebuildVisibleMemories();
 
-    /// <summary>「它记的你」有没有内容。</summary>
+    /// <summary>「记忆」有没有内容。</summary>
     [ObservableProperty]
     public partial bool HasMemories { get; set; }
 
-    /// <summary>「它记的你」还是空的。</summary>
+    /// <summary>「记忆」还是空的。</summary>
     [ObservableProperty]
     public partial bool HasNoMemories { get; set; } = true;
 

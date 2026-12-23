@@ -55,6 +55,10 @@ public sealed class LocalItemStore(ItemRepository items, DayClock clock) : IItem
         CancellationToken ct = default) =>
         items.SetStatusAsync(id, status, skipReason, ct);
 
+    // 【2026-12-22 Q1】不开计时、只改状态；只放行 Pending→InProgress（Done/Skipped/Abandoned 返回 null）。
+    public Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default) =>
+        items.MarkInProgressOnlyAsync(id, ct);
+
     public Task<Item?> RescheduleAsync(Guid id, DateOnly day, TimeSpan? time = null,
         CancellationToken ct = default) =>
         items.RescheduleAsync(id, day, time, ct);

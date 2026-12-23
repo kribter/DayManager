@@ -1,18 +1,16 @@
-﻿using System.Globalization;
-using System.Text.Json;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Core.Planning;
 using DayManager.Data;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayManager.Api.Services;
 
 /// <summary>
-/// ItemTools 的一部分（找记录、日期与口语时间的解析、结果拼装）。
+/// ItemTools 的一部分（找记录、日期与口语时间的解析、优先级 / 重复的口径、结果拼装）。
 ///
 /// 【为什么拆】2026-12-02：一个类上千行之后，改一处要先把整个文件读一遍。
 /// 分部类不改任何调用点，只换文件位置。
@@ -49,6 +47,9 @@ public partial class ItemTools
     /// 用户明确说了几点，建出来的那条却没有时间，而且没有任何报错。
     /// 静默丢字段是这个软件里最难发现、也最难信任回来的一类错误，
     /// 宁可在这里多写几行把它接住。
+    ///
+    /// 现在调用方（create_item / update_item）对解析失败的处理是**明确报错**，
+    /// 不再静默降级成"不带时刻"；这里只负责尽量把合理的写法认出来。
     /// </summary>
     private static TimeSpan? ParseTime(string? text)
     {
@@ -63,12 +64,17 @@ public partial class ItemTools
         if (TimeSpan.TryParseExact(raw, new[] { "HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss" },
                 CultureInfo.InvariantCulture, out var exact))
         {
-            return exact;
+            return exact >= TimeSpan.Zero && exact < TimeSpan.FromDays(1) ? exact : null;
         }
 
         if (TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var loose))
         {
-            return loose;
+            // 只接受一天内的时刻：TimeSpan.Parse("9") 会把纯数字当成 9 天，
+            // "25:00" 也会解析成 25 小时；这些都不是钟点，当成看不懂。
+            if (loose >= TimeSpan.Zero && loose < TimeSpan.FromDays(1))
+            {
+                return loose;
+            }
         }
 
         // 最后试中文口语："下午三点" "晚上十点半" "3点15"。
@@ -77,7 +83,7 @@ public partial class ItemTools
 
     /// <summary>
     /// 中文口语时刻 → TimeSpan。认不全也没关系，认不出来返回 null，
-    /// 由调用方照旧建成不带时刻的待办（这条用户可以自己再改，不会写坏数据）。
+    /// 由调用方明确报「时间看不懂」让模型重给（不再静默建成不带时刻的待办）。
     /// </summary>
     private static TimeSpan? ParseSpokenTime(string text)
     {
@@ -160,6 +166,81 @@ public partial class ItemTools
 
     private static string StatusName(ItemStatus status) => status.ToDisplayName();
 
+    /// <summary>
+    /// 优先级口径：只有 high（高 / important / 重要）是 High；
+    /// normal / 普通 / 一般 / low / 低 统一落回 Normal（这一刀只有"重要星标"两档）。
+    /// 其他写法返回 false，由调用方明确报错，不猜。
+    /// </summary>
+    private static bool TryParsePriority(string? text, out Priority priority)
+    {
+        switch (text?.Trim().ToLowerInvariant())
+        {
+            case "high":
+            case "高":
+            case "important":
+            case "重要":
+                priority = Priority.High;
+                return true;
+
+            case "normal":
+            case "普通":
+            case "一般":
+            case "low":
+            case "低":
+                priority = Priority.Normal;
+                return true;
+
+            default:
+                priority = Priority.Normal;
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// 解析 repeat。返回 false = 不认识；rrule 为 null 表示明确"不重复"
+    /// （none / once / 不重复 / 单次）。空串不在这里处理：调用方把它当成"没给"。
+    /// </summary>
+    private static bool TryParseRepeat(string? text, out string? rrule)
+    {
+        switch (text?.Trim().ToLowerInvariant())
+        {
+            case "none":
+            case "once":
+            case "不重复":
+            case "单次":
+                rrule = null;
+                return true;
+
+            case "daily":
+            case "每天":
+                rrule = RepeatRule.Daily;
+                return true;
+
+            case "workdays":
+            case "工作日":
+                rrule = RepeatRule.Workdays;
+                return true;
+
+            case "weekend":
+            case "周末":
+                rrule = RepeatRule.Weekend;
+                return true;
+
+            default:
+                rrule = null;
+                return false;
+        }
+    }
+
+    /// <summary>给回喂模型的 Detail 用的重复中文名（和界面上的叫法一致）。</summary>
+    private static string RepeatLabel(string rrule) => rrule switch
+    {
+        RepeatRule.Daily => "每天",
+        RepeatRule.Workdays => "工作日",
+        RepeatRule.Weekend => "周末",
+        _ => "重复"
+    };
+
     private static ActionOutcome Ok(string op, Guid id, string title, string detail) => new()
     {
         Op = op, Ok = true, Id = id, Title = title, Detail = detail
@@ -170,11 +251,16 @@ public partial class ItemTools
         Op = op, Ok = false, Detail = detail
     };
 
+    /// <summary>
+    /// 工具名 → 撤销日志里的动作类型。
+    /// create_item → Create（撤销 = 删掉它）；set_status → StatusChange；
+    /// delete_item → SoftDelete（撤销 = 清墓碑）；其余（update_item）→ Update（写回 before 快照）。
+    /// </summary>
     private static ActionType ToActionType(string? op) => op?.Trim().ToLowerInvariant() switch
     {
-        "create" => ActionType.Create,
+        "create_item" => ActionType.Create,
         "set_status" => ActionType.StatusChange,
-        "delete" => ActionType.SoftDelete,
+        "delete_item" => ActionType.SoftDelete,
         _ => ActionType.Update
     };
 }

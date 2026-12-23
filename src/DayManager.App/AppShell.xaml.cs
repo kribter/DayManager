@@ -1,7 +1,24 @@
+using DayManager.App.Services;
+
 namespace DayManager.App;
 
 public partial class AppShell : Shell
 {
+    // 【2026-12-22 复审 P2-5d】侧栏配色必须跟着主题走。
+    // 以前 SetNav / 齿轮图标在 C# 里写死浅色值（选中底 #EDF3FB、字 #3F6FB5、未选中 #6E6E6E），
+    // 深色主题下 XAML 的 AppThemeBinding 被覆盖掉：未选中项 #6E6E6E on #141414 对比只有 ~3.6，
+    // 选中项浅蓝底也突兀。这里统一按 AppColors.IsDark 取两套值（和 XAML 的暗色未选中 #A2A2A2 对齐）：
+    //   深色：选中底 #1B2A3A、选中字 #9DB8DE、未选中 #A2A2A2（对比均 ≥ 7）
+    //   浅色：保持原来的 #EDF3FB / #3F6FB5 / #6E6E6E
+    private static Color NavActiveBackground =>
+        AppColors.IsDark ? Color.FromArgb("#1B2A3A") : Color.FromArgb("#EDF3FB");
+
+    private static Color NavActiveText =>
+        AppColors.IsDark ? Color.FromArgb("#9DB8DE") : Color.FromArgb("#3F6FB5");
+
+    private static Color NavIdleText =>
+        AppColors.IsDark ? Color.FromArgb("#A2A2A2") : Color.FromArgb("#6E6E6E");
+
     public AppShell()
     {
         InitializeComponent();
@@ -23,13 +40,23 @@ public partial class AppShell : Shell
 
     void OnNavSchedule(object? sender, TappedEventArgs e) => CurrentItem = ScheduleItem;
 
-    void OnNavProjects(object? sender, TappedEventArgs e) => CurrentItem = ProjectsItem;
-
-    void OnNavTime(object? sender, TappedEventArgs e) => CurrentItem = TimeItem;
+    void OnNavGoals(object? sender, TappedEventArgs e) => CurrentItem = GoalsItem;
 
     void OnNavMe(object? sender, TappedEventArgs e) => CurrentItem = MeItem;
 
     void OnNavSettings(object? sender, TappedEventArgs e) => CurrentItem = SettingsItem;
+
+    /// <summary>
+    /// 从别的页切到「目标」标签（月历点目标 DDL、对话里「去目标页」之类）。
+    /// 和侧栏点击一样用 CurrentItem，不重建页面。
+    /// </summary>
+    public static void GoGoals()
+    {
+        if (Shell.Current is AppShell shell)
+        {
+            shell.CurrentItem = shell.GoalsItem;
+        }
+    }
 
     /// <summary>
     /// 用当前 FlyoutItem 的 Title 决定哪一项高亮。
@@ -37,7 +64,9 @@ public partial class AppShell : Shell
     /// 【为什么不拿 Route 比】
     /// Shell 的 CurrentItem.CurrentItem 层级随"当前是 FlyoutItem 还是压栈的子页面"变化，
     /// 比 Route 要处理两三层；Title 是给人看的那个值，一直稳。
-    /// 压进详情页时 CurrentItem 仍是"大任务"，所以大任务那一项保持高亮，正确。
+    /// 2026-12-19 起「大任务」「时间」两项先收起（不在侧栏、FlyoutItem IsVisible=False）：
+    /// 它们不再参与高亮；就算被别处切到，也只是没有任何一项高亮，不会崩。
+    /// 2026-12-20 第二刀：默认 4 标签 = 日程 / 目标 / 对话 / 我；设置是底部齿轮（仍参与高亮）。
     /// </summary>
     private void UpdateNavSelection()
     {
@@ -45,16 +74,19 @@ public partial class AppShell : Shell
 
         SetNav(NavChat, NavChatText, title == "对话");
         SetNav(NavSchedule, NavScheduleText, title == "日程");
-        SetNav(NavProjects, NavProjectsText, title == "大任务");
-        SetNav(NavTime, NavTimeText, title == "时间");
+        SetNav(NavGoals, NavGoalsText, title == "目标");
         SetNav(NavMe, NavMeText, title == "我");
         SetNav(NavSettings, NavSettingsText, title == "设置");
+        if (NavSettingsIcon is not null)
+        {
+            NavSettingsIcon.TextColor = title == "设置" ? NavActiveText : NavIdleText;
+        }
     }
 
     private static void SetNav(Border border, Label label, bool active)
     {
-        border.BackgroundColor = active ? Color.FromArgb("#EDF3FB") : Colors.Transparent;
-        label.TextColor = active ? Color.FromArgb("#3F6FB5") : Color.FromArgb("#6E6E6E");
+        border.BackgroundColor = active ? NavActiveBackground : Colors.Transparent;
+        label.TextColor = active ? NavActiveText : NavIdleText;
         label.FontAttributes = active ? FontAttributes.Bold : FontAttributes.None;
     }
 }

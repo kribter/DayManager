@@ -26,12 +26,23 @@ public partial class ItemEditPage : ContentPage
     private readonly IItemStore _items;
     private readonly Guid? _itemId;
     private readonly Action _onSaved;
+    private readonly Guid? _projectId;
+    private readonly Action<Guid>? _onSavedWithId;
 
-    public ItemEditPage(Item? item, IItemStore items, Action onSaved)
+    /// <param name="projectId">新建时挂到哪个目标下（「排到…」把下一段排成日程用）；编辑时忽略。</param>
+    /// <param name="prefillTitle">新建时的预填标题（「排到…」带出下一段标题）。</param>
+    /// <param name="prefillEstimate">新建时的预填预计分钟。</param>
+    /// <param name="onSavedWithId">保存成功后带回这条记录的 Id（目标页要把它挂成「下一段的日程」）。</param>
+    /// <param name="prefillNotes">新建时的预填备注（「排到…」把下一段的说明带进日程，N-3）。</param>
+    public ItemEditPage(Item? item, IItemStore items, Action onSaved,
+        Guid? projectId = null, string? prefillTitle = null, int? prefillEstimate = null,
+        Action<Guid>? onSavedWithId = null, string? prefillNotes = null)
     {
         InitializeComponent();
         _items = items;
         _onSaved = onSaved;
+        _projectId = projectId;
+        _onSavedWithId = onSavedWithId;
 
         ShapePicker.ItemsSource = ShapeOptions;
 
@@ -55,6 +66,18 @@ public partial class ItemEditPage : ContentPage
             SaveButton.Text = "创建";
             DayPicker.Date = DateTime.Today;
             ShapePicker.SelectedIndex = 0; // 一次
+            if (!string.IsNullOrWhiteSpace(prefillTitle))
+            {
+                TitleEntry.Text = prefillTitle;
+            }
+            if (prefillEstimate is > 0)
+            {
+                EstimateEntry.Text = prefillEstimate.Value.ToString();
+            }
+            if (!string.IsNullOrWhiteSpace(prefillNotes))
+            {
+                NotesEditor.Text = prefillNotes;
+            }
             return;
         }
 
@@ -186,14 +209,16 @@ public partial class ItemEditPage : ContentPage
         {
             if (_itemId is null)
             {
-                var created = await _items.AddAsync(TitleEntry.Text);
+                var created = await _items.AddAsync(TitleEntry.Text, projectId: _projectId);
                 await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority);
                 await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily, rrule);
+                _onSavedWithId?.Invoke(created.Id);
             }
             else
             {
                 await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, NotesEditor.Text, estimate, priority);
                 await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily, rrule);
+                _onSavedWithId?.Invoke(_itemId.Value);
             }
 
             _onSaved();

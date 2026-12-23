@@ -21,12 +21,13 @@ namespace DayManager.Api.Models;
 public sealed class AiAction
 {
     /// <summary>
-    /// 操作类型：create / set_status / reschedule / rename / delete / query。
+    /// 工具名（op）。2026-12-19 朋友核心第一刀后的全集：
+    ///   读：query_items / recall_memory
+    ///   日常写：create_item / update_item / set_status / undo_last / save_memory
+    ///   高影响（默认关 + 每次确认）：delete_item / delete_memory
     ///
-    /// 【query 是唯一的只读动作】
-    /// 其余五个都会改数据、进撤销批次；query 只把某段日子的清单查回来给它看，
-    /// 不写库、不记 action_log。所以它**不经过 ItemTools**，由 AgentService 自己消化：
-    /// 查完把结果回喂给模型，再让它出最终答复（两轮）。
+    /// 读工具由 AgentService 在本轮消化（结果回喂模型，再出最终答复），
+    /// 不进 ItemTools；写工具进撤销批次（undo_last 自己不走 ItemTools）。
     /// </summary>
     public string Op { get; set; } = string.Empty;
 
@@ -188,6 +189,72 @@ public sealed class AiAction
     /// 只需在拆这件事的第一条上给一次，后面的给不给都一样。
     /// </summary>
     public string? ProjectTarget { get; set; }
+
+    // ================= 2026-12-19 第一刀新增的工具参数 =================
+
+    /// <summary>关键词。query_items 用来搜标题 / 备注；recall_memory 用来搜记忆内容。</summary>
+    public string? Keyword { get; set; }
+
+    /// <summary>出处（原话 / 事件）。save_memory 必填：记忆必须带得出它是从哪句话来的。</summary>
+    public string? Source { get; set; }
+
+    /// <summary>记忆内容。save_memory 必填：一句关于用户的事实（不是评价）。</summary>
+    public string? Content { get; set; }
+
+    /// <summary>
+    /// 高影响操作（delete_item / delete_memory）的确认标记。
+    /// 必须**先问过用户、用户这一轮明确同意**，才允许带 true；
+    /// 服务端还会再看一眼用户这一轮的话（HighImpactConfirmGate），不是模型说了算。
+    /// </summary>
+    public bool? Confirmed { get; set; }
+
+    /// <summary>
+    /// 重复方式（create_item / update_item）：daily / workdays / weekend；"none" = 取消重复。
+    /// 空 = 不改（update_item）或不重复（create_item）。
+    /// </summary>
+    public string? Repeat { get; set; }
+
+    /// <summary>第一步（最小启动动作），create_item / update_item 可给；update_item 传 "" 清空。</summary>
+    public string? MinimalStep { get; set; }
+
+    /// <summary>优先级（create_item / update_item）：high / normal。</summary>
+    public string? Priority { get; set; }
+
+    // ================= 2026-12-20 第二刀新增（目标 / 截止时刻） =================
+
+    /// <summary>目标的「为什么 / 终点」一句（create_goal / update_goal）；"" 表示清空。</summary>
+    public string? Why { get; set; }
+
+    /// <summary>目标截止日的时刻 HH:mm（create_goal / update_goal）；空 = 没具体时刻（当天 23:59）。</summary>
+    public string? DueTime { get; set; }
+
+    /// <summary>
+    /// 目标的路标（set_goal_milestones 用：完整、有序的一份；create_goal 时也可以给）。
+    /// 带 id = 保留原有路标（及已完成状态）；不带 id = 新增；缺省 = 删掉；顺序 = 新顺序。
+    /// </summary>
+    public List<AiMilestone>? Milestones { get; set; }
+
+    /// <summary>目标的下一段：标题（create_goal / set_goal_next_step 必填）。</summary>
+    public string? NextStepTitle { get; set; }
+
+    /// <summary>目标的下一段：补充说明（可空，可以写「从哪开始 / 做到什么程度」）。</summary>
+    public string? NextStepNotes { get; set; }
+
+    /// <summary>目标的下一段：预计分钟数（可空，建议 20–40）。</summary>
+    public int? NextStepMinutes { get; set; }
+}
+
+/// <summary>一条路标的输入（给 set_goal_milestones / create_goal 用）。</summary>
+public sealed class AiMilestone
+{
+    /// <summary>已有路标的 Id（来自 query_goals）；不带 = 新增一站。</summary>
+    public Guid? Id { get; set; }
+
+    /// <summary>路标名（一句话）。</summary>
+    public string? Title { get; set; }
+
+    /// <summary>这一站到了吗。不给 = 沿用原来的状态（新增默认 false）。</summary>
+    public bool? Done { get; set; }
 }
 
 /// <summary>
@@ -288,6 +355,14 @@ public sealed class ActionOutcome
     /// <summary>一句话说明做了什么，或为什么没做。</summary>
     [JsonPropertyName("detail")]
     public string Detail { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 只给模型看的原文（例如「先问用户一句…」这类内部指令）；**绝不显示给用户**。
+    /// Detail 只放用户可读的一句话；回喂模型时用 ModelDetail ?? Detail。
+    /// 这样模型内部指令不会再从 Outcome 气泡里漏出去（2026-12-20 评审 P1-4）。
+    /// </summary>
+    [JsonPropertyName("modelDetail")]
+    public string? ModelDetail { get; set; }
 
     /// <summary>受影响的记录 Id（新建时是新的 Id）。</summary>
     [JsonPropertyName("id")]

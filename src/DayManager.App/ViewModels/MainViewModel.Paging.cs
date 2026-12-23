@@ -186,6 +186,23 @@ public partial class MainViewModel
                 return;
             }
 
+            // 【2026-12-20 第二刀 A：勾完成顺手推进目标】
+            // 这条日程如果正是某个 Active 目标的「下一段」（NextStepItemId），勾完成就要把它
+            // 记进「已走过」并清掉下一段。必须在下面任何分支之前做：
+            // 后面的 wasFloating / wasSkipped / 取消完成 几条路会直接 return 或整页重查，
+            // 放在重查之后的话，重查时目标还挂着旧下一段，月历/清单会短暂对不上。
+            // 【P2-1：取消完成要把这次自动推进收回来】
+            // 取消勾（updated.Status != Done）时调 OnItemUncompletedAsync：只回滚「最近一条已走过」
+            // 恰好是这条日程自动推进出来的 step 的目标，把手动「做完了」写进去的已走过原样留着。
+            if (updated.Status == ItemStatus.Done && _goals is not null)
+            {
+                await _goals.OnItemCompletedAsync(item.Id);
+            }
+            else if (_goals is not null)
+            {
+                await _goals.OnItemUncompletedAsync(item.Id);
+            }
+
             // 【2026-12-12 停用】勾完成不再弹「记成一条成就?」。
             // 用户用了一周之后的反馈：每天任务天天弹，这已经成了新的打断源。
             // 判定函数 AchievementSuggestion 留在 Core 备用（将来想开再接上），
@@ -233,6 +250,13 @@ public partial class MainViewModel
             // 做完一条就从 TodayItems 里拿走一条：折叠态摘要在 0 件时要消失、件数也要跟着减。
             OnPropertyChanged(nameof(ShowCollapsedTodaySummary));
             OnPropertyChanged(nameof(CollapsedTodaySummary));
+
+            // 这条路径没有整页重查（为了保住滚动位置），所以月历视图下要手动补刷一次：
+            // 否则刚勾完的条目在月历上还是「没做完」的旧样子。清单视图下这是 no-op。
+            if (IsMonthView)
+            {
+                await LoadCalendarAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -316,29 +340,7 @@ public partial class MainViewModel
     /// 而且整页重建会把滚动位置扔回顶部——连着点几条时它就会一直跟你作对。
     /// </summary>
     [RelayCommand]
-    private async Task ToggleStartPauseAsync(ItemViewModel item)
-    {
-        try
-        {
-            // 跳过 = 今天明确不做。要反悔请走「撤销跳过」，别从这一条暗渡陈仓。
-            if (SkippedItems.Contains(item))
-            {
-                return;
-            }
-
-            var updated = await _itemRepository.ToggleStartPauseAsync(item.Id);
-
-            if (updated is not null)
-            {
-                item.Update(updated);
-                UpdateSummary();
-            }
-        }
-        catch (Exception ex)
-        {
-            await ReportErrorAsync(ex);
-        }
-    }
+    private Task ToggleStartPauseAsync(ItemViewModel item) => Task.CompletedTask;
 
     /// <summary>
     /// 右侧「更多」菜单：重命名 / 删除 / 改状态。

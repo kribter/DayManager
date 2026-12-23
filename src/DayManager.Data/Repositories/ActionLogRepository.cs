@@ -49,19 +49,38 @@ public class ActionLogRepository
     /// 分多次写的话，中途失败会留下半批日志，撤销时就只能撤一半。
     /// 一次提交要么整批都在，要么整批都不在。
     /// </summary>
+    /// <remarks>
+    /// 2026-12-20 第二刀：加可选 <paramref name="batchId"/>。
+    /// 同一轮对话里 item 写操作（ItemTools）和目标写操作（GoalTools）分两次落日志，
+    /// 但撤销必须一次撤回来：前半批拿自己的 BatchId 返回给 lead，后半批把同一个 BatchId 传进来，
+    /// 于是两批共用同一个撤销批次。旧的调用不传，照旧自动生成。
+    /// </remarks>
     public async Task<Guid> LogBatchAsync(ActionActor actor, IEnumerable<ActionEntry> entries, string summary,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Guid? batchId = null)
     {
-        var batchId = Guid.NewGuid();
+        var id = batchId ?? Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
+        var list = entries as IList<ActionEntry> ?? entries.ToList();
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-        foreach (var e in entries)
+        // 【2026-12-22 P2-5c】同批内按 entries 顺序逐条 +1 毫秒（now+1ms、now+2ms…）写 CreatedAt。
+        // 旧写法整批共用一个 now：同毫秒并列，撤销只按 CreatedAt 倒序时顺序不定（SQLite 通常按 rowid 正序），
+        // 「先 create A 再 update A」会先撤 create、再撤 update 时撞冲突/force 下恢复成中间态。
+        //
+        // 【为什么是 +1 毫秒而不是 +1 tick（计划里原写 AddTicks(i+1)）】
+        // AppDbContext 把所有 DateTimeOffset 统一转成「Unix 毫秒」（INTEGER，见 AppDbContext.DateTimeOffsetToLong），
+        // 亚毫秒精度在落库时就被截掉了：AddTicks(i+1) 写进去读回来全相等（实测 deltaTicks=0，撤销仍撞冲突）。
+        // 只有 +1 毫秒能保证同批每条的存储值严格递增、撤销按 CreatedAt 倒序时天然逆序。
+        // 代价：整批时间戳比 now 晚 1..N 毫秒（N = 本批条数），显示"刚刚"不受影响；
+        // GetUndoableBatchesAsync 的 CreatedAt = Min(...) 仍是第一条（now+1ms），公式不变。
+        // 整批仍只 SaveChanges 一次（原子）。
+        for (var i = 0; i < list.Count; i++)
         {
+            var e = list[i];
             db.ActionLogs.Add(new ActionLog
             {
-                BatchId = batchId,
+                BatchId = id,
                 Actor = actor,
                 Action = e.Action,
                 TargetType = e.TargetType,
@@ -69,12 +88,12 @@ public class ActionLogRepository
                 BeforeJson = e.BeforeJson,
                 AfterJson = e.AfterJson,
                 Summary = summary,
-                CreatedAt = now
+                CreatedAt = now.AddMilliseconds(i + 1)
             });
         }
 
         await db.SaveChangesAsync(ct);
-        return batchId;
+        return id;
     }
 
     /// <summary>
@@ -208,7 +227,10 @@ public class ActionLogRepository
 
         return new UndoResult
         {
-            UndoneCount = undone,
+            // 【2026-12-22 P2-3】有冲突时上面没有 SaveChanges，DB 一条都没改；旧实现把循环里累加的
+            // undone 当 UndoneCount 返回，UI 因此把这一批标成「已撤」并写进 Chat 记录（假成功）。
+            // 有冲突就如实报 0 条（整批没落库）；UndoResult.Success 也随之是 false。
+            UndoneCount = conflicts.Count == 0 ? undone : 0,
             Conflicts = conflicts,
             Message = conflicts.Count == 0
                 ? $"已撤销 {undone} 条改动。"
@@ -273,9 +295,15 @@ public class ActionLogRepository
         List<string> conflicts,
         CancellationToken ct)
     {
+        // 2026-12-20 第二刀：目标（TargetType="goals"，TargetId 是 Project.Id）。
+        if (log.TargetType == "goals")
+        {
+            return await ApplyGoalUndoAsync(db, log, force, now, conflicts, ct);
+        }
+
         if (log.TargetType != "items")
         {
-            // 一期只有 items 支持真正撤销。其余类型静默跳过而不计入成功数，
+            // 只有 items / goals 支持真正撤销。其余类型静默跳过而不计入成功数，
             // 是为了不在界面上假装"撤销成功"——那比不做更糟。
             return false;
         }
@@ -334,6 +362,69 @@ public class ActionLogRepository
             {
                 await ItemRepository.StopTimerIfRunningAsync(db, item, deletedAt, ct);
             }
+        }
+
+        log.UndoneAt = now;
+        return true;
+    }
+
+    /// <summary>
+    /// 撤销一条目标日志。语义和 items 完全对齐：
+    ///   BeforeJson == null      → 这条目标是新建的，撤销 = 软删（补墓碑）；
+    ///   BeforeJson != null      → 把改前的目标快照写回去（含「先放下 / 已达成 / 重排路标 / 换下一段 / 排段链接」）；
+    ///   当前样子 != AfterJson   → 这之后又被动过，默认报冲突，等用户决定是否 force。
+    ///
+    /// 【为什么软删用 DeletedAt ??= 而不是覆盖】
+    /// 撤销「新建」时如果目标已经被删了（墓碑已在），保留原删除时刻；冲突检测会先拦住这种情况，
+    /// 只有 force 才会走到这里。
+    /// </summary>
+    private static async Task<bool> ApplyGoalUndoAsync(
+        AppDbContext db,
+        ActionLog log,
+        bool force,
+        DateTimeOffset now,
+        List<string> conflicts,
+        CancellationToken ct)
+    {
+        // 软删的目标也要能找出来：撤销「删除目标」就是清墓碑把它救回来。
+        var project = await db.Projects
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == log.TargetId, ct);
+
+        if (project is null)
+        {
+            conflicts.Add($"有一个目标找不到了（可能已被彻底删除）：{log.Summary}");
+            return false;
+        }
+
+        // 冲突检测：现在的样子，和操作刚做完时还一样吗？
+        // 比较的是业务字段快照（GoalSnapshot 不含同步元数据与旧阶段数据）。
+        if (!force && log.AfterJson != null)
+        {
+            var current = JsonSerializer.Serialize(GoalSnapshot.From(project), JsonOptions);
+            if (current != log.AfterJson)
+            {
+                conflicts.Add($"目标「{project.Name}」在这之后又被改过了，撤销会覆盖掉后来的改动。");
+                return false;
+            }
+        }
+
+        if (log.BeforeJson is null)
+        {
+            // 没有"之前" → 这条是新建出来的，撤销就是把它软删掉（留墓碑）。
+            // 挂着的日程一条都不动——删除目标本来就不该连坐删日程。
+            project.DeletedAt ??= DateTimeOffset.Now;
+        }
+        else
+        {
+            var snapshot = JsonSerializer.Deserialize<GoalSnapshot>(log.BeforeJson, JsonOptions);
+            if (snapshot is null)
+            {
+                conflicts.Add($"目标「{project.Name}」的历史记录读不出来，没法撤销。");
+                return false;
+            }
+
+            snapshot.ApplyTo(project);
         }
 
         log.UndoneAt = now;

@@ -62,8 +62,8 @@
                         <RoundRectangle CornerRadius="10" />
                     </Border.StrokeShape>
                     <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
-                                              CommandParameter="{Binding .}" />
+                        <!-- 2026-12-19：点卡片=开始/暂停计时 的入口已移除（计时先收起）。
+                             左滑完成 / 右滑跳过或撤销跳过 仍在。 -->
                         <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                     </Border.GestureRecognizers>
                     <!-- 左边那道 3px 竖条 + 内容。
@@ -196,6 +196,136 @@
                     </Grid>
                 </Border>
         </DataTemplate>
+
+        <!--
+          ============ 月历：一条条目（事项 / 目标 DDL）============
+          【为什么点击区只在条目这一行】
+          日期数字是「进那天的清单」，条目是「编辑这条 / 去目标页」——两个动作不能叠在同一个点上。
+          条目行自己带 TapGestureRecognizer，日期数字的点击区只包住那个小圆（见 CalendarDayTemplate）。
+
+          【为什么是 Border 而不是 Button】
+          条目要的是「一行可点的字」：Button 自带 44 高下限和底色，会把 6×7 的格子撑爆。
+          Border 透明底 + 0 描边，点上去和普通文字一样，但整行都是热区。
+        -->
+        <DataTemplate x:Key="CalendarEntryTemplate" x:DataType="vm:CalendarEntryViewModel">
+            <Border BackgroundColor="Transparent"
+                    StrokeThickness="0"
+                    Padding="2,0"
+                    MinimumHeightRequest="14">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer
+                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=OpenCalendarEntryCommand}"
+                        CommandParameter="{Binding .}" />
+                </Border.GestureRecognizers>
+                <Label Text="{Binding Text}"
+                       TextColor="{Binding TextColor}"
+                       TextDecorations="{Binding Decorations}"
+                       FontSize="10"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       VerticalOptions="Center" />
+            </Border>
+        </DataTemplate>
+
+        <!--
+          ============ 月历：一格 ============
+          【Row / Col 绑到 Grid 的附加属性】
+          42 格是一个 Grid（7 列 × 6 行），BindableLayout 把 42 个 VM 依次塞进来，
+          每格用 Grid.Row / Grid.Column 绑到 VM 的 Row / Col，位置就由数据决定——
+          不用在 XAML 里手写 42 个格子，也不用在后台代码里手动 Add。
+
+          【三行结构（2026-12-22 第一单：加「日常 N」小灰字后收紧凑）】
+            第 0 行：日期数字（可点 → 那天的清单） + 右侧 +N（可点 → 那天的清单，同一个动作）
+            第 1 行：重点条目（最多 2 条：截止 → 定时 → 无时间待办）
+            第 2 行：日常 N（小灰字；没有日常时 IsVisible=false，整行高度为 0）
+          空白日三行都不占高 → 留白，不写「无安排」。
+          【为什么 +N 在日期行、日常 N 在最底；以及 2026-12-22 的尺寸账】
+          开发机 125% 缩放，1440×740 物理像素 = 1152×592 DIP。量第二刀真机截图（22-最终-月历…png）：
+          6 行格子的行距 84px（=67.2 DIP）；每格 Border 盒 ~77px（=61.6 DIP）；
+          扣掉描边（1 DIP×2）和内边距后，能放内容的高度约 54–58 DIP（旧版：日期 20 + 2 条 × 17 = 54 刚好放满）。
+          第二刀踩过「+N 单独占一行 → 叠到第二条上」，所以 +N 一直在日期行右侧（不占额外高度）。
+          这版要塞下「日期 + 2 条重点 + 日常 N」三条，只能把每一行都收紧（真机要盯的就是这个）：
+            日期圆 20→17（字号 10.5→10，圆角 8.5）  +  2 条 × 最低 14（字号 11→10）
+            +  日常行 11（字号 9）  =  17 + 14 + 14 + 11 = 56 DIP；
+            Border 上下内边距 2→1、左右 3→2（内容可用高度 ≈ 57–58 DIP，留 ~1.5 DIP 余量）。
+          如果真机仍然挤：优先再收条目行/日常行的字号（如条目 10→9.5、日常 9→8.5）或 Border 上下 padding 1→0；
+          **不要**减成 1 条重点、也**不要**把日常行叠到条目上。设计口径「每格最多 2 条重点 + 一行小计」不动。
+          +N 的点击区只包住那几个字，日期数字的圆只占 17×17；条目行从下一行开始，不重叠。
+        -->
+        <DataTemplate x:Key="CalendarDayTemplate" x:DataType="vm:CalendarDayViewModel">
+            <Border Grid.Row="{Binding Row}"
+                    Grid.Column="{Binding Col}"
+                    Margin="1"
+                    Padding="2,1"
+                    BackgroundColor="{Binding CellBackgroundColor}"
+                    Stroke="{Binding CellStrokeColor}"
+                    StrokeThickness="{Binding CellStrokeThickness}"
+                    Opacity="{Binding CellOpacity}">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8" />
+                </Border.StrokeShape>
+                <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="0">
+                    <!-- 日期行：今天高亮成一个实心圆；过去/相邻月的日期数字淡显；+N 靠右。 -->
+                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="2">
+                        <Border Grid.Column="0"
+                                WidthRequest="17"
+                                HeightRequest="17"
+                                HorizontalOptions="Start"
+                                BackgroundColor="{Binding DayBadgeBackgroundColor}"
+                                StrokeThickness="0"
+                                ToolTipProperties.Text="{Binding DayTooltip}">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8.5" />
+                            </Border.StrokeShape>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=OpenCalendarDayCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{Binding DayText}"
+                                   TextColor="{Binding DayTextColor}"
+                                   FontAttributes="{Binding DayFontAttributes}"
+                                   FontSize="10"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+
+                        <Label Grid.Column="1"
+                               Text="{Binding MoreText}"
+                               IsVisible="{Binding HasMore}"
+                               TextColor="{Binding MoreTextColor}"
+                               FontSize="10"
+                               Padding="0,0,2,0"
+                               HorizontalOptions="End"
+                               VerticalOptions="Center">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=OpenCalendarDayCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </Label.GestureRecognizers>
+                        </Label>
+                    </Grid>
+
+                    <VerticalStackLayout Grid.Row="1"
+                                         Spacing="0"
+                                         BindableLayout.ItemsSource="{Binding Entries}"
+                                         BindableLayout.ItemTemplate="{StaticResource CalendarEntryTemplate}" />
+
+                    <!-- 日常 N：只计数、不列标题；小灰字，没有日常时整行不占高（空白日留白）。 -->
+                    <Label Grid.Row="2"
+                           Text="{Binding RoutineText}"
+                           IsVisible="{Binding HasRoutine}"
+                           TextColor="{Binding RoutineTextColor}"
+                           FontSize="9"
+                           HeightRequest="11"
+                           Padding="2,0,0,0"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation"
+                           VerticalTextAlignment="Center"
+                           HorizontalOptions="Start" />
+                </Grid>
+            </Border>
+        </DataTemplate>
     </ContentPage.Resources>
 
     <!--
@@ -227,58 +357,136 @@
              （ASCII 的 &lt; &gt;、以及 ✓ 这类已经验证过能显示的）。
              漂亮的符号留到确定字体的那天再用。 -->
         <Grid Grid.Row="0"
-              ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto"
-              ColumnSpacing="4">
-            <Button Grid.Column="0"
-                    Text="&lt;"
-                    Style="{StaticResource RoundIconButton}"
-                    FontAttributes="Bold"
-                    ToolTipProperties.Text="前一天"
-                    Command="{Binding PreviousDayCommand}" />
-            <DatePicker Grid.Column="1"
-                        Date="{Binding SelectedDate}"
-                        MinimumDate="{Binding EarliestDate}"
-                        Format="M月d日 dddd"
-                        FontSize="17"
+              ColumnDefinitions="Auto,*,Auto"
+              ColumnSpacing="12">
+            <!--
+              视图切换：今天清单 ｜ 月历（2026-12-20 第二刀 A）。
+              选中的那一档用实心主色 + 白字（DataTrigger 绑 IsListView / IsMonthView），
+              没选中的保持 ChipButton 的弱样式。初始默认「今天清单」，切到月历后记住；
+              记忆只记视图、不记翻到的日期（见 MainViewModel.Calendar.cs 的 KeyScheduleView）。
+            -->
+            <HorizontalStackLayout Grid.Column="0" Spacing="0" VerticalOptions="Center">
+                <Button Text="今天清单"
+                        Style="{StaticResource ChipButton}"
+                        HeightRequest="32"
+                        Padding="12,0"
+                        FontSize="12"
+                        ToolTipProperties.Text="看今天的清单"
+                        Command="{Binding ShowListViewCommand}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsListView}" Value="True">
+                            <Setter Property="BackgroundColor" Value="#3F6FB5" />
+                            <Setter Property="TextColor" Value="White" />
+                            <Setter Property="BorderColor" Value="#3F6FB5" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="月历"
+                        Style="{StaticResource ChipButton}"
+                        HeightRequest="32"
+                        Padding="14,0"
+                        FontSize="12"
+                        ToolTipProperties.Text="看整月的安排"
+                        Command="{Binding ShowMonthViewCommand}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsMonthView}" Value="True">
+                            <Setter Property="BackgroundColor" Value="#3F6FB5" />
+                            <Setter Property="TextColor" Value="White" />
+                            <Setter Property="BorderColor" Value="#3F6FB5" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </HorizontalStackLayout>
+
+            <!-- 清单模式：原来的日期导航（前一天 / 日期 / 相对说法 / 后一天），原样保留 -->
+            <Grid Grid.Column="1"
+                  ColumnDefinitions="Auto,Auto,Auto,Auto,*"
+                  ColumnSpacing="4"
+                  IsVisible="{Binding IsListView}">
+                <Button Grid.Column="0"
+                        Text="&lt;"
+                        Style="{StaticResource RoundIconButton}"
                         FontAttributes="Bold"
-                        WidthRequest="200"
+                        ToolTipProperties.Text="前一天"
+                        Command="{Binding PreviousDayCommand}" />
+                <DatePicker Grid.Column="1"
+                            Date="{Binding SelectedDate}"
+                            MinimumDate="{Binding EarliestDate}"
+                            Format="M月d日 dddd"
+                            FontSize="17"
+                            FontAttributes="Bold"
+                            WidthRequest="200"
+                            VerticalOptions="Center" />
+                <Label Grid.Column="2"
+                       Text="{Binding RelativeDayText}"
+                       Style="{StaticResource Caption}"
+                       FontSize="12"
+                       VerticalOptions="Center"
+                       Padding="4,0,0,0" />
+                <Button Grid.Column="3"
+                        Text="&gt;"
+                        Style="{StaticResource RoundIconButton}"
+                        FontAttributes="Bold"
+                        ToolTipProperties.Text="后一天"
+                        Command="{Binding NextDayCommand}" />
+            </Grid>
+
+            <!-- 月历模式：‹ 2026年12月 › + 今天。箭头用 ASCII 的 &lt; &gt;（‹ › 字形在系统字体里缺，见上方注释） -->
+            <HorizontalStackLayout Grid.Column="1"
+                                   Spacing="8"
+                                   VerticalOptions="Center"
+                                   IsVisible="{Binding IsMonthView}">
+                <Button Text="&lt;"
+                        Style="{StaticResource RoundIconButton}"
+                        FontAttributes="Bold"
+                        ToolTipProperties.Text="上个月"
+                        Command="{Binding PrevMonthCommand}" />
+                <Label Text="{Binding MonthTitle}"
+                       FontSize="17"
+                       FontAttributes="Bold"
+                       WidthRequest="118"
+                       HorizontalTextAlignment="Center"
+                       VerticalOptions="Center" />
+                <Button Text="&gt;"
+                        Style="{StaticResource RoundIconButton}"
+                        FontAttributes="Bold"
+                        ToolTipProperties.Text="下个月"
+                        Command="{Binding NextMonthCommand}" />
+                <!-- 月历里的「今天」= 回本月（保持月历视图），不是切回清单 -->
+                <Button Text="今天"
+                        Style="{StaticResource ChipButton}"
+                        ToolTipProperties.Text="回到本月"
+                        Command="{Binding CalendarTodayCommand}"
                         VerticalOptions="Center" />
-            <Label Grid.Column="2"
-                   Text="{Binding RelativeDayText}"
-                   Style="{StaticResource Caption}"
-                   FontSize="12"
-                   VerticalOptions="Center"
-                   Padding="4,0,0,0" />
-            <Button Grid.Column="3"
-                    Text="&gt;"
-                    Style="{StaticResource RoundIconButton}"
-                    FontAttributes="Bold"
-                    ToolTipProperties.Text="后一天"
-                    Command="{Binding NextDayCommand}" />
+            </HorizontalStackLayout>
 
-            <!-- 搜索入口：藏顶部，点开进入搜索模式 -->
-            <Button Grid.Column="4"
-                    Text="&#xE721;"
-                    FontFamily="Segoe MDL2 Assets"
-                    Style="{StaticResource ChipButton}"
-                    ToolTipProperties.Text="搜索"
-                    Command="{Binding OpenSearchCommand}"
-                    IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}"
-                    HorizontalOptions="End" />
-
-            <!-- 只有翻走了才出现，今天它在页面上没有意义 -->
-            <Button Grid.Column="5"
-                    Text="回到今天"
-                    Style="{StaticResource ChipButton}"
-                    Command="{Binding GoTodayCommand}"
-                    IsVisible="{Binding IsNotViewingToday}"
-                    HorizontalOptions="End" />
+            <!-- 清单模式：搜索入口 + 翻走了才出现的「回到今天」。月历没有搜索（搜索只在清单）。 -->
+            <HorizontalStackLayout Grid.Column="2"
+                                   Spacing="4"
+                                   VerticalOptions="Center"
+                                   IsVisible="{Binding IsListView}">
+                <Button Text="&#xE721;"
+                        FontFamily="Segoe MDL2 Assets"
+                        Style="{StaticResource ChipButton}"
+                        ToolTipProperties.Text="搜索"
+                        Command="{Binding OpenSearchCommand}"
+                        IsVisible="{Binding IsSearchOpen, Converter={StaticResource Not}}" />
+                <Button Text="回到今天"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding GoTodayCommand}"
+                        IsVisible="{Binding IsNotViewingToday}" />
+            </HorizontalStackLayout>
         </Grid>
 
         <!-- ================= 第 1 行：完成统计 =================
              这里也体现了产品原则：先给正反馈。
              显示的是"已完成几件"，而不是"还剩几件"。 -->
-        <VerticalStackLayout Grid.Row="1" Spacing="4">
+        <!-- 月历视图不显示完成率/进度条：月历是整月地图，不是今天的成绩单。 -->
+        <VerticalStackLayout Grid.Row="1"
+                             Spacing="4"
+                             IsVisible="{Binding IsListView}">
             <Label Text="{Binding SummaryText}"
                    FontSize="14"
                    FontAttributes="Bold" />
@@ -295,7 +503,10 @@
              通知会滑走，而这一句正反馈恰恰要落在看得见的地方：
              做完的要有个收尾，没做完的要知道这 10 分钟算数。
              界面上留一块，用户什么时候回来都还在。 -->
+        <!-- 2026-12-19「朋友核心第一刀」：计时 / 先做 10 分钟先收起，这一行恒不显示
+             （FocusSessions 也保持为空；数据与计时服务仍保留，未删）。 -->
         <VerticalStackLayout Grid.Row="2"
+                             IsVisible="False"
                              Spacing="6"
                              BindableLayout.ItemsSource="{Binding FocusSessions}">
             <BindableLayout.ItemTemplate>
@@ -367,6 +578,8 @@
              常驻带和做完的事都不该进 TodayItems：前者会天天被算成"今天又没做完"，
              后者会把完成率分母算成只剩未完成的（详见 MainViewModel 的三个集合）。 -->
         <Grid Grid.Row="3">
+            <!-- ===== 今天清单（列表视图）：搜索 / 左右分栏。月历视图整块隐藏 ===== -->
+            <Grid IsVisible="{Binding IsListView}">
             <!-- 搜索模式：搜索框 + 跨日期结果 -->
             <ScrollView IsVisible="{Binding IsSearchOpen}">
                 <VerticalStackLayout Spacing="8">
@@ -428,7 +641,8 @@
                         </Grid>
 
                     <!-- 今天还剩多少"没排时段"：这是拖延的根因，不是提醒不够 -->
-                    <Border IsVisible="{Binding HasUnplaced}"
+                    <!-- 2026-12-19：未排时间 / 超载提示先收起（恒不显示；HasUnplaced 在 VM 里也保持 false）。 -->
+                    <Border IsVisible="False"
                             Padding="8,6"
                             Stroke="{StaticResource ProgressOrange}"
                             StrokeThickness="1">
@@ -448,7 +662,7 @@
                     </Border>
 
                     <!-- 明显超载才说一句（不给精确余额——假精确会变成压力） -->
-                    <Border IsVisible="{Binding IsOverloaded}"
+                    <Border IsVisible="False"
                             Padding="8,6"
                             Stroke="{StaticResource ProgressOrange}"
                             StrokeThickness="1">
@@ -469,7 +683,7 @@
 
                     <!-- 到点没动（2026-12-14）：过了开始时间还没勾的。
                          一天只弹一次通知，这里给统一处理的入口（不逐条弹窗）。 -->
-                    <Border IsVisible="{Binding HasMissedStart}"
+                    <Border IsVisible="False"
                             Padding="8,6"
                             Stroke="{StaticResource ProgressOrange}"
                             StrokeThickness="1">
@@ -582,8 +796,11 @@
                                              BindableLayout.ItemsSource="{Binding FloatingItems}"
                                              BindableLayout.ItemTemplate="{StaticResource ItemRowTemplate}" />
 
-                        <!-- 大任务分组：大任务名 + 子任务树（容器可展开，叶子普通卡片） -->
+                        <!-- 大任务分组：大任务名 + 子任务树（容器可展开，叶子普通卡片）
+                             2026-12-19「朋友核心第一刀」：大任务先收起——今天页也不再显示项目分组；
+                             VM 里的 ProjectGroups 加载与页面/路由都保留，以后接回把 IsVisible 去掉即可。 -->
                         <VerticalStackLayout Spacing="6" Margin="12,0,0,0"
+                                             IsVisible="False"
                                              BindableLayout.ItemsSource="{Binding ProjectGroups}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ProjectGroupViewModel">
@@ -643,8 +860,7 @@
                                                                 BackgroundColor="{Binding StatusCardBackground}"
                                                                 Margin="{Binding RowPadding}">
                                                             <Border.GestureRecognizers>
-                                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
-                                                                                      CommandParameter="{Binding .}" />
+                                                                <!-- 2026-12-19：点卡片=开始/暂停计时 的入口已移除；左右滑仍在。 -->
                                                                 <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                                                             </Border.GestureRecognizers>
                                                             <Grid ColumnDefinitions="3,*,Auto" ColumnSpacing="8">
@@ -706,9 +922,51 @@
                 </ScrollView>
 
         </Grid>
+            </Grid>
         </Grid>
 
-                <!-- 右下角：新建任务的悬浮加号（蓝底白字圆形） -->
+        <!-- ===== 月历视图（2026-12-20 第二刀 A）=====
+             周一开头；固定 6 行 × 7 列（42 格，含相邻月日期，淡显可点）。
+             顶部月份导航在 row 0；这里只放星期表头 + 格子。
+             网格用 star 行/列把剩余高度吃满：整月一屏看全，不滚动。
+
+             【为什么月历放在根 Grid 的 row 1–5（RowSpan=5），而不是塞进 row 3】
+             月历视图下 row 1（完成统计）/ row 2（计时）都是隐藏的，row 4/5 本来空着；
+             如果只占 row 3，那些空行之间的 RowSpacing 会白白吃掉 ~60px，
+             740 高的窗口里每格只剩 ~66px，两条条目 + +N 就叠到日期数字上了（真机量过）。
+              让月历跨 row 1–5 把空行和行距一起吃掉，每格 ~67 DIP；
+              2026-12-22 第一单加了「日常 N」行后，格子内三行（日期 + 2 条 + 日常）具体尺寸见 CalendarDayTemplate 上方注释。 -->
+        <Grid Grid.Row="1"
+              Grid.RowSpan="5"
+              IsVisible="{Binding IsMonthView}"
+              RowDefinitions="Auto,*"
+              RowSpacing="4">
+            <!-- 星期表头（周一 … 周日）。写死 7 个 Label 是因为要和下面 7 列逐个对齐；
+                 文案与 VM 的 CalendarWeekdayHeaders 一致（冒烟会核对）。 -->
+            <Grid Grid.Row="0"
+                  ColumnDefinitions="*,*,*,*,*,*,*"
+                  Margin="3,0">
+                <Label Grid.Column="0" Text="一" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                <Label Grid.Column="1" Text="二" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                <Label Grid.Column="2" Text="三" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                <Label Grid.Column="3" Text="四" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                <Label Grid.Column="4" Text="五" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                <Label Grid.Column="5" Text="六" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                <Label Grid.Column="6" Text="日" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+            </Grid>
+
+            <!-- 42 格：BindableLayout 把 CalendarDays 依次放进这个 Grid，
+                 每格的 Grid.Row / Grid.Column 绑 VM 的 Row / Col（见 CalendarDayTemplate）。 -->
+            <Grid Grid.Row="1"
+                  ColumnDefinitions="*,*,*,*,*,*,*"
+                  RowDefinitions="*,*,*,*,*,*"
+                  ColumnSpacing="2"
+                  RowSpacing="2"
+                  BindableLayout.ItemsSource="{Binding CalendarDays}"
+                  BindableLayout.ItemTemplate="{StaticResource CalendarDayTemplate}" />
+        </Grid>
+
+                <!-- 右下角：新建任务的悬浮加号（蓝底白字圆形）。月历视图没有新建入口（搜索/新增都只在清单）。 -->
         <Button Grid.RowSpan="6"
                 Text="+"
                 BackgroundColor="{StaticResource Primary}"
@@ -721,6 +979,7 @@
                 HorizontalOptions="End"
                 VerticalOptions="End"
                 Margin="0,0,20,20"
+                IsVisible="{Binding IsListView}"
                 Command="{Binding OpenCreateCommand}" />
 
 
@@ -764,8 +1023,9 @@
         <!-- ============ 到点没动：统一处理列表（2026-12-14）============
              过了开始时间还没勾的事，先问一次：今晚补 / 明天 / 拆小 / 放弃。
              一天只问一次、一个列表处理完；点某个选项就把那一条从列表里拿掉并真的改数据。 -->
+        <!-- 2026-12-19：到点没动先收起，浮层恒不显示（服务不再启动，VM 里 HasMissedStart/IsMissedOpen 也保持 false）。 -->
         <Grid Grid.RowSpan="99"
-              IsVisible="{Binding IsMissedOpen}"
+              IsVisible="False"
               BackgroundColor="#66000000">
             <Border Style="{StaticResource CardStyle}"
                     Padding="16"

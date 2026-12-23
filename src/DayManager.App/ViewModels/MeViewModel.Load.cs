@@ -16,7 +16,10 @@ namespace DayManager.App.ViewModels;
 public partial class MeViewModel
 {
     /// <summary>
-    /// 只刷新「我」页的四块：做成的 / 我是什么样（画像 + 变化）/ 它记的你 / 规矩。
+    /// 刷新「我」页：2026-12-19「朋友核心第一刀」起只显示「记忆」。
+    ///
+    /// 做成的 / 我是什么样（画像 + 变化）/ 规矩三张卡先收起（XAML IsVisible=False），
+    /// 对应的加载方法保留但不调用——既不显示，也不在打开「我」页时白算画像、白扫库。
     ///
     /// 【为什么不复用时间页那套整页 Load】
     /// 那个会重算环图、时间账——在这一页上全是白干，而且会让页面出现"图表闪一下"的噪声。
@@ -28,10 +31,7 @@ public partial class MeViewModel
     [RelayCommand]
     private async Task LoadMePageAsync()
     {
-        await LoadProfileAsync(force: true);
         await LoadMemoriesAsync();
-        await LoadAchievementsAsync();
-        await LoadRulesAsync();
     }
 
     /// <summary>
@@ -114,14 +114,8 @@ public partial class MeViewModel
     {
         var list = await _memories.GetRecentAsync(50);
 
-        // 冷启动、记忆还是空的：把最近几天的对话筛一遍，让「它记的你」立刻有内容。
-        // 只在有密钥时才触发（没密钥调模型也是白调）。
-        if (list.Count == 0 && _api.HasKey)
-        {
-            await _api.DistillMemoriesAsync(7);
-            list = await _memories.GetRecentAsync(50);
-        }
-
+        // 【2026-12-19「朋友核心第一刀」】不再「记忆为空就自动提炼」：
+        // 只有用户明确说「记住…」才写；打开「我」页只读已经记下的内容。
         Memories.Clear();
         foreach (var m in list)
         {

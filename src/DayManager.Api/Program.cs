@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 // DayManager 后端
 //
 // 它现在做四件事（各在哪，见文件末尾的「文件地图」）：
-//   1) 配置与依赖注入：数据库路径、AI/搜索配置、各仓储与服务的注册
+//   1) 配置与依赖注入：数据库路径、AI 配置、各仓储与服务的注册
 //   2) 认证中间件：没配 token 一律 503，其余请求必须带对 token
 //   3) 启动自检：跑迁移、补当天「每天」实例、离线补缺失日结
 //   4) 挂端点：健康检查 / AI / 日程 / 撤销 / 记忆 + 文档解析，按主题分组
@@ -55,7 +55,6 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 // 绑定成对象之后，属性名写错是编译错误，而且有智能提示。
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
-builder.Services.Configure<SearchOptions>(builder.Configuration.GetSection(SearchOptions.SectionName));
 
 // 【为什么用 AddHttpClient 而不是自己 new HttpClient】
 // 直接 new HttpClient 有两个经典陷阱：
@@ -116,7 +115,7 @@ builder.Services.AddSingleton<DayManager.Data.Repositories.PromiseRepository>();
 builder.Services.AddSingleton<DayManager.Data.Repositories.AchievementRepository>();
 builder.Services.AddSingleton<DayManager.Data.Repositories.RuleRepository>();
 
-// AI 说话的语气和自定义人设存在这张表里（时间页改，后端读）。
+// 自定义人设（以及其它设置项）存在这张表里（设置页改，后端读）。
 builder.Services.AddSingleton<DayManager.Data.Repositories.PolicyRepository>();
 
 // AI 主动开口：它要自己读今天排了什么、做了多少、娱乐多久、昨天聊过什么。
@@ -130,6 +129,11 @@ builder.Services.AddSingleton<ProfileService>();
 // AI 建任务时要能把它挂到项目下（否则大任务页永远是空的）。
 builder.Services.AddSingleton<DayManager.Data.Repositories.ProjectRepository>();
 builder.Services.AddSingleton<ItemTools>();
+
+// 第二刀：目标（复用 projects 表 + 里程碑 / 下一段 / 已走过）。GoalTools 是 AI 的目标工具执行器，
+// 和 ItemTools 共用一个撤销批次（见 AgentService 的混排分支）。
+builder.Services.AddSingleton<DayManager.Data.Repositories.GoalRepository>();
+builder.Services.AddSingleton<GoalTools>();
 
 // 【这一行是 11-23 00:05 补的，漏了它整条对话链路都是 500】
 // 提示词构建 11-22 深夜从 AgentService 拆成了独立类（AgentService 1109→667 行），
@@ -149,8 +153,8 @@ builder.Services.AddSingleton<AgentService>();
 // 没有状态的东西做成单例最省，也避免了不必要的反复创建。
 builder.Services.AddSingleton<AiProxy>();
 
-// 联网搜索：拆大事之前先查真实信息（报名时间、流程、材料）。只读，不进撤销批次。
-builder.Services.AddSingleton<WebSearchService>();
+// 2026-12-22 修稳单 §3：联网搜索已收起，三个死代码文件已删，
+// 这里不再注册；ChatRequest 也不再带搜索密钥。
 
 // 天气：走 Open-Meteo（免费、不要 key），返回结构化数据，不是网页。只读。
 builder.Services.AddSingleton<WeatherService>();

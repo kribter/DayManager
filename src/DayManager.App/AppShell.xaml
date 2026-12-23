@@ -12,8 +12,10 @@
       ============================================================
       自绘侧边栏。
 
-      【为什么不用默认 TabBar / 默认 Flyout 列表】
-      原型定稿是左侧竖向导航：顶部品牌名、下面 6 项（对话/日程/大任务/时间/我/设置），
+      【2026-12-20 第二刀：默认 4 个标签 日程 / 目标 / 对话 / 我】
+      顺序按设计稿：日程 → 目标 → 对话 → 我；打开默认落在「日程」（Shell 取第一个可见 FlyoutItem）。
+      设置不再是标签，而是侧栏底部的一枚齿轮（仍切到 SettingsItem，不占标签位）。
+      大任务 / 时间两项继续收起（FlyoutItem IsVisible=False，页面、路由、数据都保留）。
       当前项蓝色高亮、顶格。默认 TabBar 渲染在顶部、默认 Flyout 列表样式不可控，
       所以用 FlyoutContent 把整块侧边栏换成自己写的。
 
@@ -23,7 +25,7 @@
       ============================================================
     -->
     <Shell.FlyoutContent>
-        <Grid RowDefinitions="Auto,*" BackgroundColor="{AppThemeBinding Light=#F4F6FA, Dark=#141414}">
+        <Grid RowDefinitions="Auto,*,Auto" BackgroundColor="{AppThemeBinding Light=#F4F6FA, Dark=#141414}">
             <Label Grid.Row="0"
                    Text="DayManager"
                    FontSize="13"
@@ -32,13 +34,6 @@
                    Padding="18,16,18,12" />
 
             <VerticalStackLayout Grid.Row="1" Spacing="2">
-                <Border x:Name="NavChat" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnNavChat" />
-                    </Border.GestureRecognizers>
-                    <Label x:Name="NavChatText" Text="对话" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
-                </Border>
-
                 <Border x:Name="NavSchedule" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnNavSchedule" />
@@ -46,18 +41,18 @@
                     <Label x:Name="NavScheduleText" Text="日程" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
                 </Border>
 
-                <Border x:Name="NavProjects" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                <Border x:Name="NavGoals" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
                     <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnNavProjects" />
+                        <TapGestureRecognizer Tapped="OnNavGoals" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavProjectsText" Text="大任务" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <Label x:Name="NavGoalsText" Text="目标" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
                 </Border>
 
-                <Border x:Name="NavTime" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                <Border x:Name="NavChat" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
                     <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnNavTime" />
+                        <TapGestureRecognizer Tapped="OnNavChat" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavTimeText" Text="时间" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <Label x:Name="NavChatText" Text="对话" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
                 </Border>
 
                 <Border x:Name="NavMe" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
@@ -66,30 +61,49 @@
                     </Border.GestureRecognizers>
                     <Label x:Name="NavMeText" Text="我" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
                 </Border>
-
-                <Border x:Name="NavSettings" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnNavSettings" />
-                    </Border.GestureRecognizers>
-                    <Label x:Name="NavSettingsText" Text="设置" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
-                </Border>
             </VerticalStackLayout>
+
+            <!-- 设置 = 侧栏底部的齿轮，不占标签位（2026-12-20 第二刀） -->
+            <Border Grid.Row="2"
+                    x:Name="NavSettings"
+                    Padding="14,10,14,16"
+                    StrokeThickness="0"
+                    BackgroundColor="Transparent">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnNavSettings" />
+                </Border.GestureRecognizers>
+                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                    <Label x:Name="NavSettingsIcon"
+                           Text="&#xE713;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="14"
+                           TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}"
+                           VerticalOptions="Center" />
+                    <Label x:Name="NavSettingsText" Text="设置" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </HorizontalStackLayout>
+            </Border>
         </Grid>
     </Shell.FlyoutContent>
+
+    <!-- 默认 4 个标签：日程 / 目标 / 对话 / 我（顺序 = 侧栏顺序；第一个可见项 = 打开默认页「日程」） -->
+    <FlyoutItem x:Name="ScheduleItem" Title="日程" Route="MainPage">
+        <ShellContent ContentTemplate="{DataTemplate local:MainPage}" />
+    </FlyoutItem>
+
+    <FlyoutItem x:Name="GoalsItem" Title="目标" Route="GoalsPage">
+        <ShellContent ContentTemplate="{DataTemplate local:GoalsPage}" />
+    </FlyoutItem>
 
     <FlyoutItem x:Name="ChatItem" Title="对话" Route="ChatPage">
         <ShellContent ContentTemplate="{DataTemplate local:ChatPage}" />
     </FlyoutItem>
 
-    <FlyoutItem x:Name="ScheduleItem" Title="日程" Route="MainPage">
-        <ShellContent ContentTemplate="{DataTemplate local:MainPage}" />
-    </FlyoutItem>
-
-    <FlyoutItem x:Name="ProjectsItem" Title="大任务" Route="ProjectsPage">
+    <!-- 2026-12-19 先收起：页面与路由保留，默认不可见 / 入口不可达。 -->
+    <FlyoutItem x:Name="ProjectsItem" Title="大任务" Route="ProjectsPage" IsVisible="False">
         <ShellContent ContentTemplate="{DataTemplate local:ProjectsPage}" />
     </FlyoutItem>
 
-    <FlyoutItem x:Name="TimeItem" Title="时间" Route="TimePage">
+    <FlyoutItem x:Name="TimeItem" Title="时间" Route="TimePage" IsVisible="False">
         <ShellContent ContentTemplate="{DataTemplate local:TimePage}" />
     </FlyoutItem>
 

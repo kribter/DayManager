@@ -165,10 +165,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string AiModelInput { get; set; } = AiSettings.DefaultModel;
 
-    /// <summary>联网搜索的密钥。留空是正常用法：AI 只是不能上网查，不会因此报错。</summary>
-    [ObservableProperty]
-    public partial string SearchKeyInput { get; set; } = string.Empty;
-
     [ObservableProperty]
     public partial string AiStatusText { get; set; } = "还没填密钥";
 
@@ -187,7 +183,6 @@ public partial class SettingsViewModel : ObservableObject
         _ai.ApiKey = (AiKeyInput ?? string.Empty).Trim();
         _ai.BaseUrl = (AiBaseUrlInput ?? string.Empty).Trim();
         _ai.Model = (AiModelInput ?? string.Empty).Trim();
-        _ai.SearchApiKey = (SearchKeyInput ?? string.Empty).Trim();
         _ai.Save();
 
         AiStatusText = _ai.HasKey ? "已保存。点右边的按钮试一下能不能通。" : "密钥还没填。";
@@ -251,25 +246,13 @@ public partial class SettingsViewModel : ObservableObject
     // ==================== AI 怎么说话 ====================
 
     /// <summary>
-    /// 三档语气，和主题那三个圆点同一套做法。
-    ///
-    /// 【为什么这三档的共同底线是"不许挖苦、不许空泛鼓励"】
-    /// 这不是口味问题：为了对抗逃避而做的软件里，
-    /// "你怎么又没做"和"加油你可以的"是同一种东西的两面——都是不看你究竟做了什么。
-    /// 三档只调温度，不调这条底线。具体措辞见 <see cref="AiTone"/>。
+    /// 2026-12-22 修稳单 §2：语气三档已删，这里只剩人设。
+    /// 「它怎么说话」由下面这段人设管；没写人设时由 FriendPrompt 的默认风格段兜底。
+    /// 库里的旧语气行不迁移、不删、也不再读。
     /// </summary>
-    [ObservableProperty]
-    public partial bool IsToneReserved { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool IsToneWarm { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsToneDirect { get; set; }
-
-    /// <summary>
+    /// <remarks>
     /// 他自己写的那段人设。可空；能写多行，最多 <see cref="AiTone.MaxPersonaLength"/> 字。
-    /// </summary>
+    /// </remarks>
     [ObservableProperty]
     public partial string AiPersona { get; set; } = string.Empty;
 
@@ -317,50 +300,6 @@ public partial class SettingsViewModel : ObservableObject
         });
     }
 
-    private string CurrentTone =>
-        IsToneWarm ? AiTone.Warm
-        : IsToneDirect ? AiTone.Direct
-        : AiTone.Reserved;
-
-    public string ToneText => AiTone.DisplayName(CurrentTone);
-
-    public string ToneHint => AiTone.Description(CurrentTone);
-
-    private bool _suppressToneApply;
-
-    partial void OnIsToneReservedChanged(bool value) => OnTonePicked(AiTone.Reserved, value);
-
-    partial void OnIsToneWarmChanged(bool value) => OnTonePicked(AiTone.Warm, value);
-
-    partial void OnIsToneDirectChanged(bool value) => OnTonePicked(AiTone.Direct, value);
-
-    private void OnTonePicked(string tone, bool value)
-    {
-        OnPropertyChanged(nameof(ToneText));
-        OnPropertyChanged(nameof(ToneHint));
-
-        if (!value || _suppressToneApply)
-        {
-            return;
-        }
-
-        // 存库而不是只改内存：后端每次拼提示词时从这张表里读，
-        // 不落库的话下一次开机（或后端重启）又变回克制档。
-        _ = SavePolicyAsync(PolicyKeys.AiTone, tone);
-    }
-
-    private void SelectToneOnly(string tone)
-    {
-        _suppressToneApply = true;
-        IsToneReserved = tone == AiTone.Reserved;
-        IsToneWarm = tone == AiTone.Warm;
-        IsToneDirect = tone == AiTone.Direct;
-        _suppressToneApply = false;
-
-        OnPropertyChanged(nameof(ToneText));
-        OnPropertyChanged(nameof(ToneHint));
-    }
-
     /// <summary>
     /// 存这段人设。失焦时也会走一次（<see cref="QueuePersonaSave"/> 负责打字中途的自动存）。
     ///
@@ -400,21 +339,16 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var closeToTray = await _policy.GetBoolAsync(PolicyKeys.CloseToTray, true);
-            var tone = AiTone.Parse(await _policy.GetRawAsync(PolicyKeys.AiTone));
             var persona = await _policy.GetRawAsync(PolicyKeys.AiPersona);
-            var understanding = await _policy.GetRawAsync(PolicyKeys.AiUnderstanding);
 
             SelectThemeOnly(_theme.Mode);
-            SelectToneOnly(tone);
             AiPersona = AiTone.NormalizePersona(persona);
-            AiUnderstanding = understanding ?? string.Empty;
             OnPropertyChanged(nameof(PersonaCountText));
             HasCustomAiAvatar = _avatars.Ai.HasCustom;
             HasCustomMyAvatar = _avatars.Me.HasCustom;
 
             // 刚读出来就被排了一次自动存，那是把已经存好的东西再写一遍。撤掉。
             _personaSaveCts?.Cancel();
-            _understandingSaveCts?.Cancel();
             LoadCloseToTray(closeToTray);
 
             // 密钥属于"连接设置"，不进 policy_settings：那张表在数据库里，
@@ -422,7 +356,6 @@ public partial class SettingsViewModel : ObservableObject
             AiKeyInput = _ai.ApiKey;
             AiBaseUrlInput = _ai.BaseUrl;
             AiModelInput = _ai.Model;
-            SearchKeyInput = _ai.SearchApiKey;
             AiStatusOk = _ai.HasKey;
             AiStatusText = _ai.HasKey
                 ? $"已保存（{AiSettings.Mask(_ai.ApiKey)}）。"
@@ -438,12 +371,12 @@ public partial class SettingsViewModel : ObservableObject
 
     // 【2026-12-05 删掉 BackCommand】设置页是侧边栏的常驻入口，
     // 左边点一下就能来回；左上角再放一个「< 返回」是同一个动作的第二遍。
-    private async Task SavePolicyAsync(string key, string value)
+    private async Task SavePolicyAsync(string key, string value, string? reason = null)
     {
         try
         {
             // Source 写 User：需求 2.7 定了用户手动改过的参数 AI 不得再自动覆盖。
-            await _policy.SetAsync(key, value, PolicySource.User);
+            await _policy.SetAsync(key, value, PolicySource.User, reason);
         }
         catch (Exception ex)
         {

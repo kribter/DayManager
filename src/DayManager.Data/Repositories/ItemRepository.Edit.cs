@@ -94,6 +94,44 @@ public partial class ItemRepository
         return item;
     }
 
+    /// <summary>
+    /// 把一条改成「只有截止日」，并且截止可以精确到某个时刻（2026-12-20 第二刀）。
+    ///
+    /// 【为什么单独开一个方法】
+    /// 旧的 <see cref="SetDeadlineAsync"/> 只能写到当天 23:59:59.999；而「周五 18:00 截止」
+    /// 要的是 DueAt = 周五 18:00。DueAt 本来就是 DateTimeOffset，能装下时刻——
+    /// 缺的只是一个不把时间抹平的写入口。把时刻放进 DueAt（而不是 StartAt）：
+    /// 这条记录仍然是「只有截止日」，不算今天该做完，也不进「开始前 10 分钟」提醒；
+    /// 月历按 DueAt 的时刻显示 `⚑ 18:00`，今天清单副标题也能直接读出「18:00 截止」。
+    ///
+    /// 【为什么把 StartAt / EndAt 一并清空】
+    /// 截止日没有「开始 / 结束」这回事。留着旧的 StartAt 会让它同时落进
+    /// 「定时日程」和「截止」两套口径里（重复出现、提醒也乱）。
+    /// </summary>
+    public async Task<Item?> SetDeadlineWithTimeAsync(
+        Guid id, DateOnly deadline, TimeSpan? time, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.StartAt = null;
+        item.EndAt = null;
+        item.DueAt = time is null
+            ? DateHelper.EndOfDay(deadline)
+            : DateHelper.StartOfDay(deadline).Add(time.Value);
+        item.Shape = ItemShape.DeadlineOnly;
+        item.CompletionMode = CompletionMode.Once;
+        item.RRule = null;
+
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     public async Task<Item?> RenameAsync(Guid id, string title, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(title))
@@ -126,6 +164,28 @@ public partial class ItemRepository
         }
 
         item.Priority = priority;
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    /// <summary>
+    /// 改「判不判成败」：Never = 一直不判（守住类，不进完成率分母），Judged = 正常判。
+    ///
+    /// 【为什么单独开一个方法】
+    /// 和改优先级一样，这是一个"待遇"开关，只该动 VerdictMode 这一列；
+    /// 走 UpdateDetailsAsync 会顺带重写标题 / 备注 / 预计，传错一次就把别的字段冲掉了。
+    /// </summary>
+    public async Task<Item?> SetVerdictModeAsync(Guid id, VerdictMode mode, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.VerdictMode = mode;
         await db.SaveChangesAsync(ct);
         return item;
     }

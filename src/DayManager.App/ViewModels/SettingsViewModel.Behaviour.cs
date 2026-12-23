@@ -336,6 +336,30 @@ public partial class SettingsViewModel
     private bool _suppressPolicySave;
     private bool _policyLoaded;
 
+    // ==================== AI 权限（2026-12-19「朋友核心第一刀」） ====================
+
+    /// <summary>
+    /// 「高影响操作」能不能让 AI 做：删任务（delete_item）、删记忆（delete_memory）。
+    ///
+    /// 【默认关，且只能由用户在这里改】落库在 <c>ai.permission.high_impact</c>，
+    /// AI 没有任何工具能写这个键；开了之后每次删除前仍要用户在对话里明确确认。
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsHighImpactAllowed { get; set; }
+
+    partial void OnIsHighImpactAllowedChanged(bool value)
+    {
+        if (_suppressPolicySave)
+        {
+            return;
+        }
+
+        _ = SavePolicyAsync(
+            PolicyKeys.AiHighImpactAllowed,
+            value ? "true" : "false",
+            "用户在设置里改了 AI 权限（高影响操作）");
+    }
+
     partial void OnIsProactiveOnChanged(bool value)
     {
         if (_suppressPolicySave)
@@ -487,11 +511,13 @@ public partial class SettingsViewModel
             var standupOn = await _policy.GetBoolAsync(PolicyKeys.StandupEnabled, false);
             var standupMinutes = await _policy.GetIntAsync(PolicyKeys.StandupMinutes, 90);
             var dayStartHour = await _policy.GetDayStartHourAsync();
+            var highImpactAllowed = await _policy.GetBoolAsync(PolicyKeys.AiHighImpactAllowed, false);
 
             _suppressPolicySave = true;
             IsReminderOn = enabled;
             ThresholdMinutes = threshold;
             IsProactiveOn = proactive;
+            IsHighImpactAllowed = highImpactAllowed;
 
             // 存进去的值可能在新日界下越界（比如以前存过 00:30，现在日界是 0 点）：
             // 收进边界再显示，否则面板里一个当前档位都不亮。

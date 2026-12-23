@@ -29,6 +29,26 @@ public class Project : SyncEntityBase
 
     public ProjectStatus Status { get; set; } = ProjectStatus.Active;
 
+    // ---------- 目标扩展列（2026-12-20 第二刀） ----------
+    //
+    // 【为什么在 Project 上旁路加 4 列，而不是新建 Goal 表】
+    // 目标本体复用旧 Project（Name / Description=为什么 / TargetDate=截止 / Status），
+    // 旧 9 个项目和旧阶段/拆解数据一个字段都不动；新东西只往这 4 列里放。
+    // 旧项目这四列是 null → 读出来就是「无路标的旧目标」。
+    // JSON 的读写口径统一在 Core/Entities/Goal.cs 的 GoalJson；不要绕过它直接拼字符串。
+
+    /// <summary>路标 JSON：<c>[{"id":"...","title":"定题","done":true,"doneAt":"..."}]</c>。null = 还没拆路标。</summary>
+    public string? GoalMilestonesJson { get; set; }
+
+    /// <summary>已走过 JSON：<c>[{"id":"...","title":"读完 3 篇文献","kind":"step","doneAt":"..."}]</c>。</summary>
+    public string? GoalWalkedJson { get; set; }
+
+    /// <summary>下一段 JSON：<c>{"title":"...","notes":"...","estimateMinutes":25}</c>。null = 还没定下一段。</summary>
+    public string? GoalNextStepJson { get; set; }
+
+    /// <summary>下一段排进日程后挂的那条 Item。删日程 / 标题变了 / 下一段清了会断开关联（旧日程本身保留）。</summary>
+    public Guid? GoalNextStepItemId { get; set; }
+
     /// <summary>
     /// 挂在下面的所有任务 / 日程。
     ///

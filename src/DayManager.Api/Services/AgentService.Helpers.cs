@@ -4,35 +4,459 @@ using System.Globalization;
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Core.Ai;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
-using DayManager.Core.Profile;
 using DayManager.Data.Repositories;
 
 namespace DayManager.Api.Services;
 
 /// <summary>
-/// AgentService 的一部分（调模型的单次调用、解析、以及几个判定工具）。
+/// AgentService 的一部分：调模型的单次调用、解析、只读工具、记忆写入、撤销。
 ///
-/// 【为什么拆】2026-12-02：一个类上千行之后，改一处要先把整个文件读一遍。
-/// 分部类不改任何调用点，只换文件位置。
+/// 【2026-12-19 第一刀】旧的 search / weather / usage 只读分支、promise / rule / 成就处理都已摘掉；
+/// 只读工具只剩 query_items / recall_memory，写工具交给 ItemTools 和本文件的记忆 / 撤销方法。
 /// </summary>
 public partial class AgentService
 {
-    /// <summary>
-    /// 剔除 reply 里混进来的"模型对自己说的话"。实际实现在 <see cref="ReplyCleaner"/>，
-    /// 放在 Core 是为了让冒烟测试能直接验证它——这段逻辑改错了标点，
-    /// 用户第一眼就看得见，不能只在真实对话里碰运气。
-    /// </summary>
+    /// <summary>剔除 reply 里混进来的「模型对自己说的话」。</summary>
     private static string CleanReply(string reply) => ReplyCleaner.Clean(reply);
 
+    // ==================== 工具判定 ====================
+
+    private static string OpOf(AiAction a) => a.Op?.Trim().ToLowerInvariant() ?? string.Empty;
+
+    private static bool IsReadTool(AiAction a) => IsQueryItems(a) || IsRecallMemory(a) || IsQueryGoals(a);
+
+    private static bool IsQueryItems(AiAction a) => OpOf(a) == "query_items";
+
+    private static bool IsRecallMemory(AiAction a) => OpOf(a) == "recall_memory";
+
+    private static bool IsQueryGoals(AiAction a) => OpOf(a) == "query_goals";
+
+    private static bool IsUndoLast(AiAction a) => OpOf(a) == "undo_last";
+
+    private static bool IsSaveMemory(AiAction a) => OpOf(a) == "save_memory";
+
+    private static bool IsDeleteItem(AiAction a) => OpOf(a) == "delete_item";
+
+    private static bool IsDeleteMemory(AiAction a) => OpOf(a) == "delete_memory";
+
+    private static bool IsDeleteGoal(AiAction a) => OpOf(a) == "delete_goal";
+
     /// <summary>
-    /// 调一次模型，把「网络重试 + 空内容重试」都收在这里，返回 content 或失败原因。
-    ///
-    /// 【为什么单独抽出来】
-    /// 加了「查完再答」之后，一轮对话最多会调 MaxQueryRounds+1 次模型。
-    /// 两轮必须走同一套重试和空内容兜底，复制一遍迟早只改了一边。
+    /// 高影响删除类工具：默认关 + 两轮确认，统一走 <c>AgentService.GateHighImpactAsync</c>。
+    /// 2026-12-20 第二刀：delete_goal 也走高影响门（删目标 = 批量抹掉路标 / 已走过，默认关 + 每次确认）。
+    /// 删除成功后按 outcome 清 pending 的逻辑不用改（按 Id 匹配）。
     /// </summary>
+    private static bool IsHighImpactDelete(AiAction a) => IsDeleteItem(a) || IsDeleteMemory(a) || IsDeleteGoal(a);
+
+    /// <summary>目标写工具（走 GoalTools 执行；delete_goal 已过高影响门后也落在这里）。</summary>
+    private static bool IsGoalWrite(AiAction a) => OpOf(a) is "create_goal" or "update_goal" or "set_goal_milestones"
+        or "set_goal_next_step" or "schedule_next_step" or "complete_next_step" or "delete_goal";
+
+    // ==================== 只读工具 ====================
+
+    /// <summary>
+    /// query_items：按天 / 范围 / 关键词 / 状态查清单，返回精简字段。
+    /// 只读：不写库、不进撤销批次。界面翻页口径（GetDayListAsync）就是用户能看到的样子。
+    /// </summary>
+    private async Task<string> RunQueryItemsAsync(
+        IReadOnlyList<AiAction> queries, DateOnly today, int dayStartHour, CancellationToken ct)
+    {
+        var lines = new List<string>();
+        const int maxRows = 50;
+
+        foreach (var q in queries)
+        {
+            var notes = new List<string>();
+            var keyword = q.Keyword?.Trim() ?? string.Empty;
+            var startDay = ParseDay(q.Date);
+            var endDay = ParseDay(q.DateTo);
+            var explicitDate = startDay is not null || endDay is not null;
+
+            if (startDay is null && endDay is not null)
+            {
+                // 只给了 dateTo：从今天起到那天。
+                startDay = today;
+            }
+
+            if (startDay is null)
+            {
+                startDay = today;
+            }
+
+            if (endDay is not null && endDay < startDay)
+            {
+                lines.Add($"- 有一条 query_items 没查：dateTo（{endDay:MM-dd}）早于 date（{startDay:MM-dd}）。");
+                continue;
+            }
+
+            List<Item> items;
+
+            if (endDay is not null)
+            {
+                var span = endDay.Value.DayNumber - startDay.Value.DayNumber + 1;
+                if (span > DayQuery.MaxSpanDays)
+                {
+                    notes.Add($"查询范围 {span} 天超过 {DayQuery.MaxSpanDays} 天，只查了前 {DayQuery.MaxSpanDays} 天。");
+                    endDay = startDay.Value.AddDays(DayQuery.MaxSpanDays - 1);
+                }
+
+                // 按天走界面同一套查询，再把同一 id（逾期会在多天重复出现）去重。
+                items = new List<Item>();
+                var seen = new HashSet<Guid>();
+                for (var d = startDay.Value; d <= endDay.Value; d = d.AddDays(1))
+                {
+                    foreach (var it in await _items.GetDayListAsync(d, dayStartHour, ct))
+                    {
+                        if (seen.Add(it.Id))
+                        {
+                            items.Add(it);
+                        }
+                    }
+                }
+            }
+            else if (!explicitDate && keyword.Length > 0)
+            {
+                // 只给关键词：跨全部日期搜（仓储 SearchAsync，最多 50 条）。
+                items = await _items.SearchAsync(keyword, ct);
+            }
+            else
+            {
+                items = await _items.GetDayListAsync(startDay.Value, dayStartHour, ct);
+            }
+
+            if (keyword.Length > 0)
+            {
+                items = items.Where(x =>
+                        x.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                        || (x.Notes ?? string.Empty).Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+
+            if (!string.IsNullOrWhiteSpace(q.Status))
+            {
+                var wanted = ParseStatus(q.Status);
+                if (wanted is null)
+                {
+                    notes.Add($"status「{q.Status}」不认识，没有按状态筛（可用：pending / in_progress / done / skipped / abandoned）。");
+                }
+                else
+                {
+                    items = items.Where(x => x.Status == wanted.Value).ToList();
+                }
+            }
+
+            string head;
+            if (endDay is not null)
+            {
+                head = $"{startDay:MM-dd} ~ {endDay:MM-dd}";
+            }
+            else if (!explicitDate && keyword.Length > 0)
+            {
+                head = $"关键词「{keyword}」";
+            }
+            else
+            {
+                head = $"{startDay:MM-dd}（{startDay:dddd}）";
+            }
+
+            if (notes.Count > 0)
+            {
+                lines.AddRange(notes.Select(n => "- " + n));
+            }
+
+            if (items.Count == 0)
+            {
+                lines.Add($"{head}：没有符合条件的记录。");
+                continue;
+            }
+
+            lines.Add($"{head}，共 {items.Count} 条：");
+            foreach (var i in items.Take(maxRows))
+            {
+                lines.Add(FormatItemLine(i, today));
+            }
+
+            if (items.Count > maxRows)
+            {
+                lines.Add($"（还有 {items.Count - maxRows} 条没列出；可以缩小范围或加关键词。）");
+            }
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>一条记录的「精简字段」：id、标题、状态、时段、截止、预计、备注摘要 + 关键属性。</summary>
+    private static string FormatItemLine(Item item, DateOnly today)
+    {
+        var parts = new List<string>
+        {
+            $"id={item.Id}",
+            item.Title,
+            item.Status.ToDisplayName(),
+            "时段 " + ItemPresence.TimeLine(item)
+        };
+
+        if (item.DueAt is { } due)
+        {
+            parts.Add("截止 " + ItemPresence.DeadlineLine(due, today));
+        }
+
+        if (item.EstimateMinutes is > 0)
+        {
+            parts.Add($"预计 {item.EstimateMinutes} 分钟");
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.Notes))
+        {
+            var one = item.Notes.Replace("\r", " ").Replace("\n", " ").Trim();
+            parts.Add("备注：" + (one.Length <= 100 ? one : one[..100] + "…"));
+        }
+
+        return "- " + string.Join(" | ", parts);
+    }
+
+    /// <summary>recall_memory：搜「它记的你」。只读；没有就明说没有。</summary>
+    private async Task<string> RunRecallMemoriesAsync(IReadOnlyList<AiAction> recalls, CancellationToken ct)
+    {
+        var all = await _memories.GetAllAsync(ct);
+        var lines = new List<string>();
+
+        foreach (var r in recalls)
+        {
+            var keyword = r.Keyword?.Trim() ?? string.Empty;
+            var matched = keyword.Length == 0
+                ? all
+                : all.Where(m =>
+                        m.Content.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                        || (m.Reason ?? string.Empty).Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+            var head = keyword.Length == 0 ? "全部记忆" : $"关键词「{keyword}」";
+            if (matched.Count == 0)
+            {
+                lines.Add($"{head}：没有找到相关记忆。");
+                continue;
+            }
+
+            lines.Add($"{head}，共 {matched.Count} 条：");
+            foreach (var m in matched.Take(30))
+            {
+                var reason = (m.Reason ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
+                lines.Add($"- id={m.Id} | {m.Content}" + (reason.Length > 0 ? $"（出处：{reason}）" : string.Empty));
+            }
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// query_goals：查目标（含路标 / 已走过 / 下一段 / 是否已排进日程）。只读，不进撤销批次。
+    /// 文本拼装和读目标的取数都在 GoalTools.QueryForModelAsync（一个口径，界面 / 模型看到同一份）。
+    /// </summary>
+    private async Task<string> RunQueryGoalsAsync(IReadOnlyList<AiAction> queries, DateOnly today, CancellationToken ct)
+    {
+        var lines = new List<string>();
+
+        foreach (var q in queries)
+        {
+            lines.Add(await _goalTools.QueryForModelAsync(q, today, ct));
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    // ==================== 记忆写入 ====================
+
+    /// <summary>save_memory：用户明确说「记住…」时才写；带出处；同一内容不重复记；尊重「这条别记」。</summary>
+    private async Task<ActionOutcome> SaveMemoryAsync(AiAction a, string currentUserText, CancellationToken ct)
+    {
+        var content = a.Content?.Trim() ?? string.Empty;
+        var source = a.Source?.Trim() ?? string.Empty;
+
+        // 模型有时会把提示词里的「用户原话：」自己带进 source（E2E 实测出现过
+        // 「用户原话：用户原话：…」甚至只写「用户原话」四个字）。先剥掉前缀；
+        // 剥完仍没有真实原话时，用用户这一轮的原话兜底——那才是真出处。
+        foreach (var prefix in new[] { "用户原话：", "用户原话:", "用户原话" })
+        {
+            if (source.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                source = source[prefix.Length..].TrimStart('：', ':', ' ', '\t');
+                break;
+            }
+        }
+
+        if (content.Length == 0)
+        {
+            return Fail(a, "没说要记什么，这条没有记。",
+                "save_memory 的 content 是空的，这条没有记。content 必填：把要记的内容放进 content 再发。");
+        }
+
+        if (source.Length == 0)
+        {
+            source = currentUserText.Trim();
+            if (source.Length > 100)
+            {
+                source = source[..100];
+            }
+        }
+
+        if (source.Length == 0)
+        {
+            // 旧文案「把 source 补上再发」是写给模型的内部指令，会原样显示在用户气泡里（评审 P1-4）。
+            // 现在：Detail 给用户一句可读的；ModelDetail 保留原指令给模型 / 日志。
+            return Fail(a, "这条没有记：没认出是你哪句话说的。",
+                "记忆要带出处（用户原话 / 事件），这条没有记。把 source 补上再发。");
+        }
+
+        var exclusions = await _policy.GetMemoryExclusionsAsync(ct);
+        if (exclusions.Any(x => !string.IsNullOrWhiteSpace(x)
+                                && (content.Contains(x.Trim(), StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(content, x.Trim(), StringComparison.OrdinalIgnoreCase))))
+        {
+            return Fail(a, "用户说过这类事别记，这条没有记。");
+        }
+
+        var all = await _memories.GetAllAsync(ct);
+        var duplicate = all.FirstOrDefault(x => string.Equals(x.Content.Trim(), content, StringComparison.OrdinalIgnoreCase));
+        if (duplicate is not null)
+        {
+            return new ActionOutcome
+            {
+                Op = "save_memory",
+                Ok = true,
+                Id = duplicate.Id,
+                Title = content,
+                Detail = "这条之前已经记过，没有重复记。"
+            };
+        }
+
+        var created = await _memories.AddAsync(content, "用户原话：" + source, ct: ct);
+        return new ActionOutcome
+        {
+            Op = "save_memory",
+            Ok = true,
+            Id = created.Id,
+            Title = content,
+            Detail = "已记下（出处：" + source + "）"
+        };
+    }
+
+    /// <summary>delete_memory：已过高影响门（权限 + 两轮确认）；与「我」页删除同效（软删）。</summary>
+    private async Task<ActionOutcome> DeleteMemoryAsync(AiAction a, CancellationToken ct)
+    {
+        if (a.Id is null)
+        {
+            return Fail(a, "没给是哪一条记忆。");
+        }
+
+        var all = await _memories.GetAllAsync(ct);
+        var target = all.FirstOrDefault(x => x.Id == a.Id.Value);
+        if (target is null)
+        {
+            return Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。");
+        }
+
+        await _memories.DeleteAsync(a.Id.Value, ct);
+        return new ActionOutcome
+        {
+            Op = "delete_memory",
+            Ok = true,
+            Id = target.Id,
+            Title = target.Content,
+            Detail = "已删除这条记忆"
+        };
+    }
+
+    // ==================== 撤销 ====================
+
+    /// <summary>
+    /// undo_last：撤销上一批 AI 改动。走和界面撤销同一个 ActionLogRepository.UndoBatchAsync。
+    /// 冲突时（那之后又被改过）不强制覆盖，把结果如实带回。
+    /// </summary>
+    private async Task<List<ActionOutcome>> RunUndoLastAsync(IReadOnlyList<AiAction> undos, CancellationToken ct)
+    {
+        var outcomes = new List<ActionOutcome>();
+
+        foreach (var a in undos)
+        {
+            var batches = await _logs.GetUndoableBatchesAsync(1, ct);
+            if (batches.Count == 0)
+            {
+                outcomes.Add(Fail(a, "没有可撤销的 AI 改动。"));
+                continue;
+            }
+
+            var batch = batches[0];
+            var result = await _logs.UndoBatchAsync(batch.BatchId, force: false, ct);
+
+            outcomes.Add(new ActionOutcome
+            {
+                Op = "undo_last",
+                Ok = result.Success,
+                Id = batch.BatchId,
+                Title = batch.Summary,
+                // 【2026-12-22 P2-4】成功时给一句用户可读的事实句（AgentService 会用它覆盖模型
+                // 可能说反话的回复，见 G12「我这边没删，所以也谈不上恢复」）。
+                Detail = result.Success
+                    ? $"已撤销上一批 AI 改动（{batch.Summary}）。"
+                    : result.Message + (result.Conflicts.Count > 0 ? "（" + string.Join("；", result.Conflicts) + "）" : string.Empty)
+            });
+        }
+
+        return outcomes;
+    }
+
+    // ==================== 小工具 ====================
+
+    /// <summary>给撤销列表用的一句话摘要，例如「新建 1 条、修改 2 条」。</summary>
+    private static string Summarize(IReadOnlyList<AiAction> actions)
+    {
+        var parts = new List<string>();
+        var creates = actions.Count(x => OpOf(x) == "create_item");
+        var updates = actions.Count(x => OpOf(x) == "update_item");
+        var statuses = actions.Count(x => OpOf(x) == "set_status");
+        var deletes = actions.Count(x => OpOf(x) == "delete_item");
+        var goals = actions.Count(IsGoalWrite);
+
+        if (creates > 0) parts.Add($"新建 {creates} 条");
+        if (updates > 0) parts.Add($"修改 {updates} 条");
+        if (statuses > 0) parts.Add($"改状态 {statuses} 条");
+        if (deletes > 0) parts.Add($"删除 {deletes} 条");
+        if (goals > 0) parts.Add($"目标改动 {goals} 处");
+
+        return parts.Count > 0 ? string.Join("、", parts) : $"调整 {actions.Count} 条";
+    }
+
+    private static DateOnly? ParseDay(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+    }
+
+    private static ItemStatus? ParseStatus(string? text)
+    {
+        return text?.Trim().ToLowerInvariant() switch
+        {
+            "pending" => ItemStatus.Pending,
+            "in_progress" or "inprogress" => ItemStatus.InProgress,
+            "done" => ItemStatus.Done,
+            "skipped" => ItemStatus.Skipped,
+            "abandoned" => ItemStatus.Abandoned,
+            _ => null
+        };
+    }
+
+    // ==================== 调模型 / 解析（沿用旧版） ====================
+
+    /// <summary>调一次模型，把「网络重试 + 空内容重试」都收在这里。</summary>
     private async Task<(string? Content, string? Error)> CallOnceAsync(ChatRequest request, CancellationToken ct)
     {
         var upstream = await _proxy.ChatAsync(request, ct);
@@ -51,8 +475,7 @@ public partial class AgentService
 
         var content = ExtractContent(upstream.Body);
 
-        // 空内容：原样重试一次，再不行就摘掉 json 模式（理由见原注释，此处从略）。
-        // 推理模型偶发返回 200 + 空字符串，重发通常就有内容了。
+        // 推理模型偶发 200 + 空字符串：重发通常就有内容了。
         for (var attempt = 2; attempt <= 3 && string.IsNullOrWhiteSpace(content); attempt++)
         {
             LogEmpty("空内容，重试", upstream, attempt);
@@ -100,289 +523,7 @@ public partial class AgentService
         }
     }
 
-    private static bool IsQuery(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "query", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsSearch(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "search", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsWeather(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "weather", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsUsage(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "usage", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsPromise(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "promise", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsCancelPromise(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "cancel_promise", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>定规矩动作。</summary>
-    private static bool IsAddRule(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "add_rule", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>成就记录动作。</summary>
-    private static bool IsRecordGrowth(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "record_growth", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsFulfillPromise(AiAction action) =>
-        string.Equals(action.Op?.Trim(), "fulfill_promise", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// 解析"这件事发生在哪天"（成就）。空 = 今天。
-    ///
-    /// 【为什么允许空】报喜时大多数人不报日期（"论文投出去了"就是刚才）。
-    /// 但"上个月拿的奖"必须能记，所以给一个可空日期，AI 说得出就带上。
-    /// </summary>
-    private static DateTimeOffset? ParseAchievedAt(string? date)
-    {
-        if (!DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return null;
-        }
-
-        var local = d.ToDateTime(new TimeOnly(12, 0));
-        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
-    }
-
-    /// <summary>
-    /// 解析委托的到期时刻。日期必填，时间可空。
-    ///
-    /// 【为什么只有日期时默认上午 9 点】
-    /// 「明天问问我报告」这种话，早上问是自然的，凌晨 0 点问是骚扰。
-    /// 委托是"到点说一句"的东西，没有一个能晚多久的余地——
-    /// 它不像提醒可以补发，过了那天就该作废（见 ProactiveKind.FollowUp）。
-    /// </summary>
-    private static DateTimeOffset? ParseDelegationDue(string? date, string? time, int dayStartHour = 0)
-    {
-        if (!DateOnly.TryParseExact(date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return null;
-        }
-
-        // 【没给时刻时落在「那天日界」】旧版写死 9:00，于是「明天提醒我」会变成
-        // 「明天 9 点提醒我」——一个用户从没说过的时间，还会显示在委托列表里。
-        // 委托只说「哪天」时，语义就是"那天第一次见着他时说"，
-        // 那正好等于日界（DayClock 的起点）。给了 time 的照它走。
-        var at = new TimeOnly(Math.Clamp(dayStartHour, 0, 23), 0);
-
-        if (!string.IsNullOrWhiteSpace(time)
-            && TimeOnly.TryParseExact(time.Trim(), new[] { "HH:mm", "H:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-        {
-            at = parsed;
-        }
-
-        var local = d.ToDateTime(at);
-        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
-    }
-
-    /// <summary>
-    /// 执行一批只读查询，把结果拼成一段给模型看的字。只读：不写库、不进撤销批次。
-    ///
-    /// 【为什么用 GetDayListAsync 而不是 GetDayReviewAsync】
-    /// query 是「把界面翻到那天会看到的样子」还给它——用户能看到什么，它就能看到什么。
-    /// 回顾段用 ReviewAsync 是怕逐日拼 7 天时旧账重复 7 遍；这里一次只查用户点名的
-    /// 那几天，重复恰恰是界面的真实样子，不该替它抹掉，只要把「这是同一条」说破。
-    /// </summary>
-    private async Task<string> RunQueriesAsync(IReadOnlyList<AiAction> queries, CancellationToken ct)
-    {
-        var days = new SortedSet<DateOnly>();
-        var notes = new List<string>();
-
-        foreach (var q in queries)
-        {
-            var spec = DayQuery.Parse(q.Date, q.DateTo);
-            if (!spec.Valid)
-            {
-                notes.Add($"- 有一条查询没接住：{spec.Error}。");
-                continue;
-            }
-
-            if (spec.Clipped)
-            {
-                notes.Add($"- 查询范围超过 {DayQuery.MaxSpanDays} 天，已截到前 {DayQuery.MaxSpanDays} 天。");
-            }
-
-            foreach (var d in spec.Enumerate())
-            {
-                days.Add(d);
-            }
-        }
-
-        if (days.Count == 0)
-        {
-            return notes.Count > 0
-                ? string.Join("\n", notes) + "\n（这次没查到任何一天，别编。）"
-                : "（这次没查到任何一天，别编。）";
-        }
-
-        var lines = new List<string>();
-        foreach (var d in days)
-        {
-            var list = await _items.GetDayListAsync(d, await _policy.GetDayStartHourAsync(ct), ct);
-            var head = $"{d:MM-dd}（{d:dddd}）";
-
-            if (list.Count == 0)
-            {
-                lines.Add($"{head}：空");
-                continue;
-            }
-
-            lines.Add(head + "\n" + string.Join('\n', list.Select(i =>
-                $"  - id={i.Id} | {i.Title} | {StatusName(i.Status)}" +
-                (i.StartAt is { } st ? $" | {st.ToLocalTime():HH:mm}" : "") +
-                (i.ActualMinutes is > 0 ? $" | 实际 {i.ActualMinutes} 分钟" : "") +
-                (i.EstimateMinutes is > 0 ? $" | 预计 {i.EstimateMinutes} 分钟" : ""))));
-        }
-
-        // 界面翻页口径会把未完成的旧账并进每一个过去的日子。不说破，
-        // 模型会把同一条记录当成好几件不同的事。
-        lines.Add("说明：上面是界面翻到那天会看到的样子。未完成的老账会在多个日子里重复出现，那是同一条记录，不是多件事；写着「空」是真的没安排，不是没查到。");
-        // 常驻项不属于任何一天，按天查询天然查不到。不说破，模型容易把
-        // 「查了几天都没这条」当成「这人没这件事」，甚至回一句「没查到」。
-        lines.Add("另外，「一直悬着、还没到截止日的事」不属于任何一天，按天查询不会带出来；它们已经整段列在系统提示里，别因为这里没看到就说没有。");
-
-        if (notes.Count > 0)
-        {
-            lines.InsertRange(0, notes);
-        }
-
-        return string.Join("\n", lines);
-    }
-
-    /// <summary>
-    /// 执行一批联网搜索，把结果拼成一段给模型看的字。只读：不写库、不进撤销批次。
-    /// 搜索失败（没配 key、超时、上游报错）由 WebSearchService 自己消化成一句说明，
-    /// 这里不做额外处理——搜索是加分项，不能因为它坏了整轮对话。
-    /// </summary>
-    private async Task<string> RunSearchesAsync(
-        IReadOnlyList<AiAction> searches, string? chatKey, string? searchKey, CancellationToken ct)
-    {
-        var lines = new List<string>();
-
-        foreach (var s in searches)
-        {
-            if (string.IsNullOrWhiteSpace(s.Query))
-            {
-                lines.Add("- 有一条搜索没接住：没给 query。");
-                continue;
-            }
-
-            lines.Add($"【搜了：{s.Query}】\n{await _search.SearchAsync(s.Query, chatKey, searchKey, ct)}");
-        }
-
-        return string.Join("\n\n", lines);
-    }
-
-    /// <summary>
-    /// 执行一批天气查询，把结果拼成给模型看的字。只读：不写库、不进撤销批次。
-    /// 天气走 Open-Meteo（结构化数据），不是网页搜索——网页搜索对「北京天气」
-    /// 经常返回报纸首页链接、没有温度，所以单独接一个稳定的数据源。
-    /// </summary>
-    private async Task<string> RunWeathersAsync(IReadOnlyList<AiAction> weathers, CancellationToken ct)
-    {
-        var lines = new List<string>();
-
-        foreach (var w in weathers)
-        {
-            if (string.IsNullOrWhiteSpace(w.Query))
-            {
-                lines.Add("- 有一条天气查询没接住：没给地点。");
-                continue;
-            }
-
-            lines.Add($"【查了天气：{w.Query}】\n{await _weather.GetAsync(w.Query, ct)}");
-        }
-
-        return string.Join("\n\n", lines);
-    }
-
-    /// <summary>
-    /// 执行一批「查使用时长」，把结果拼成给模型看的字。只读：不写库、不进撤销批次。
-    /// 数据每 5 秒采一次前台应用、一直都有，但平时不塞进上下文——
-    /// 他问「今天刷了多久 / 哪个应用待最久 / 娱乐多久」时才查出来答，平时不盯着。
-    /// </summary>
-    private async Task<string> RunUsagesAsync(IReadOnlyList<AiAction> usages, CancellationToken ct)
-    {
-        var lines = new List<string>();
-
-        foreach (var u in usages)
-        {
-            // 屏幕时长按日历日（时间账口径），不是任务归属；这条和日界无关。
-            var day = ParseDay(u.Date) ?? DateOnly.FromDateTime(DateTime.Now);
-
-            var summary = await _usage.GetDaySummaryAsync(day, ct);
-            var apps = await _usage.GetAppTotalsAsync(day, ct);
-
-            var parts = new List<string>
-            {
-                $"【{day:yyyy-MM-dd}（{day:dddd}）的使用】",
-                $"坐在屏幕前 {summary.TotalSeconds / 60} 分钟，其中娱乐 {summary.EntertainmentSeconds / 60} 分钟；",
-                $"另有没开电脑、在任务上计了时的 {summary.WorkSeconds / 60} 分钟，合计有记录 {summary.AccountedSeconds / 60} 分钟（重叠只算一次）。"
-            };
-
-            if (apps.Count > 0)
-            {
-                var top = apps.OrderByDescending(a => a.Seconds)
-                    .Take(8)
-                    .Select(a => $"{a.DisplayName} {a.Seconds / 60} 分钟" + (a.IsEntertainment ? "（娱乐）" : ""));
-                parts.Add("各应用（按用时排）：" + string.Join("、", top));
-            }
-
-            parts.Add("（这几个数只覆盖屏幕前 + 计了时的；吃饭、睡觉、出门、纸上做题不在这里面，别拿娱乐时长说他「今天都在玩」。）");
-
-            lines.Add(string.Join("\n", parts));
-        }
-
-        return string.Join("\n\n", lines);
-    }
-
-    private static DateOnly? ParseDay(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        return DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd",
-            CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
-    }
-
-    /// <summary>
-    /// 系统提示词。
-    ///
-    /// 【为什么要在这里写清楚"跳过"和"放弃"的区别】
-    /// 模型不知道这两个状态在我们的系统里后果相反（一个明天回来，一个永不再现）。
-    /// 不写清楚，它遇到"今天不做"就会随便挑一个，
-    /// 用户以为只是今天不做，结果那条任务再也不出现了——
-    /// 这是最伤人的一类错误，因为它表现为"软件帮我弄丢了事情"。
-    /// </summary>
-
-    private static string StatusName(ItemStatus status) => status.ToDisplayName();
-
-    /// <summary>给撤销列表用的一句话摘要，例如"改了 3 条"。</summary>
-    private static string Summarize(IReadOnlyList<AiAction> actions)
-    {
-        var ops = actions.Select(x => x.Op?.ToLowerInvariant()).ToList();
-
-        var verb = ops.Contains("create") ? "新建"
-            : ops.Contains("delete") ? "删除"
-            : ops.Contains("reschedule") ? "改期"
-            : ops.Contains("set_status") ? "改状态"
-            : "调整";
-
-        return $"{verb} {actions.Count} 条";
-    }
-
-    /// <summary>
-    /// 从一段可能夹着别的文字的回复里截出 JSON 再试一次。
-    ///
-    /// 【为什么要这一步】
-    /// 模型偶尔会在 JSON 前后加一句"好的，结果是："，
-    /// 整段直接解析必然失败，而里面的 JSON 其实是好的。
-    /// 丢掉前后那些话就能救回来，比当成失败有用得多。
-    /// </summary>
+    /// <summary>从一段可能夹着别的文字的回复里截出 JSON 再试一次。</summary>
     private static AgentReply? TryExtractJson(string content)
     {
         var start = content.IndexOf('{');
@@ -403,14 +544,7 @@ public partial class AgentService
         }
     }
 
-    /// <summary>
-    /// 从 OpenAI 格式的响应里取出模型说的话。
-    ///
-    /// 【为什么不用强类型反序列化整个响应】
-    /// 不同供应商返回的字段细节有出入（有的多一个 reasoning_content，有的字段为 null）。
-    /// 强类型绑定会因为一个没预料到的字段就整体失败，
-    /// 而这里真正需要的只有 choices[0].message.content 这一个值。
-    /// </summary>
+    /// <summary>从 OpenAI 格式的响应里取出模型说的话（不用强类型反序列化整个响应）。</summary>
     private static string? ExtractContent(string body)
     {
         try
@@ -428,13 +562,7 @@ public partial class AgentService
                 return null;
             }
 
-            // 【为什么不再退回 reasoning_content】
-            // 这是推理模型（deepseek-flash 会返回 reasoning_content）。
-            // 原写法是 content 为空就拿 reasoning 顶上，理由是"总比说 AI 没说话强"——
-            // 但这个理由站不住：reasoning 是模型对自己说的话
-            // （"用户在问什么""我应该怎么回答"），把它显示给用户，
-            // 正是用户反馈的那个问题：AI 在自言自语。
-            // 空就让它空，上层会给一句能接住的话，比给人看内心独白强。
+            // 不退回 reasoning_content：把模型的内心独白显示给用户正是旧 bug。
             return content.ValueKind == JsonValueKind.String ? content.GetString() : null;
         }
         catch (JsonException)
@@ -443,16 +571,10 @@ public partial class AgentService
         }
     }
 
-    /// <summary>
-    /// 429 和 5xx 值得重试；400/401/403 这类重发了也一样，不值得。
-    /// 503 也不重试：它在本代理里还承担"没配密钥"的含义，重试只是白等半秒。
-    /// </summary>
+    /// <summary>429 和 5xx 值得重试；400/401/403/503 不值得（503 还代表「没配密钥」）。</summary>
     private static bool IsTransientStatus(int statusCode) => AiProxy.IsTransient(statusCode);
 
-    /// <summary>
-    /// 记一条"空内容"。控制台和文件各一份：控制台给开发时看，
-    /// 文件给"后端由客户端拉起、控制台没人看得见"的时候看。
-    /// </summary>
+    /// <summary>记一条「空内容」。控制台和文件各一份。</summary>
     private void LogEmpty(string what, AiProxyResult upstream, int attempt)
     {
         var detail = $"finish_reason={ExtractFinishReason(upstream.Body)}"
@@ -463,10 +585,6 @@ public partial class AgentService
         AiDiagnostics.Log($"[agent] {what}（第 {attempt} 次尝试）  {detail}");
     }
 
-    /// <summary>
-    /// 取 finish_reason。空内容时它是唯一的线索：
-    /// "length" 表示额度被推理吃光了，"stop" 则是模型主动结束了却什么都没说。
-    /// </summary>
     private static string ExtractFinishReason(string body)
     {
         try
@@ -481,16 +599,12 @@ public partial class AgentService
         }
         catch (JsonException)
         {
-            // 解析不了就算了：这只是日志里的补充信息，不该因为它让整轮失败。
+            // 日志信息缺失不致命。
         }
 
         return "?";
     }
 
-    /// <summary>
-    /// 取 token 用量。重点看 completion_tokens 是不是已经顶到 max_tokens——
-    /// 顶到了就说明推理把额度吃完了，该调 max_tokens 而不是重试。
-    /// </summary>
     private static string ExtractUsage(string body)
     {
         try
@@ -506,15 +620,12 @@ public partial class AgentService
         }
         catch (JsonException)
         {
-            // 同上，日志信息缺失不致命。
+            // 同上。
         }
 
         return "?";
     }
 
-    /// <summary>
-    /// 取上游请求 id。真要去问供应商"这次调用为什么是空的"，只有这个号能查。
-    /// </summary>
     private static string ExtractRequestId(string body)
     {
         try
@@ -532,6 +643,4 @@ public partial class AgentService
 
         return "?";
     }
-
-
 }

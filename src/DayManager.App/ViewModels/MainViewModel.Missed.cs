@@ -78,6 +78,13 @@ public partial class MainViewModel
             {
                 IsMissedOpen = false;
             }
+
+            // 2026-12-19「朋友核心第一刀」：到点没动先收起——不提示、不弹浮层。
+            // 判定与数据保留（MissedStart.Collect / MissedRows 仍在算），只是恒不对外露出。
+            MissedRows.Clear();
+            HasMissedStart = false;
+            MissedStartText = string.Empty;
+            IsMissedOpen = false;
         }
         catch (Exception ex)
         {

@@ -1,8 +1,7 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Drawables;
 using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
 using DayManager.Core.Proactive;
@@ -11,52 +10,16 @@ using DayManager.Data.Repositories;
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// SettingsViewModel 的一部分（AI 对你的理解 + 两边头像）。
+/// SettingsViewModel 的一部分（两边头像）。
 ///
 /// 【为什么拆】2026-12-02：一个类上千行之后，改一处要先把整个文件读一遍。
 /// 分部类不改任何调用点，只换文件位置。
+///
+/// 【2026-12-22 修稳单 §4】独立的手写印象块已删：
+/// 它并进了「记忆」卡（可自己添一条）。头像代码保留。
 /// </summary>
 public partial class SettingsViewModel
 {
-    // ==================== AI 对你的理解（画像里"聊出来的"那一半） ====================
-
-    /// <summary>AI 对你的理解，画像里"聊出来的"那一半，你直接改。</summary>
-    [ObservableProperty]
-    public partial string AiUnderstanding { get; set; } = string.Empty;
-
-    private CancellationTokenSource? _understandingSaveCts;
-
-    partial void OnAiUnderstandingChanged(string value) => QueueUnderstandingSave();
-
-    private void QueueUnderstandingSave()
-    {
-        _understandingSaveCts?.Cancel();
-        _understandingSaveCts?.Dispose();
-
-        var cts = new CancellationTokenSource();
-        _understandingSaveCts = cts;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(1200, cts.Token);
-                await SavePolicyAsync(PolicyKeys.AiUnderstanding, AiUnderstanding);
-            }
-            catch (OperationCanceledException)
-            {
-                // 又接着打了：这一次取消，新的那次会负责存。
-            }
-        });
-    }
-
-    [RelayCommand]
-    private async Task SaveUnderstandingAsync()
-    {
-        _understandingSaveCts?.Cancel();
-        await SavePolicyAsync(PolicyKeys.AiUnderstanding, AiUnderstanding);
-    }
-
     // ==================== 两边头像 ====================
 
     /// <summary>

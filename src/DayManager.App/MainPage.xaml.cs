@@ -1,4 +1,4 @@
-﻿using DayManager.App.ViewModels;
+using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -51,8 +51,9 @@ public partial class MainPage : ContentPage
         base.OnAppearing();
         await _viewModel.LoadCommand.ExecuteAsync(null);
 
-        // 「今天的量」：读一次可用时长（没问过就问一次），然后算超载/未排时段。
-        await _viewModel.EnsureDayLoadAsync();
+        // 2026-12-19「朋友核心第一刀」：未排 / 超载 / 容量先收起。
+        // 页面出现时只加载清单，不再触发容量读取与首次容量提问
+        // （原「一天大概有几小时能做事？」的弹窗入口已随容量卡一起收起）。
     }
 
     /// <summary>

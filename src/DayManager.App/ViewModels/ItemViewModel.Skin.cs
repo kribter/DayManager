@@ -203,9 +203,9 @@ public partial class ItemViewModel
         NoteSummary = HasNoteSummary ? SummarizeNote(note!) : string.Empty;
         NoteTooltip = note ?? string.Empty;
 
-        // 未排时间（黄标）：只有日期、没有钟点，且这条还没了结。
-        IsUnscheduled = DayLoadCalculator.IsUnplaced(_item)
-                        && _item.Status is ItemStatus.Pending or ItemStatus.InProgress;
+        // 未排时间（黄标）：2026-12-19 起与「未排 / 超载」提示一起收起，恒不显示。
+        // 判据仍留在 Core 的 DayLoadCalculator，以后接回只需改回这一行。
+        IsUnscheduled = false;
 
         // 小字第二行：推进 + 第一步合并（备注已收进 tooltip）。
         var extraParts = new List<string>();
@@ -226,22 +226,10 @@ public partial class ItemViewModel
 
         IsImportant = _item.Priority == Priority.High;
 
-        // 容器（ByChildren）没有完成按钮，守住类（Never）不判成败——
-        // 「先睡 10 分钟」那种话就是从「还能点一下」这条路冒出来的。
-        // 判定走 Core 的 ItemAxes，跟离线兜底、AI 提示词同一份判据，不在这里另写一遍。
-        // 主界面的清单和常驻带本来就不收这两类（GetDayListAsync / GetFloatingDeadlinesAsync
-        // 已过滤），这里是第二道保险：大任务详情页会直接列项目下的全部 item。
-        // 【为什么界面按钮比 AI 点名宽】
-        // CanNudge 是 AI/离线兜底「主动点名」的判据，定段期限项（Verdict=Deferred）不算今天该做完、不该催；
-        // 但界面上的「先做 10 分钟」是用户主动点，期限项恰恰最需要它（原设计"期限 → 先做 10 分钟"）。
-        // 所以按钮只排除「容器 + 守住类 + 已了结」，不套 VerdictOf——守住类仍要挡，它没有"做 10 分钟"这个动作。
-        // 【今天跳过的条目连「10 分钟」也不给（2026-12-05）】
-        // 跳过 = 今天明确不做；只藏了卡片和「启动」，这个按钮还亮着的话
-        // 等于留了另一个开始入口，用户会发现"说好的不能开始呢"。
-        CanFocus = ItemAxes.IsLeaf(_item)
-                   && _item.VerdictMode != VerdictMode.Never
-                   && _item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress
-                   && !(_item.Status is ItemStatus.Skipped && _isSkippedToday);
+        // 「先做 10 分钟」按钮：2026-12-19「朋友核心第一刀」起收起，恒不显示。
+        // 原判定（叶子 + 非守住类 + 未了结 + 今天没跳过）仍留在 ItemAxes / 数据层，
+        // 以后接回只需把这一段恢复；MainViewModel.StartFocusAsync 目前也是 no-op。
+        CanFocus = false;
 
         // 上面那几个 derived 属性（用时、按钮文案）底层没有存值字段，
         // 换了新实体之后必须自己喊一声，否则按钮上的字还停在上一轮。
@@ -326,36 +314,9 @@ public partial class ItemViewModel
             // 他才不会为了"别让它欠着"硬着头皮去做一件今天已经决定不做的事。
             parts.Add("明天回来");
         }
-        else if (_item.Status == ItemStatus.InProgress)
-        {
-            // 【为什么已经在做的事要写出"走了多久"】
-            // "已经开了头"这件事本身就值钱：它把最难的"要不要开始"
-            // 变成了"要不要停下"。数字在那儿自己变大，
-            // 半途而废的代价不用谁提醒，自己看得见。
-            var elapsed = ElapsedMinutes;
-
-            if (IsCounting)
-            {
-                parts.Add(elapsed > 0 ? $"已进行 {elapsed} 分钟" : "刚开始");
-            }
-            else
-            {
-                // 暂停态：表停了，但之前各段都还在。
-                // 【"已暂停"这三个字这里不再写】12-02 起卡片上有了暂停徽章，
-                // 副标题再写一遍就是同一句话说两次；这里只留"累计多少"——
-                // 那才是暂停时唯一想知道的事（前面那段没白做）。
-                parts.Add(elapsed > 0 ? $"累计 {elapsed} 分钟" : "还没计时");
-
-                // 【表如果是系统替他停的，必须说出来】
-                // 不说的话，卡面上就是一句"累计 240 分钟"，看上去像他真在那儿坐了四个钟头。
-                // 这个数是 AI 估时长的唯一依据，被这么记下来之后，
-                // 它下次会照这个量给他排日程——然后再次排不下。
-                if (_item.AutoStoppedAt?.ToLocalTime() is { } autoStopped)
-                {
-                    parts.Add($"超时自动停在 {autoStopped:HH:mm}");
-                }
-            }
-        }
+        // 2026-12-19「朋友核心第一刀」：计时 / 先做 10 分钟收起。
+        // 进行中状态徽章保留，但副标题不再写「已进行 N 分钟 / 累计 N 分钟 / 超时自动停在」，
+        // 也不再有走表的数字——下面落到开始时间 / 截止时间的正常说明。
 
         // 【已经做完的事，到这里就结束】
         // 上面那句（「用了 18 分钟 · 完成于 22:00」）已经是做完之后全部有用的信息。

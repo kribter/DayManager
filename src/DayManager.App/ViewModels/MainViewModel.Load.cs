@@ -40,26 +40,15 @@ public partial class MainViewModel
     [ObservableProperty]
     public partial string OverloadText { get; set; } = string.Empty;
 
-    /// <summary>页面出现时调：读一次"一天大概几小时"，没问过就问一次，然后重算。</summary>
-    public async Task EnsureDayLoadAsync()
-    {
-        // 【每次出现都重读】容量现在会被三处改：首次询问、设置页手改、每周自动校准。
-        // 只在"从 0 变有值"时读一次的话，改完设置回到日程页还是旧容量。
-        if (_policy is not null)
-        {
-            try
-            {
-                _capacityMinutes = await _policy.GetIntAsync(PolicyKeys.BalanceDailyMinutes, 0);
-            }
-            catch (Exception ex)
-            {
-                Services.CrashLogger.Write("读可用时长", ex);
-            }
-        }
-
-        await AskCapacityOnceAsync();
-        UpdateDayLoad();
-    }
+    /// <summary>
+    /// 页面出现时调：读一次"一天大概几小时"，没问过就问一次，然后重算。
+    ///
+    /// 【2026-12-19「朋友核心第一刀」】未排 / 超载 / 容量先收起：
+    /// 这里改成 no-op——不再读容量，更不再弹「一天大概有几小时能做事？」。
+    /// 原实现（读 BalanceDailyMinutes → AskCapacityOnceAsync → UpdateDayLoad）
+    /// 分别保留在 AskCapacityOnceAsync 与 UpdateDayLoad 里，以后接回时恢复本方法即可。
+    /// </summary>
+    public Task EnsureDayLoadAsync() => Task.CompletedTask;
 
     /// <summary>重算今天的量。清单变化后调用。</summary>
     private void UpdateDayLoad()
@@ -83,6 +72,13 @@ public partial class MainViewModel
             UnplacedText = load.UnplacedText;
             IsOverloaded = load.IsOverloaded;
             OverloadText = load.OverloadText;
+
+            // 2026-12-19：未排 / 超载提示先收起——算出来也恒不显示（值仍算着，方便以后接回）。
+            UnplacedCount = 0;
+            HasUnplaced = false;
+            UnplacedText = string.Empty;
+            IsOverloaded = false;
+            OverloadText = string.Empty;
         }
         catch (Exception ex)
         {

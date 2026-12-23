@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:DayManager.App.ViewModels"
+             x:Class="DayManager.App.GoalEditPage"
+             x:DataType="vm:GoalEditViewModel"
+             BackgroundColor="#66000000"
+             Shell.PresentationMode="ModalAnimated">
+
+    <!--
+      ============================================================
+      新建 / 编辑目标弹窗（模态）。
+
+      【为什么是弹窗而不是单独一页】
+      改目标是一次「情况有变」的局部修改（设计稿 §3.4），不是离开目标页去别处。
+      半透明遮罩 + 一张卡，和 ItemEditPage 是同一套弹窗语言；取消就回到原来的位置。
+
+      【能改什么】
+      名称 / 为什么 / 有没有截止（日期 + 可空时刻 HH:mm）/ 路标（标题、已到、上移、下移、删除、+ 加一站）。
+      时刻留空 = 当天 23:59:59.999；日期 + 时刻都按本地时区解释，和日历 / 提醒同一个口径。
+
+      【保存为什么是分项写】
+      仓储按「改名 / 改为什么 / 改截止 / 改路标」拆成四个入口（AI 工具也分项调）。
+      这里一次全写：值没变就是一次幂等的写；路标带原 Id / Done / DoneAt 回去，
+      改名、重排不会把已点亮的站和它的日期弄丢；被删掉且已完成的旧路标由仓储收进「已走过」。
+
+      【删除】
+      只在这个弹窗里给，且要二次确认：只删目标，已排的日程留着（不偷偷删）。
+      高影响门只约束 AI；用户手动删自己的目标不用走那套确认门，但这一句确认必须说清楚。
+      ============================================================
+    -->
+
+    <Grid Padding="24,20">
+        <Border x:Name="EditorCard"
+                Style="{StaticResource CardStyle}"
+                StrokeThickness="0"
+                Padding="16,14"
+                VerticalOptions="Center"
+                HorizontalOptions="Center"
+                MaximumWidthRequest="480">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="12" />
+            </Border.StrokeShape>
+
+            <Grid RowDefinitions="*,Auto" RowSpacing="10">
+                <ScrollView Grid.Row="0">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="{Binding Title}" Style="{StaticResource CardTitle}" FontSize="15" />
+
+                        <!-- 名称（必填） -->
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="名称" Style="{StaticResource Caption}" FontSize="11" />
+                            <Entry Text="{Binding Name, Mode=TwoWay}"
+                                   Placeholder="比如：开题报告"
+                                   FontSize="14" />
+                        </VerticalStackLayout>
+
+                        <!-- 为什么 / 终点（可选一句） -->
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="为什么 / 终点（可选一句）" Style="{StaticResource Caption}" FontSize="11" />
+                            <Editor Text="{Binding Why, Mode=TwoWay}"
+                                    Placeholder="为什么这件事值得做？做到什么算成？"
+                                    HeightRequest="56"
+                                    AutoSize="TextChanges"
+                                    MaximumHeightRequest="120"
+                                    FontSize="13" />
+                        </VerticalStackLayout>
+
+                        <!-- 截止：可选日期 + 可空时刻 -->
+                        <VerticalStackLayout Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Label Grid.Column="0"
+                                       Text="有截止日"
+                                       FontSize="13"
+                                       VerticalOptions="Center" />
+                                <Switch Grid.Column="1"
+                                        IsToggled="{Binding HasDeadline, Mode=TwoWay}"
+                                        VerticalOptions="Center" />
+                            </Grid>
+
+                            <VerticalStackLayout Spacing="3" IsVisible="{Binding HasDeadline}">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <!-- 日期格式：Windows 上由 GoalEditPage.xaml.cs 挂 WinUI 模板写成「12月25日」，
+                                         和 ItemEditPage / 日程页一致；Format 这里留 yyyy-MM-dd 当兜底。 -->
+                                    <DatePicker x:Name="DeadlinePicker"
+                                                Grid.Column="0"
+                                                Date="{Binding DeadlineDate, Mode=TwoWay}"
+                                                Format="yyyy-MM-dd"
+                                                FontSize="13"
+                                                WidthRequest="130" />
+                                    <Entry Grid.Column="1"
+                                           Text="{Binding DeadlineTimeText, Mode=TwoWay}"
+                                           Placeholder="时刻 HH:mm（可空）"
+                                           FontSize="13" />
+                                </Grid>
+                                <Label Text="时刻留空 = 当天 23:59 截止；填 HH:mm（比如 18:00）就精确到那时。"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="11" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+
+                        <!-- ============ 路标编辑 ============
+                             一行一站：标题 Entry + 「已到」+ 上移 / 下移 / 删除。
+                             空白行保存时直接丢掉（新建时预置的 3 行空行，只填 1 行也不会被拦）。 -->
+                        <VerticalStackLayout Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Label Grid.Column="0"
+                                       Text="路标"
+                                       Style="{StaticResource CardTitle}"
+                                       FontSize="14"
+                                       VerticalOptions="Center" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding MilestoneCountText}"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="11"
+                                       VerticalOptions="Center" />
+                            </Grid>
+                            <Label Text="3–5 个粗阶段就够，不用很细；最多 8 个。留空的行不会保存。"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="11" />
+                            <Label Text="还没有路标。加几站，或者先空着也行。"
+                                   IsVisible="{Binding HasNoMilestones}"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="11" />
+
+                            <VerticalStackLayout Spacing="6"
+                                                 BindableLayout.ItemsSource="{Binding MilestoneRows}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:GoalMilestoneEditRow">
+                                        <Border BackgroundColor="{AppThemeBinding Light=#F6F8FA, Dark=#262626}"
+                                                Stroke="{AppThemeBinding Light=#DDE3EA, Dark=#3A3A3A}"
+                                                StrokeThickness="1"
+                                                Padding="8,4">
+                                            <Border.StrokeShape>
+                                                <RoundRectangle CornerRadius="8" />
+                                            </Border.StrokeShape>
+
+                                            <VerticalStackLayout Spacing="0">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
+                                                    <Entry Grid.Column="0"
+                                                           Text="{Binding Title, Mode=TwoWay}"
+                                                           Placeholder="这一站叫什么？（比如：定题）"
+                                                           FontSize="13" />
+                                                    <HorizontalStackLayout Grid.Column="1"
+                                                                           Spacing="0"
+                                                                           VerticalOptions="Center">
+                                                        <CheckBox IsChecked="{Binding Done, Mode=TwoWay}"
+                                                                  VerticalOptions="Center"
+                                                                  MinimumHeightRequest="0"
+                                                                  MinimumWidthRequest="0" />
+                                                        <Label Text="已到"
+                                                               FontSize="12"
+                                                               VerticalOptions="Center"
+                                                               Margin="0,0,4,0" />
+                                                    </HorizontalStackLayout>
+                                                </Grid>
+
+                                                <HorizontalStackLayout Spacing="6"
+                                                                       HorizontalOptions="End"
+                                                                       Margin="0,0,2,2">
+                                                    <Button Text="上移"
+                                                            Style="{StaticResource ChipButton}"
+                                                            HeightRequest="26"
+                                                            Padding="9,0"
+                                                            FontSize="11"
+                                                            IsEnabled="{Binding CanMoveUp}"
+                                                            ToolTipProperties.Text="这一站往前挪"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalEditViewModel}}, Path=MoveUpCommand}"
+                                                            CommandParameter="{Binding .}" />
+                                                    <Button Text="下移"
+                                                            Style="{StaticResource ChipButton}"
+                                                            HeightRequest="26"
+                                                            Padding="9,0"
+                                                            FontSize="11"
+                                                            IsEnabled="{Binding CanMoveDown}"
+                                                            ToolTipProperties.Text="这一站往后挪"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalEditViewModel}}, Path=MoveDownCommand}"
+                                                            CommandParameter="{Binding .}" />
+                                                    <Button Text="删除"
+                                                            Style="{StaticResource ChipButton}"
+                                                            HeightRequest="26"
+                                                            Padding="9,0"
+                                                            FontSize="11"
+                                                            ToolTipProperties.Text="拿掉这一站（已完成的会留在「已走过」里，不抹过去）"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalEditViewModel}}, Path=RemoveMilestoneCommand}"
+                                                            CommandParameter="{Binding .}" />
+                                                </HorizontalStackLayout>
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+
+                            <Button Text="+ 加一站"
+                                    Style="{StaticResource ChipButton}"
+                                    HorizontalOptions="Start"
+                                    IsEnabled="{Binding CanAddMilestone}"
+                                    ToolTipProperties.Text="再加一个粗阶段（最多 8 个）"
+                                    Command="{Binding AddMilestoneCommand}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <!-- 底部按钮固定在滚动区外：路标加多了也看得到「保存」。 -->
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,*,*" ColumnSpacing="8">
+                    <Button Grid.Column="0"
+                            Text="删除这个目标"
+                            IsVisible="{Binding IsEditing}"
+                            Clicked="OnDelete"
+                            BackgroundColor="Transparent"
+                            TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}"
+                            BorderColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}"
+                            BorderWidth="1"
+                            CornerRadius="8"
+                            FontSize="12"
+                            Padding="10,0"
+                            HeightRequest="38"
+                            MinimumHeightRequest="0"
+                            MinimumWidthRequest="0"
+                            VerticalOptions="Center"
+                            ToolTipProperties.Text="只删这个目标；已排的日程会留着" />
+                    <Button Grid.Column="1"
+                            Text="取消"
+                            Clicked="OnCancel"
+                            Style="{StaticResource BackButton}"
+                            HeightRequest="38"
+                            FontSize="13"
+                            Padding="12,6"
+                            VerticalOptions="Center" />
+                    <Button Grid.Column="2"
+                            Text="{Binding SaveText}"
+                            Clicked="OnSave"
+                            FontSize="14"
+                            HeightRequest="38"
+                            MinimumHeightRequest="0"
+                            Padding="14,6"
+                            VerticalOptions="Center" />
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

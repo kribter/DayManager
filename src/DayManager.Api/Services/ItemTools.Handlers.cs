@@ -1,18 +1,12 @@
-﻿using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Data;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayManager.Api.Services;
 
 /// <summary>
-/// ItemTools 的一部分（改状态 / 改期 / 改名 / 删除四个动作）。
+/// ItemTools 的一部分（set_status / delete_item）。
 ///
 /// 【为什么拆】2026-12-02：一个类上千行之后，改一处要先把整个文件读一遍。
 /// 分部类不改任何调用点，只换文件位置。
@@ -21,101 +15,68 @@ public partial class ItemTools
 {
     private async Task<(ActionOutcome, Item?)> SetStatusAsync(AiAction action, CancellationToken ct)
     {
+        const string op = "set_status";
+
         if (action.Id is null)
         {
-            return (Fail("set_status", "没给是哪一条。"), null);
+            return (Fail(op, "没给是哪一条。"), null);
         }
 
         var status = ParseStatus(action.Status);
         if (status is null)
         {
-            return (Fail("set_status",
+            return (Fail(op,
                 $"状态「{action.Status}」不认识。只能用：pending / in_progress / done / skipped / abandoned。"), null);
+        }
+
+        // 【2026-12-22 P1-C1 / Q1】in_progress 只改状态：走 MarkInProgressOnlyAsync
+        // （只放行 Pending→InProgress、已在进行中原样返回；不开计时段、不写 StartedAt/RunningSince、
+        // 不复活 Done/Skipped/Abandoned）。界面「标记为进行中」与这里同一口径。
+        // 其他状态照旧走 SetStatusAsync（Reason 只在 skipped 时有意义；仓储内部按状态决定是否记）。
+        if (status.Value == ItemStatus.InProgress)
+        {
+            var marked = await _items.MarkInProgressOnlyAsync(action.Id.Value, ct);
+            if (marked is null)
+            {
+                // 返回 null 有两种可能：记录不存在（或已软删），或原状态是 Done/Skipped/Abandoned。
+                // 一句话同时说清两种，用户看得懂、模型也知道不能靠重试改回进行中。
+                return (Fail(op, "找不到这条，或者它已经完成 / 跳过 / 放弃了，不能改回进行中。"), null);
+            }
+
+            return (Ok(op, marked.Id, marked.Title, $"改成 {StatusName(status.Value)}"), marked);
         }
 
         var updated = await _items.SetStatusAsync(action.Id.Value, status.Value, action.Reason, ct);
         if (updated is null)
         {
-            return (Fail("set_status", $"找不到这条记录（{action.Id}），可能已经被删了。"), null);
+            return (Fail(op, $"找不到这条记录（{action.Id}），可能已经被删了。"), null);
         }
 
-        return (Ok("set_status", updated.Id, updated.Title, $"改成 {StatusName(status.Value)}"), updated);
-    }
-
-    private async Task<(ActionOutcome, Item?)> RescheduleAsync(AiAction action, CancellationToken ct)
-    {
-        if (action.Id is null)
-        {
-            return (Fail("reschedule", "没给是哪一条。"), null);
-        }
-
-        var day = ParseDate(action.Date);
-        if (day is null)
-        {
-            return (Fail("reschedule", $"日期「{action.Date}」看不懂，要写成 yyyy-MM-dd。"), null);
-        }
-
-        var updated = await _items.RescheduleAsync(action.Id.Value, day.Value, ParseTime(action.Time), ct);
-        if (updated is null)
-        {
-            return (Fail("reschedule", $"找不到这条记录（{action.Id}）。"), null);
-        }
-
-        return (Ok("reschedule", updated.Id, updated.Title, $"挪到 {day:MM-dd}"), updated);
-    }
-
-    private async Task<(ActionOutcome, Item?)> RenameAsync(AiAction action, CancellationToken ct)
-    {
-        if (action.Id is null || string.IsNullOrWhiteSpace(action.Title))
-        {
-            return (Fail("rename", "要给出是哪一条，以及改成什么。"), null);
-        }
-
-        var updated = await _items.RenameAsync(action.Id.Value, action.Title, ct);
-        if (updated is null)
-        {
-            return (Fail("rename", $"找不到这条记录（{action.Id}）。"), null);
-        }
-
-        // 改标题时顺带能补/改备注：他常常是"标题太长了"要求重写，
-        // 那一长串材料就该落到备注里，而不是丢掉。
-        if (!string.IsNullOrWhiteSpace(action.Notes))
-        {
-            var notes = action.Notes.Trim();
-            updated = await _items.UpdateDetailsAsync(
-                updated.Id,
-                updated.Title,
-                notes.Length > 4000 ? notes[..4000] : notes,
-                updated.EstimateMinutes,
-                updated.Priority,
-                ct) ?? updated;
-        }
-
-        return (Ok("rename", updated.Id, updated.Title, "改了标题"), updated);
+        return (Ok(op, updated.Id, updated.Title, $"改成 {StatusName(status.Value)}"), updated);
     }
 
     private async Task<(ActionOutcome, Item?)> DeleteAsync(AiAction action, CancellationToken ct)
     {
+        const string op = "delete_item";
+
         if (action.Id is null)
         {
-            return (Fail("delete", "没给是哪一条。"), null);
+            return (Fail(op, "没给是哪一条。"), null);
         }
 
         var target = await FindAsync(action.Id.Value, ct);
         if (target is null)
         {
-            return (Fail("delete", $"找不到这条记录（{action.Id}）。"), null);
+            return (Fail(op, $"找不到这条记录（{action.Id}）。"), null);
         }
 
         await _items.SoftDeleteAsync(action.Id.Value, ct);
 
-        // 软删之后再取一次，让快照里带上墓碑（IsDeleted=true），
+        // 软删之后再取一次，让快照里带上墓碑（DeletedAt），
         // 这样撤销"删除"才知道该把墓碑清掉。
-        await using (var db = await _dbFactory.CreateDbContextAsync(ct))
-        {
-            var deleted = await db.Items.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == action.Id.Value, ct);
-            return (Ok("delete", target.Id, target.Title, "已删除（可撤销）"), deleted);
-        }
+        // IgnoreQueryFilters 是必须的：默认查询会过滤掉已软删的行，取到 null。
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var deleted = await db.Items.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == action.Id.Value, ct);
+        return (Ok(op, target.Id, target.Title, "已删除（可撤销）"), deleted);
     }
-
 }

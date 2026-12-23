@@ -259,6 +259,17 @@ public class AppDbContext : DbContext
         b.Property(x => x.Description).HasMaxLength(2000);
         b.Property(x => x.Color).HasMaxLength(16);
 
+        // ---------- 目标扩展列（2026-12-20 第二刀） ----------
+        //
+        // 路标 / 已走过 / 下一段以 JSON 文本旁路存在 projects 表上，不新建表、不动旧数据。
+        // 长度上限只是给将来换数据库留的约束（SQLite 不强制 TEXT 长度）；
+        // 已走过会随日子累积，所以给得比路标宽一倍。
+        b.Property(x => x.GoalMilestonesJson).HasMaxLength(8000);
+        b.Property(x => x.GoalWalkedJson).HasMaxLength(16000);
+        b.Property(x => x.GoalNextStepJson).HasMaxLength(4000);
+        // GoalNextStepItemId 是普通可空 Guid 列，不建外键：
+        // 已排的日程是普通 Item，删目标/换下一段都不该连坐删它或把它置空。
+
         // 日常界面几乎总是"列出所有未归档项目"，这个索引避免每次全表扫。
         b.HasIndex(x => x.Status);
         b.HasIndex(x => x.UpdatedAt);

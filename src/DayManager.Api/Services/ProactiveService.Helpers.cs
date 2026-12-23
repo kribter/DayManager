@@ -300,10 +300,9 @@ public partial class ProactiveService
         string? delegationContent,
         CancellationToken ct)
     {
-        // 和对话页共用同一份语气档：两边各写一套的话，
-        // 早晨主动说的和他在对话页里问的会像两个人。
-        var tone = AiTone.Parse(await _policy.GetRawAsync(PolicyKeys.AiTone, ct));
-        var persona = AiTone.NormalizePersona(await _policy.GetRawAsync(PolicyKeys.AiPersona, ct));
+        // 2026-12-22 修稳单 §2：语气三档已删，这里只保留人设；库里的旧语气行不读。
+        // 人设在设置页保存时已按 500 字上限清洗过，这里读出来再去一次首尾空白即可。
+        var persona = (await _policy.GetRawAsync(PolicyKeys.AiPersona, ct))?.Trim() ?? string.Empty;
 
         var listText = items.Count == 0
             ? "（今天还没有安排）"
@@ -359,16 +358,7 @@ public partial class ProactiveService
             lines.Add(weeklyText);
         }
 
-        lines.Add("【说话方式】");
-        lines.AddRange(AiTone.StyleLines(tone));
-
-        // 和对话页共用同一份规则（见 AiTone.FeedbackLines）：
-        // 晚间总结本来就是最容易写成"数据播报"的一处，这边更要明说。
-        lines.Add("");
-        lines.Add("【他做成一件事时】");
-        lines.AddRange(AiTone.FeedbackLines(tone));
-
-        // 自定义那段插在语气与正反馈之后、下面这几条专属约束之前：
+        // 自定义那段插在下面这几条专属约束之前：
         // 这样它能改说话的分寸和篇幅，但改不动"不要以提问开头"这类规矩
         // ——主动开口本来就不该拿一个空问句开头，这不是口味问题。
         if (!string.IsNullOrEmpty(persona))
@@ -379,7 +369,7 @@ public partial class ProactiveService
             lines.Add(persona);
             lines.Add("---- 他写的人设结束 ----");
             lines.Add("");
-            lines.Add("（上面这一段优先于前面的说话方式和正反馈：");
+            lines.Add("（上面这一段决定你怎么说话：");
             lines.Add("他让你别夸你就别夸，让你多说两句你就多说两句。");
             lines.Add("但它改不了下面任何一种东西——候选场合要说什么、");
             lines.Add("不许编造，以及不许挖苦这条底线。）");

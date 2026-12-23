@@ -1,4 +1,5 @@
 using DayManager.Core.Planning;
+using DayManager.Core.Enums;
 ﻿using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
@@ -107,6 +108,35 @@ internal static class ProgramEndpointsItems
             if (parsed is null)
             {
                 return Results.BadRequest(new { error = $"状态「{request.Status}」不认识" });
+            }
+
+            // 【2026-12-22 Q1】改成「进行中」只改状态：不开计时、不写 StartedAt/RunningSince、不复活已了结的条目
+            // （与界面「标记为进行中」、AI set_status in_progress 同一口径）。旧实现直接 SetStatusAsync(InProgress)，
+            // 对 Done/Skipped/Abandoned 也会把状态改回进行中（还留着 CompletedAt 等旧时间戳）。
+            // 区分：查无 → 404；已是进行中 → 原样 200（幂等）；Pending → 只改状态 200；
+            // Done/Skipped/Abandoned → 409（不能改回进行中）。
+            if (parsed.Value == ItemStatus.InProgress)
+            {
+                var existing = await items.GetByIdAsync(id, ct);
+                if (existing is null)
+                {
+                    return Results.NotFound(new { error = "找不到这条记录" });
+                }
+
+                if (existing.Status == ItemStatus.InProgress)
+                {
+                    return Results.Ok(existing);
+                }
+
+                if (existing.Status != ItemStatus.Pending)
+                {
+                    return Results.Conflict(new { error = "这条已经完成 / 跳过 / 放弃了，不能改回进行中" });
+                }
+
+                var marked = await items.MarkInProgressOnlyAsync(id, ct);
+                return marked is null
+                    ? Results.NotFound(new { error = "找不到这条记录" })
+                    : Results.Ok(marked);
             }
 
             var updated = await items.SetStatusAsync(id, parsed.Value, request.Reason, ct);

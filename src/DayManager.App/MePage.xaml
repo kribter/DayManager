@@ -12,16 +12,19 @@
       「我」页（定稿 2026-12-04 2.5：时间 / 我 拆成两页）。
 
       【为什么要有这一页】时间页回答"我的时间去哪了"，这一页回答"我是个什么样的人"：
-      做成的（成就）+ 我是什么样（画像 + 变化）+ 它记的你（记忆）+ 我设过的规矩。
+      做成的（成就）+ 我是什么样（画像 + 变化）+ 记忆 + 我设过的规矩。
       两块混在时间页里时，每次想看时长都要先滚过"我"的内容，
       而想回顾自己时又要穿过一堆图表。
 
       【2026-12-04 晚】四块已经全在这一页，绑定的是自己的 MeViewModel
       （以前复用 TimeViewModel，两个页面互相拖）。
 
-      【2026-12-15 UI 瘦身】顺序改为 做成的 → 我是什么样 → 它记的你 → 我设过的规矩
+      【2026-12-15 UI 瘦身】顺序改为 做成的 → 我是什么样 → 记忆 → 我设过的规矩
       （50 条记忆不该把画像挤到第二屏）；页头交给 Shell 标题栏（Title="我"），
       不再隐藏导航栏，和对话/日程/大任务/时间/设置用同一套页头。
+
+      【2026-12-22 修稳单 §4】记忆卡标题统一改叫「记忆」，
+      空态更新；标题行右侧常显「＋ 添一条」（有没有记忆都能自己添）。
       ============================================================
     -->
     <ContentPage.Resources>
@@ -51,7 +54,9 @@
                 <!-- ================= 做成的（成就展柜 v1） =================
                      2026-12-04 设计定稿 F：成就是"用户认定的事实"，独立于 AI 记忆。
                      这一版先做成一张列表；时间轴、按主题聚合、凭证上传等用一周之后再说。 -->
+                <!-- 2026-12-19「朋友核心第一刀」：做成的（成就）先收起。数据、命令都保留。 -->
                 <Border Style="{StaticResource CardStyle}"
+                        IsVisible="False"
                         Padding="16,14"
                         Margin="0,12,0,0">
                     <Border.StrokeShape>
@@ -150,7 +155,9 @@
                      数据不够时里面会显示"再记 2 次就有结论"这类进度话。
                      整张卡随数据消失的话，他会以为这个功能坏了或者不存在。
                 -->
-                <Border Style="{StaticResource CardStyle}">
+                <!-- 2026-12-19：我是什么样（画像 + 趋势）先收起。数据、加载方法都保留。 -->
+                <Border Style="{StaticResource CardStyle}"
+                        IsVisible="False">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="14" />
                     </Border.StrokeShape>
@@ -184,11 +191,14 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- ================= AI 记忆 =================
-                     "管家记得你"的那份账。可看、可删（记错了就删掉）。
+                <!-- ================= 记忆（2026-12-22 起统一叫「记忆」） =================
+                     "管家记得你"的那份账。可看、可添、可改、可删（记错了就删掉）。
                      【2026-12-15 UI 瘦身】行上只留内容 + 日期 + 改 / 删：
                      理由句（Reason）是写给 AI 的第三人称指令，和页面"你"的口吻打架，
-                     收进 tooltip；「别记」并进删除确认（删时问「只删这条」/「以后别再记这类」）。 -->
+                     收进 tooltip；「别记」并进删除确认（删时问「只删这条」/「以后别再记这类」）。
+                     【2026-12-22 修稳单 §4】「＋ 添一条」常显在标题行右侧：空态也能添；
+                     保存后写 MemoryRepository.AddAsync(..., "你自己写的") 并刷新列表，
+                     最新的一条排最前，折叠只显示前 5 条时也能看到刚添的那条。 -->
                 <Border Style="{StaticResource CardStyle}"
                         Padding="16,14">
                     <Border.StrokeShape>
@@ -196,21 +206,24 @@
                     </Border.StrokeShape>
 
                     <VerticalStackLayout Spacing="10">
-                        <Label Text="它记的你"
-                               Style="{StaticResource CardTitle}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Text="记忆"
+                                   Style="{StaticResource CardTitle}"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="＋ 添一条"
+                                    Style="{StaticResource ChipButton}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MeViewModel}}, Path=AddMemoryCommand}"
+                                    HorizontalOptions="End"
+                                    VerticalOptions="Center" />
+                        </Grid>
 
                         <Label Text="记错了就改，不想留就删。"
                                Style="{StaticResource Caption}" />
 
-                        <Label Text="还没有记忆。今晚总结后，AI 会自己记下关于你的事。"
+                        <Label Text="还没有记忆。跟它说一句『记住…』，或者自己添一条。"
                                Style="{StaticResource Caption}"
                                IsVisible="{Binding HasNoMemories}" />
-
-                        <Button Text="现在提炼"
-                                Style="{StaticResource ChipButton}"
-                                IsVisible="{Binding HasNoMemories}"
-                                Command="{Binding DistillNowCommand}"
-                                HorizontalOptions="Start" />
 
                         <VerticalStackLayout Spacing="10"
                                              IsVisible="{Binding HasMemories}"
@@ -257,8 +270,10 @@
                 </Border>
 
             <!-- ================= 我设过的规矩 =================
-                 定稿：「规则不是记忆」——它是结构化约束，由代码执行；这里能看能停能删。 -->
+                 定稿：「规则不是记忆」——它是结构化约束，由代码执行；这里能看能停能删。
+                 2026-12-19「朋友核心第一刀」：规矩先收起（IsVisible=False），数据与命令保留。 -->
             <Border Style="{StaticResource CardStyle}"
+                    IsVisible="False"
                     Padding="16,14">
                 <Border.StrokeShape>
                     <RoundRectangle CornerRadius="12" />

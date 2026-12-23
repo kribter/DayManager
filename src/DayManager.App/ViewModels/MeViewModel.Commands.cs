@@ -6,15 +6,67 @@ using DayManager.Core.Enums;
 namespace DayManager.App.ViewModels;
 
 /// <summary>
-/// MeViewModel 的一部分（命令：改/删记忆、提炼、凭证、改日期、删成就、停用/删规矩）。
+/// MeViewModel 的一部分（命令：添/改/删记忆、凭证、改日期、删成就、停用/删规矩）。
 ///
 /// 【为什么弹框都先取 CurrentPage】这些命令可能从没有窗口的状态被调用（启动恢复、
 /// 测试）。拿不到页面就直接放弃，比在弹框里空引用崩掉好——这一步本来就没有数据要写。
 /// </summary>
 public partial class MeViewModel
 {
+    /// <summary>
+    /// 记忆卡的上限：一条记忆是一句关于自己的事实，200 字足够；
+    /// 添和改共用同一个上限，别让一条记忆无限长。
+    /// </summary>
+    private const int MemoryMaxLength = 200;
+
     [RelayCommand]
     private void ToggleMemories() => IsMemoriesExpanded = !IsMemoriesExpanded;
+
+    /// <summary>
+    /// 自己添一条记忆（2026-12-22 修稳单 §4：独立的手写印象块并进记忆后，
+    /// 记忆成了唯一记「关于你」的地方，用户可以直接写一条）。
+    ///
+    /// 【口径】
+    /// - 弹框标题「添一条记忆」，提示给一句例子；按钮 保存 / 取消；最长 200 字。
+    /// - 取消 → 不保存；Trim 后为空 → 不保存。
+    /// - 落库走 _memories.AddAsync(content, "你自己写的")：不新加字段、界面不标来源；
+    ///   不写 ActionLog、不新增 AI 工具；recall_memory 的 GetAllAsync 数据源自然能搜到。
+    /// - 保存后重新 LoadMemoriesAsync()：最新在最上面，折叠默认 5 条时刚添的也可见；
+    ///   HasMemories / HasNoMemories 随加载更新。
+    /// </summary>
+    [RelayCommand]
+    private async Task AddMemoryAsync()
+    {
+        // 拿不到页面就没法弹框，直接放弃（和改 / 删同一套做法）。
+        var page = CurrentPage;
+        if (page is null)
+        {
+            return;
+        }
+
+        var raw = await page.DisplayPromptAsync(
+            "添一条记忆",
+            "记一句关于你的事实。比如：我是夜猫子，晚上效率高。",
+            accept: "保存",
+            cancel: "取消",
+            placeholder: "…",
+            maxLength: MemoryMaxLength);
+
+        // 点取消返回 null；空或纯空白也不落库。
+        if (raw is null)
+        {
+            return;
+        }
+
+        var content = raw.Trim();
+        if (content.Length == 0)
+        {
+            return;
+        }
+
+        await _memories.AddAsync(content, "你自己写的");
+        await LoadMemoriesAsync();
+    }
 
     /// <summary>
     /// 删一条记忆（用户纠正：这条记错了或不想留）。
@@ -103,7 +155,8 @@ public partial class MeViewModel
         }
 
         // DisplayPromptAsync 点取消返回 null；空或没变化也不落库。
-        var newContent = await page.DisplayPromptAsync("改记忆", "这条改成什么样？", initialValue: memory.Content);
+        var newContent = await page.DisplayPromptAsync(
+            "改记忆", "这条改成什么样？", initialValue: memory.Content, maxLength: MemoryMaxLength);
         if (newContent is null)
         {
             return;
@@ -116,14 +169,6 @@ public partial class MeViewModel
         }
 
         await _memories.UpdateAsync(memory.Id, newContent, memory.Reason);
-        await LoadMemoriesAsync();
-    }
-
-    /// <summary>手动触发一次提炼（筛最近 7 天），然后刷新记忆列表。</summary>
-    [RelayCommand]
-    private async Task DistillNowAsync()
-    {
-        await _api.DistillMemoriesAsync(7);
         await LoadMemoriesAsync();
     }
 

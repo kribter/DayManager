@@ -56,8 +56,10 @@ public class ItemActionService
             switch (action)
             {
                 case "标记为进行中":
-                    await SetStatusAsync(item, ItemStatus.InProgress);
-                    changed = true;
+                    // 【2026-12-22 Q1】界面与 AI 都只改状态：不再走 SetStatusAsync(InProgress)
+                    // （那条会写 StartedAt/RunningSince 并开 WorkSegment → 隐形计时段）。
+                    // 只放行 Pending；已了结的返回 null → 不算改过（不刷新、不报成功）。
+                    changed = await MarkInProgressOnlyAsync(item);
                     break;
 
                 case "标记完成":
@@ -297,6 +299,24 @@ public class ItemActionService
         {
             item.Update(updated);
         }
+    }
+
+    /// <summary>
+    /// 「标记为进行中」：只改状态、不开计时段（2026-12-22 Q1）。
+    /// 走仓储的 <see cref="ItemRepository.MarkInProgressOnlyAsync"/>：只放行 Pending→InProgress，
+    /// 已在进行中原样返回（幂等），Done / Skipped / Abandoned 返回 null（不复活）。
+    /// 返回 false = 没改（条目已了结或找不到）→ 调用方不触发 onChanged。
+    /// </summary>
+    private async Task<bool> MarkInProgressOnlyAsync(ItemViewModel item)
+    {
+        var updated = await _items.MarkInProgressOnlyAsync(item.Id);
+        if (updated is null)
+        {
+            return false;
+        }
+
+        item.Update(updated);
+        return true;
     }
 
     /// <summary>

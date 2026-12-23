@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Messaging;
+using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 using DayManager.App.ViewModels;
 
@@ -55,15 +55,6 @@ public partial class SettingsPage : ContentPage
         if (_viewModel.SavePersonaCommand.CanExecute(null))
         {
             _viewModel.SavePersonaCommand.Execute(null);
-        }
-    }
-
-    /// <summary>「AI 对你的理解」输入框失焦时存一次。</summary>
-    private void OnUnderstandingUnfocused(object? sender, FocusEventArgs e)
-    {
-        if (_viewModel.SaveUnderstandingCommand.CanExecute(null))
-        {
-            _viewModel.SaveUnderstandingCommand.Execute(null);
         }
     }
 

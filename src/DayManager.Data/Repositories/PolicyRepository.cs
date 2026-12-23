@@ -41,34 +41,26 @@ public static class PolicyKeys
     public const string AppTheme = "app.theme";
 
     /// <summary>
-    /// AI 说话的语气档。"reserved"（默认）/ "warm" / "direct"，取值见 <see cref="Core.Ai.AiTone"/>。
-    ///
-    /// 【为什么要能改，而不是我们替他定死一种】
-    /// "AI 该怎么跟我说话"是口味问题，而口味会变：
-    /// 某段时间想听两句人话，另一段时间一句多余的话都是骚扰。
-    /// 定死一种等于替他做会反悔的决定，所以他自己在时间页切，切完下一次对话就生效。
-    /// </summary>
-    public const string AiTone = "ai.tone";
-
-    /// <summary>
     /// 他自己写的一句话人设（可空）。比如"像个一起熬夜的朋友，别叫我加油"。
     ///
-    /// 【为什么除了三档还要留一个能自己写的地方】
-    /// 三档是我们猜的，猜不全。而"我希望它怎么跟我说话"这件事，
-    /// 每个人心里那句话都不一样，让他自己写比我们再猜十档有用。
+    /// 【2026-12-22 修稳单 §2】语气三档已删，「它怎么说话」只由这段人设管：
+    /// 没写人设就走 FriendPrompt 的默认风格段，写了就按人设来。
+    /// 库里的旧语气行 / 旧印象行不迁移、不删、也不再被读。
     ///
-    /// 【为什么它是补充而不是覆盖】
-    /// 这句话插在语气档之后、硬约束之前，能改说话的分寸，
-    /// 但改不动输出格式和不许编造这类规矩——那些排在它后面，对模型的约束力更强。
-    /// 他要的是调口味，不是让 AI 不干活。
+    /// 它插在硬约束之前，能改说话的分寸，但改不动输出格式和不许编造这类规矩
+    /// ——那些排在它后面，对模型的约束力更强。
     /// </summary>
     public const string AiPersona = "ai.persona";
 
     /// <summary>
-    /// AI 对你的理解（一段纯文本，可空）。画像里"聊出来的"那一半，你直接改。
-    /// 和画像里"算出来的"数字（作息 / 高效时段）分开：那些是数据算的，这段是你亲手纠正的。
+    /// 是否允许 AI 做「高影响」操作：删任务（delete_item）、删记忆（delete_memory）。
+    /// "true" / "false"，**默认关**。
+    ///
+    /// 【为什么默认关】删除不可逆（软删只是可撤销，不是没发生）；用户授权前 AI 不能删。
+    /// 打开之后每一次删除仍要用户在对话里明确确认（见 Core 的 HighImpactConfirmGate）。
+    /// 只有设置页（用户）能改这个键——AI 没有任何工具能写权限。
     /// </summary>
-    public const string AiUnderstanding = "ai.understanding";
+    public const string AiHighImpactAllowed = "ai.permission.high_impact";
 
     /// <summary>AI 主动开口的总开关。"true" / "false"，默认开。</summary>
     public const string ProactiveEnabled = "proactive.enabled";

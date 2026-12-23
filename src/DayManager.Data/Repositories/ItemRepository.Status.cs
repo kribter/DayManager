@@ -1,4 +1,4 @@
-﻿using DayManager.Core.Entities;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +13,50 @@ namespace DayManager.Data.Repositories;
 /// </summary>
 public partial class ItemRepository
 {
+    /// <summary>
+    /// 只把状态从「待办」标成「进行中」——不开计时、不碰任何计时字段。
+    ///
+    /// 【为什么不能直接复用 SetStatusAsync(InProgress)】
+    /// SetStatusAsync 的 InProgress 分支会同时写 StartedAt / RunningSince 并开一条 WorkSegment。
+    /// 但「到点提醒上按开始」只是把这件事标成进行中（计时已收起，见 2026-12-19 第一刀），
+    /// 不是真的按下计时器：若走旧入口，用户之后勾完成会把这段隐形计时段算进 ActualMinutes。
+    ///
+    /// 【为什么只允许 Pending → InProgress】
+    /// 通知是旧的、用户可能早就在界面里把这件事做完 / 放弃 / 跳过了；
+    /// 一条旧通知上的「开始」不能把 Done / Abandoned / Skipped 的条目复活成进行中。
+    /// 已经是 InProgress 的直接原样返回（幂等），不重复写库。
+    ///
+    /// 【不碰什么】RunningSince / StartedAt / CompletedAt / ActualMinutes / AutoStoppedAt /
+    /// WorkSegment 一律不写；软删的条目被全局过滤器挡掉，同样返回 null。
+    /// </summary>
+    public async Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        // 幂等：已经进行中，原样返回（不 SaveChanges，不碰 UpdatedAt / Version）。
+        if (item.Status == ItemStatus.InProgress)
+        {
+            return item;
+        }
+
+        // 只放行 Pending；Done / Abandoned / Skipped 一律不复活。
+        if (item.Status != ItemStatus.Pending)
+        {
+            return null;
+        }
+
+        item.Status = ItemStatus.InProgress;
+
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     /// <summary>
     /// 改变一条记录的状态。这里是"启动延迟"指标的守门人。
     ///

@@ -116,7 +116,13 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
         {
             var builder = new AppNotificationBuilder()
                 .AddText(title)
-                .AddText(body);
+                .AddText(body)
+                // 【顶层也要带 app】2026-12-20 第二刀：
+                // 以前只有按钮上带 app；用户直接点通知正文时 args 里没有 action、也没有 app，
+                // OnNotificationInvoked 会把这条当成别人的通知直接 return →
+                // BeforeReminderService 的 Dismissed → OpenItemAsync 永远到不了。
+                // 顶层参数让「点正文」也能认出是哪个 app；按钮上的同名 app 参数会覆盖顶层，按钮行为不变。
+                .AddArgument("app", appId);
 
             if (kind == NoticeKind.UpcomingTask)
             {

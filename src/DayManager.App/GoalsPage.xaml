@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:DayManager.App.ViewModels"
+             x:Class="DayManager.App.GoalsPage"
+             x:DataType="vm:GoalsViewModel"
+             Title="目标">
+
+    <!--
+      ============================================================
+      目标页（设计稿 2026-12-20 §3）。
+
+      【这一页回答什么】
+      不是「今天做什么」（那是日程页），而是「那件跨天的大事走到哪了、下一段是什么」。
+      一张卡 = 名称 + 为什么 + 截止 + 路标（✓ ● ○）+ 你在这 + 已走过 + 下一段 + 几个动作。
+      没有完成率、没有逾期红字、不催——DDL 过了只是事实（「原定 12月22日，已过」）。
+
+      【三段】
+      进行中永远展开；已达成 / 先放下收在下面，默认折叠（空的时候整段不出现）。
+      先放下 / 已达成之后，ViewModel 会自动展开对应的段，免得卡片「消失」让人以为删了。
+
+      【页头】
+      标题「目标」交给 Shell 的标题栏（和「我」「设置」一致，不在页内再写一遍大标题）；
+      页内右上角是「+ 新目标」。标题下那行小字只是第一次打开时的一句说明。
+      ============================================================
+    -->
+
+    <ContentPage.Resources>
+        <!--
+          ============ 一张目标卡 ============
+          进行中 / 已达成 / 先放下三段共用同一个模板：
+          已达成 / 先放下的卡片由 GoalCardViewModel 把「下一段」区域隐藏（ShowNextStepSection=false），
+          「先放下」「已达成」换成「重新拾起」——同一张卡，不用抄三份再各自走样。
+        -->
+        <DataTemplate x:Key="GoalCardTemplate" x:DataType="vm:GoalCardViewModel">
+            <Border Style="{StaticResource CardStyle}" Padding="16,14" Margin="0,5">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+
+                <VerticalStackLayout Spacing="8">
+                    <!-- 名称 -->
+                    <Label Text="{Binding Name}"
+                           FontSize="17"
+                           FontAttributes="Bold"
+                           LineBreakMode="WordWrap" />
+
+                    <!-- 为什么 / 终点（可选一句；没填整行不显示） -->
+                    <Label Text="{Binding Why}"
+                           IsVisible="{Binding HasWhy}"
+                           FontSize="13"
+                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
+                           LineBreakMode="WordWrap" />
+
+                    <!-- 截止：过期只说「原定……，已过」，和普通截止一样是灰色小字，不标红 -->
+                    <Label Text="{Binding DeadlineText}"
+                           Style="{StaticResource Caption}"
+                           FontSize="12" />
+
+                    <!-- ============ 路标 ============
+                         用 FlexLayout 自动换行：3–5 个站横着排，放不下就折到下一行。
+                         每枚 = 站名 + 状态（✓ 已完成 / ● 当前 / ○ 未到）；颜色和粗细在 GoalMilestoneChip 里按状态算。 -->
+                    <VerticalStackLayout Spacing="4" IsVisible="{Binding HasMilestones}">
+                        <FlexLayout Wrap="Wrap"
+                                    Direction="Row"
+                                    JustifyContent="Start"
+                                    AlignItems="Start"
+                                    BindableLayout.ItemsSource="{Binding Milestones}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GoalMilestoneChip">
+                                    <Border BackgroundColor="{Binding BackgroundColor}"
+                                            Stroke="{Binding BorderBrush}"
+                                            StrokeThickness="1"
+                                            Padding="9,4"
+                                            Margin="0,0,6,6">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="14" />
+                                        </Border.StrokeShape>
+                                        <Label Text="{Binding Text}"
+                                               FontSize="12"
+                                               TextColor="{Binding TextColor}"
+                                               FontAttributes="{Binding FontAttributes}" />
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </FlexLayout>
+
+                        <Label Text="{Binding PositionText}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+                    </VerticalStackLayout>
+
+                    <!-- 没有路标：不摆一个空框，直接说下一步可以怎么补 -->
+                    <Label Text="还没有路标 · 跟 AI 说「帮我拆一下」"
+                           IsVisible="{Binding HasNoMilestones}"
+                           Style="{StaticResource Caption}"
+                           FontSize="12" />
+
+                    <!-- ============ 已走过（折叠） ============
+                         已完成的路标 + 已做的小步 + 被拿掉但做完的旧路标。
+                         默认收起：它是回顾用的，不该把「下一段」挤出第一屏；有内容才出现。 -->
+                    <VerticalStackLayout Spacing="4" IsVisible="{Binding HasWalked}">
+                        <Button Text="{Binding WalkedHeaderText}"
+                                Style="{StaticResource ChipButton}"
+                                HorizontalOptions="Start"
+                                ToolTipProperties.Text="展开 / 收起已经走过的路标和做过的小步"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=ToggleWalkedCommand}"
+                                CommandParameter="{Binding .}" />
+
+                        <VerticalStackLayout Spacing="2"
+                                             IsVisible="{Binding IsWalkedExpanded}"
+                                             BindableLayout.ItemsSource="{Binding WalkedLines}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Label Text="{Binding .}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+
+                    <!-- ============ 下一段（仅进行中） ============
+                         一个具体、能开始的小步：排到日程 / 换一段 / 拆小一点 / 做完了。
+                         没有下一段时不摆四个灰按钮，只说「还没定下一段」并给一个自己写的入口。 -->
+                    <Border IsVisible="{Binding ShowNextStepSection}"
+                            BackgroundColor="{AppThemeBinding Light=#F3F6FA, Dark=#22282F}"
+                            Stroke="{AppThemeBinding Light=#E3E8EF, Dark=#303840}"
+                            StrokeThickness="1"
+                            Padding="11,8"
+                            Margin="0,2,0,0">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="9" />
+                        </Border.StrokeShape>
+
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="下一段"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+
+                            <!-- 有下一段 -->
+                            <VerticalStackLayout Spacing="3" IsVisible="{Binding HasNextStep}">
+                                <Label Text="{Binding NextStepTitle}"
+                                       FontSize="14"
+                                       FontAttributes="Bold"
+                                       LineBreakMode="WordWrap" />
+                                <Label Text="{Binding NextStepMeta}"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="12" />
+
+                                <FlexLayout Wrap="Wrap"
+                                            Direction="Row"
+                                            JustifyContent="Start"
+                                            AlignItems="Center"
+                                            Margin="0,3,0,0">
+                                    <Button Text="排到…"
+                                            Style="{StaticResource ChipButton}"
+                                            Margin="0,0,6,6"
+                                            ToolTipProperties.Text="把这一小步排成日程：可定时、到点提醒，出现在今天清单和月历"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=ScheduleNextStepCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Text="换一段"
+                                            Style="{StaticResource ChipButton}"
+                                            Margin="0,0,6,6"
+                                            ToolTipProperties.Text="同一件事换一种做法（已排的旧日程会留着，不会偷偷删）"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=ChangeNextStepCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Text="拆小一点"
+                                            Style="{StaticResource ChipButton}"
+                                            Margin="0,0,6,6"
+                                            ToolTipProperties.Text="把这一小步再切小，小到能马上开始"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=ShrinkNextStepCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Text="做完了"
+                                            Style="{StaticResource ChipButton}"
+                                            Margin="0,0,6,6"
+                                            ToolTipProperties.Text="这一小步做完了：记进「已走过」，挂着的那条日程也会勾完成"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=CompleteNextStepCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </FlexLayout>
+                            </VerticalStackLayout>
+
+                            <!-- 没有下一段 -->
+                            <VerticalStackLayout Spacing="5" IsVisible="{Binding HasNoNextStep}">
+                                <Label Text="还没定下一段 · 跟 AI 说「帮我拆下一段」"
+                                       FontSize="13"
+                                       LineBreakMode="WordWrap" />
+                                <Button Text="自己写一段"
+                                        Style="{StaticResource ChipButton}"
+                                        HorizontalOptions="Start"
+                                        Margin="0,0,0,3"
+                                        ToolTipProperties.Text="不靠 AI，自己写下现在要做的这一小步"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=WriteNextStepCommand}"
+                                        CommandParameter="{Binding .}" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- ============ 底部动作 ============
+                         FlexLayout 换行：窗口窄的时候四个小按钮不会把卡片撑破。
+                         先放下 / 已达成只在进行中；已达成 / 先放下都能「重新拾起」。 -->
+                    <FlexLayout Wrap="Wrap"
+                                Direction="Row"
+                                JustifyContent="Start"
+                                AlignItems="Center"
+                                Margin="0,2,0,0">
+                        <Button Text="编辑 / 重排"
+                                Style="{StaticResource ChipButton}"
+                                Margin="0,0,6,4"
+                                ToolTipProperties.Text="改名称 / 为什么 / 截止日，增删路标、调顺序"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=EditGoalCommand}"
+                                CommandParameter="{Binding .}" />
+                        <Button Text="先放下"
+                                Style="{StaticResource ChipButton}"
+                                Margin="0,0,6,4"
+                                IsVisible="{Binding CanPause}"
+                                ToolTipProperties.Text="先收起来，不删、不算失败；随时可以重新拾起"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=PauseGoalCommand}"
+                                CommandParameter="{Binding .}" />
+                        <Button Text="重新拾起"
+                                Style="{StaticResource ChipButton}"
+                                Margin="0,0,6,4"
+                                IsVisible="{Binding CanPickUp}"
+                                ToolTipProperties.Text="放回进行中，路标和已走过都还在"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=PickUpGoalCommand}"
+                                CommandParameter="{Binding .}" />
+                        <Button Text="已达成"
+                                Style="{StaticResource ChipButton}"
+                                Margin="0,0,6,4"
+                                IsVisible="{Binding CanAchieve}"
+                                ToolTipProperties.Text="就这样，够了；不用走完所有路标"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=AchieveGoalCommand}"
+                                CommandParameter="{Binding .}" />
+                    </FlexLayout>
+                </VerticalStackLayout>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*" Padding="18,8,18,0" RowSpacing="8">
+        <!-- 页内右上角：+ 新目标；标题由 Shell 标题栏显示 -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <Label Grid.Column="0"
+                   Text="一件跨天的大事：路标、下一段、已走过。"
+                   Style="{StaticResource Caption}"
+                   FontSize="12"
+                   VerticalOptions="Center" />
+            <Button Grid.Column="1"
+                    Text="+ 新目标"
+                    Style="{StaticResource BackButton}"
+                    HeightRequest="36"
+                    FontSize="13"
+                    Padding="12,4"
+                    ToolTipProperties.Text="新建一个目标"
+                    Command="{Binding NewGoalCommand}" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="8" Padding="0,0,0,32">
+
+                <!-- ============ 进行中（主线） ============ -->
+                <VerticalStackLayout Spacing="2">
+                    <Label Text="进行中"
+                           Style="{StaticResource CardTitle}"
+                           FontSize="15"
+                           Padding="0,2,0,2" />
+
+                    <VerticalStackLayout Spacing="0"
+                                         BindableLayout.ItemsSource="{Binding ActiveGoals}"
+                                         BindableLayout.ItemTemplate="{StaticResource GoalCardTemplate}" />
+
+                    <!-- 进行中为空：有内容才出现的空态卡（加载完成前不显示，避免闪一下） -->
+                    <Border Style="{StaticResource CardStyle}"
+                            IsVisible="{Binding ShowActiveEmpty}"
+                            Padding="16,20"
+                            Margin="0,5,0,0">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="12" />
+                        </Border.StrokeShape>
+                        <VerticalStackLayout Spacing="6">
+                            <Label Text="{Binding ActiveEmptyTitle}"
+                                   FontSize="14"
+                                   HorizontalTextAlignment="Center" />
+                            <Label Text="跟 AI 说「帮我拆一下…」，或点右上角「+ 新目标」自己建一个。"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="12"
+                                   HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- ============ 已达成（默认折叠；空时不出现） ============ -->
+                <VerticalStackLayout Spacing="2"
+                                     Margin="0,10,0,0"
+                                     IsVisible="{Binding HasAchieved}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="0,0,0,1">
+                        <Label Grid.Column="0"
+                               Text="{Binding AchievedHeaderText}"
+                               Style="{StaticResource CardTitle}"
+                               FontSize="15"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding AchievedToggleText}"
+                                Style="{StaticResource ChipButton}"
+                                WidthRequest="62"
+                                ToolTipProperties.Text="展开 / 收起已达成"
+                                Command="{Binding ToggleAchievedCommand}" />
+                    </Grid>
+
+                    <VerticalStackLayout Spacing="0"
+                                         IsVisible="{Binding IsAchievedExpanded}"
+                                         BindableLayout.ItemsSource="{Binding AchievedGoals}"
+                                         BindableLayout.ItemTemplate="{StaticResource GoalCardTemplate}" />
+                </VerticalStackLayout>
+
+                <!-- ============ 先放下（默认折叠；空时不出现） ============ -->
+                <VerticalStackLayout Spacing="2"
+                                     Margin="0,10,0,0"
+                                     IsVisible="{Binding HasPaused}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="0,0,0,1">
+                        <Label Grid.Column="0"
+                               Text="{Binding PausedHeaderText}"
+                               Style="{StaticResource CardTitle}"
+                               FontSize="15"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding PausedToggleText}"
+                                Style="{StaticResource ChipButton}"
+                                WidthRequest="62"
+                                ToolTipProperties.Text="展开 / 收起先放下"
+                                Command="{Binding TogglePausedCommand}" />
+                    </Grid>
+
+                    <VerticalStackLayout Spacing="0"
+                                         IsVisible="{Binding IsPausedExpanded}"
+                                         BindableLayout.ItemsSource="{Binding PausedGoals}"
+                                         BindableLayout.ItemTemplate="{StaticResource GoalCardTemplate}" />
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

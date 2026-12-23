@@ -14,6 +14,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DayManager.Data\DayManager.Data.csproj" />
+    <!-- 2026-12-20 第二刀：部分行为测试要直接构造 ItemTools / GoalTools（Api 的写工具执行器），
+         在临时 SQLite 库上真的跑 create/update/目标动作，而不是只做源码 grep。
+         它们依赖 ASP.NET Core 的共享框架（ILogger 等），控制台项目需要显式引一下。 -->
+    <ProjectReference Include="..\..\src\DayManager.Api\DayManager.Api.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
 </Project>

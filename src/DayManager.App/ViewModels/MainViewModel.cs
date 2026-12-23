@@ -104,7 +104,9 @@ public partial class MainViewModel : ObservableObject
         DayClock clock,
         FocusSessionService? focus = null,
         AchievementRepository? achievements = null,
-        PolicyRepository? policy = null)
+        PolicyRepository? policy = null,
+        GoalRepository? goals = null,
+        ItemRepository? items = null)
     {
         _itemRepository = itemRepository;
         _actions = actions;
@@ -113,6 +115,15 @@ public partial class MainViewModel : ObservableObject
         _focus = focus;
         _achievements = achievements;
         _policy = policy;
+
+        // 月历的目标 DDL（只读）和「勾完成 → 目标下一段记入已走过」都靠它。
+        // 可空：没有目标能力（或旧测试直接 new）时安静降级，不因一个可选功能把日程页带崩。
+        _goals = goals;
+
+        // 月历的整月取数（GetMonthItemsAsync）只挂在 ItemRepository 上，没进 IItemStore 的窄接口；
+        // 和 BeforeReminderService 直接注入 ItemRepository 同一个做法（DI 里已是单例）。
+        // 可空只是防御：真没有时月历只显示日期格，不让整页崩。
+        _calendarItems = items;
 
         // 【为什么在这里赋值而不是写在字段初始值里】字段初始值拿不到 DI 注入的 DayClock。
         // 用"日界算出来的今天"而不是 DateTime.Today：日界 4 点时，凌晨 1 点打开的
@@ -176,7 +187,10 @@ public partial class MainViewModel : ObservableObject
             });
 
         StartElapsedTicker();
-    LoadSplitRatio();
+        LoadSplitRatio();
+
+        // 视图偏好要在绑定建立之前定下来：上次停在月历就直接是月历，不先闪一下清单。
+        InitializeCalendarView();
     }
 
     /// <summary>
@@ -863,6 +877,14 @@ public partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowEmptyHint));
             OnPropertyChanged(nameof(ShowCollapsedTodaySummary));
             OnPropertyChanged(nameof(CollapsedTodaySummary));
+
+            // 月历视图：清单数据这一轮改完之后跟着刷月历。
+            // 放在末尾是为了让月历看到写后的数据（例如目标的「下一段」刚被清掉）；
+            // 月历自己的异常在 LoadCalendarAsync 里单独兜住，不影响清单。
+            if (IsMonthView)
+            {
+                await LoadCalendarAsync();
+            }
         }
         catch (Exception ex)
         {

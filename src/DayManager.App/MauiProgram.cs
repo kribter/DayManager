@@ -125,6 +125,10 @@ public static class MauiProgram
 			DayManager.App.Services.Data.LocalProjectStore>();
 		builder.Services.AddSingleton<ProjectRepository>();
 
+		// 目标（2026-12-20 第二刀）：复用旧 projects 表 + 新列；GoalRepository 是目标页 / 月历 / AI 工具
+		// 共用的唯一读写出口（里程碑 / 下一段 / 已走过 / 状态）。
+		builder.Services.AddSingleton<GoalRepository>();
+
 		// 对话记录：关掉程序也要留着（见 ChatMessage 的说明）。
 		builder.Services.AddSingleton<ChatRepository>();
 
@@ -204,11 +208,18 @@ public static class MauiProgram
 	// 起身提醒：连续坐太久提醒一句。**默认关**，设置页可开（定稿：健康提醒默认关）。
 	builder.Services.AddSingleton<StandupReminderService>();
 
-	// 到点没动：过了开始时间还没勾 → 一天一次统一处理（纯本地事实通知，不调 AI）。
-	builder.Services.AddSingleton<MissedStartService>();
+		// 到点没动：过了开始时间还没勾 → 一天一次统一处理（纯本地事实通知，不调 AI）。
+		builder.Services.AddSingleton<MissedStartService>();
 
-		// AI 主动开口：定时判断"该不该说话"，说出去之前会自己把后端拉起来。
-		builder.Services.AddSingleton<ProactiveNudgeService>();
+		// 【2026-12-19「朋友核心第一刀」】AI 主动开口（早晨/晚间/周回顾/低完成率/委托）先全停：
+		// ProactiveNudgeService 不再注册、也不启动——注意不要只"不 Start"：
+		// SettingsViewModel 的可选注入会解析它，构造时就会订阅通知按钮，
+		// 和新的到点提醒抢同一条 "ai.before:" 通知（会重复处理「开始 / 推后」）。
+		// 类、键、数据都保留；以后接回时把注册和 StartProactive 一起恢复即可。
+
+		// 到点提醒（2026-12-19）：只保留「有时间的条目、日程前 10 分钟」这一支，
+		// 短、固定、不调 AI。它自己注册通知通道（WindowsNotifier.Initialize 幂等）。
+		builder.Services.AddSingleton<BeforeReminderService>();
 
 		// 「先做 10 分钟」的计时器（启动辅助）。
 		// 它到点要靠系统通知说话，所以跟干预引擎一样只在有通知实现的平台上注册；
@@ -295,6 +306,10 @@ public static class MauiProgram
 		// 这是用 Shell + DI 时最容易漏的一步。
 		builder.Services.AddTransient<MainPage>();
 
+		// 目标页（第二刀）：日常标签，转瞬态——每次打开按库里的最新目标重建。
+		builder.Services.AddTransient<GoalsPage>();
+		builder.Services.AddTransient<GoalsViewModel>();
+
 		// 对话页是核心界面，默认落在它上面（决策 D12）。
 		// 对话页和它的 ViewModel 都做单例：切换侧边栏时复用同一个实例，
 		// 消息不会被清空重建（之前 Transient 每次切回来要重新加载，会闪一下）。
@@ -337,17 +352,16 @@ public static class MauiProgram
 		SettleStaleTimers(app.Services);
 
 #if WINDOWS
-		StartUsageTracking(app.Services);
-		StartIntervention(app.Services);
-		StartProactive(app.Services);
-		StartRunawayGuard(app.Services);
-		StartStandup(app.Services);
-		StartMissedStart(app.Services);
+		// 2026-12-19「朋友核心第一刀」：以下后台服务全部停掉启动（类、注册、数据都保留）：
+		//   StartUsageTracking（WindowsUsageTracker）
+		//   StartIntervention（InterventionService）
+		//   StartProactive（ProactiveNudgeService —— 注册也已移除，见上）
+		//   StartRunawayGuard / StartStandup / StartMissedStart
+		//   StartDailyRollup / StartCapacityCalibration（在 #endif 之后，也已停）
+		// 只保留到点提醒与后端预热。
+		StartBeforeReminder(app.Services);
 		WarmUpBackend(app.Services);
 #endif
-
-		StartDailyRollup(app.Services);
-		StartCapacityCalibration(app.Services);
 
 		return app;
 	}
@@ -515,6 +529,23 @@ public static class MauiProgram
 			// 它没起来最坏的结果是"继续像以前一样记多"，日程本身不受影响。
 			// 但原因必须留：这个功能的失效方式是安静的。
 			CrashLogger.Write("忘停保护启动失败", ex);
+		}
+	}
+
+	/// <summary>
+	/// 启动到点提醒（2026-12-19）：只保留「有时间的条目、日程前 10 分钟」这一支。
+	/// 同一条通知的「开始 / 推后 10 分钟 / 点正文」由 BeforeReminderService 自己处理。
+	/// </summary>
+	private static void StartBeforeReminder(IServiceProvider services)
+	{
+		try
+		{
+			services.GetRequiredService<BeforeReminderService>().Start();
+		}
+		catch (Exception ex)
+		{
+			// 提醒没起来只影响通知，日程本身照常用；但原因必须留下。
+			CrashLogger.Write("到点提醒启动失败", ex);
 		}
 	}
 #endif

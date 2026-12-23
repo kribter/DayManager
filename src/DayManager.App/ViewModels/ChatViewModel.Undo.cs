@@ -41,7 +41,11 @@ public partial class ChatViewModel
 
         var result = await _api.UndoAsync(bubble.BatchId.Value);
 
-        if (result.UndoneCount > 0)
+        // 【2026-12-22 P2-3】判成功以「真的撤了且没有冲突」为准（仓库 UndoResult.Success 的口径；
+        // App 侧 DTO UndoOutcome 上叫 Ok = UndoneCount > 0 && !HasConflicts）。
+        // 有冲突时仓库一条都没落库、UndoneCount 已经是 0；旧代码只看 UndoneCount>0，会把没撤的批次
+        // 标成「已撤」并写进 Chat 记录——重启后 DB 没撤、界面却记住已撤，按钮再也点不了。
+        if (result.Ok)
         {
             bubble.MarkUndone();
             WeakReferenceMessenger.Default.Send(new ItemsChangedMessage());
@@ -57,20 +61,12 @@ public partial class ChatViewModel
                 Messages.Add(ChatBubble.System($"撤回了，但状态没记住：{ex.Message}"));
             }
 
-            // 有冲突时语气要留余地：撤了一部分，剩下的没动。
-            // 只说"撤回了"会让人以为全撤了，结果还有几条是改过的。
-            StatusText = result.HasConflicts
-                ? $"撤回了 {result.UndoneCount} 条，另有 {result.Conflicts.Count} 条没撤"
-                : $"撤回了 {result.UndoneCount} 条改动";
-
-            if (result.HasConflicts)
-            {
-                Messages.Add(ChatBubble.System(
-                    "有一部分没撤回来：\n" + string.Join("\n", result.Conflicts)));
-            }
+            // 走到这里一定是整批撤成功、没有冲突（有冲突时仓库不落库，Ok 为 false，走下面的 else if）。
+            StatusText = $"撤回了 {result.UndoneCount} 条改动";
         }
         else if (result.HasConflicts)
         {
+            // 冲突：整批没动。把哪几条被后改过说清楚（不标已撤、不写 Chat 记录，气泡上的「撤回」仍可点）。
             Messages.Add(ChatBubble.System(string.Join("\n", result.Conflicts)));
         }
         else

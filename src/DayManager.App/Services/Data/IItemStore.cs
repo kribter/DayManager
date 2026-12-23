@@ -62,6 +62,13 @@ public interface IItemStore
     Task<Item?> SetStatusAsync(Guid id, ItemStatus status, string? skipReason = null,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// 只把状态从「待办」标成「进行中」——不开计时、不写 StartedAt / RunningSince / ActualMinutes /
+    /// WorkSegment；只放行 Pending，已在进行中原样返回，Done / Skipped / Abandoned 返回 null（不复活）。
+    /// 【2026-12-22 Q1】界面「标记为进行中」与 AI set_status in_progress 都走这里，不再走 SetStatusAsync(InProgress)。
+    /// </summary>
+    Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>改期：挪到另一天（给具体几点=定点；只给日期=那天做完）。</summary>
     Task<Item?> RescheduleAsync(Guid id, DateOnly day, TimeSpan? time = null,
         CancellationToken ct = default);

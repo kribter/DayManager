@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,36 +21,20 @@ public partial class MainViewModel
 {
     // ================= 「先做 10 分钟」（可同时开多条） =================
 
-    /// <summary>正在进行的会话集合，界面第 2 行逐条显示。</summary>
-    public ObservableCollection<FocusSession> FocusSessions => _focus?.Sessions ?? _noFocusSessions;
+    /// <summary>
+    /// 正在进行的会话集合，界面第 2 行逐条显示。
+    ///
+    /// 【2026-12-19「朋友核心第一刀」】计时 / 先做 10 分钟先收起：
+    /// 这里恒返回空集合（不再把 FocusSessionService 的会话暴露到界面）；
+    /// 服务与数据仍保留，以后接回改回 <c>_focus?.Sessions ?? _noFocusSessions</c> 即可。
+    /// </summary>
+    public ObservableCollection<FocusSession> FocusSessions => _noFocusSessions;
 
     private static readonly ObservableCollection<FocusSession> _noFocusSessions = new();
 
     /// <summary>点条目上的「10 分钟」。同一任务再点一下 = 到点收尾（FocusSessionService 里判）。</summary>
     [RelayCommand]
-    private async Task StartFocusAsync(ItemViewModel item)
-    {
-        if (_focus is null)
-        {
-            return;
-        }
-
-        try
-        {
-            var updated = await _focus.StartAsync(item.Id, item.Title);
-
-            if (updated is not null)
-            {
-                // 刷新这一行：状态刚被改成"进行中"，徽章和副标题都要跟着变。
-                item.Update(updated);
-                UpdateSummary();
-            }
-        }
-        catch (Exception ex)
-        {
-            await ReportErrorAsync(ex);
-        }
-    }
+    private Task StartFocusAsync(ItemViewModel item) => Task.CompletedTask;
 
     /// <summary>到点后的「再来 10 分钟」。</summary>
     [RelayCommand]

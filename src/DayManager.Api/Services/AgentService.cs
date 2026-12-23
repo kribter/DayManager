@@ -1,47 +1,46 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Core.Ai;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
-using DayManager.Core.Profile;
 using DayManager.Data.Repositories;
 
 namespace DayManager.Api.Services;
 
 /// <summary>
-/// 「会动手的 AI」。
+/// 「会动手的 AI」（2026-12-19 朋友核心第一刀重写）。
 ///
-/// 【和 AiProxy 的分工】
-/// AiProxy 只负责把话传过去、把回答拿回来，它不知道日程是什么。
-/// 这里负责三件它做不到的事：
-///   1. 把当前日程状况**喂给模型**（不然它只能凭空编）；
-///   2. 把模型说的"把这三件事推到明天"**翻译成真的操作**；
-///   3. 把执行结果**说清楚**（做了哪几条、有没有失败的、批次号是多少）。
+/// 【和旧版最大的区别】
+/// 旧版每轮把整个日程/画像/记忆/项目/回顾塞进 system prompt，再让模型输出
+/// create / reschedule / rename / delete / promise / add_rule / record_growth 等 13 种动作。
+/// 现在：
+///   1. 常驻上下文只有人设 + 底线 + 现在 + 回复方式；要看数据 → 自己调读工具
+///      （query_items / recall_memory），系统把结果回喂，再出最终答复；
+///   2. 写工具只覆盖这一刀保留的核心动作：create_item / update_item / set_status /
+///      delete_item / undo_last / save_memory / delete_memory；
+///   3. 删除类是高影响：默认关（设置页「AI 权限」），打开后仍要两轮确认——
+///      模型带 confirmed=true 且用户这一轮明确同意（HighImpactConfirmGate）；
+///   4. suggestions 不再生成（AgentResult.Suggestions 恒为 null，界面自然不显示快捷回复）。
 ///
-/// 【为什么上下文要在服务端拼，而不是让客户端把清单传上来】
-/// 客户端当然也拿得到清单，但那样每加一种上下文（使用时长、画像、干预记录）
-/// 都要改一次客户端的请求结构，而且客户端要自己决定"传多少条"。
-/// 服务端直接读库，永远是完整且最新的，也不会因为客户端版本旧而缺字段。
+/// 【为什么仍然走「JSON 里声明 actions」而不是 function calling】
+/// 沿用旧架构：不依赖供应商 tools 协议、每个动作都能被服务端校验、天然可记 ActionLog 撤销。
+/// 这次只是把「动作集合」换成了「工具集合」，并把只读工具接进了工具回喂循环。
 /// </summary>
 public sealed partial class AgentService
 {
     private readonly AiProxy _proxy;
     private readonly ItemTools _tools;
+    private readonly GoalTools _goalTools;
     private readonly ItemRepository _items;
-    private readonly ProjectRepository _projects;
+    private readonly GoalRepository _goals;
     private readonly PolicyRepository _policy;
-    private readonly ProfileService _profile;
+    private readonly MemoryRepository _memories;
+    private readonly ActionLogRepository _logs;
     private readonly ILogger<AgentService> _logger;
     private readonly AgentPromptBuilder _promptBuilder;
-    private readonly WebSearchService _search;
-    private readonly WeatherService _weather;
-    private readonly UsageRepository _usage;
-    private readonly PromiseRepository _promises;
-    private readonly AchievementRepository _achievements;
-    private readonly RuleRepository _rules;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -49,49 +48,55 @@ public sealed partial class AgentService
     };
 
     /// <summary>
-    /// 最多允许几次「查完再答」的回喂。1 = 最多两次模型调用。
-    ///
-    /// 【为什么必须封顶】
-    /// 模型可能每一轮都再发一个 query（觉得还没看够），不封顶就是无限烧 token。
-    /// 一次查询已经能覆盖 31 天，足够回答"更早的某天有什么"。
+    /// 最多允许几次「读完再答」的回喂（1 = 最多两次模型调用）。
+    /// 读工具是只读的；到上限仍要读就忽略，直接出最终答复。
+    /// 封顶理由和旧版一样：模型可能每轮都觉得没看够，不封顶就是无限烧 token。
     /// </summary>
-    private const int MaxQueryRounds = 2;
+    private const int MaxToolRounds = 3;
+
+    /// <summary>
+    /// 高影响删除的「上一轮刚问过、等用户确认」记录：目标 id → 记下的时刻（UTC）。
+    ///
+    /// 【为什么服务端要自己记，而不是只信模型 / 用户这一句】
+    /// 模型可能在同一轮直接带 confirmed=true（首轮用户说「删了吧」），或者用户只是接着
+    /// 别的话题说了句「好」。只凭「用户这句像同意」就放行，等于任何一句「好 / 确认」
+    /// 都能给任意一次删除授权。记下「问的是哪一条」之后，下一轮只有同一个 id 才能凭
+    /// pending（或上一轮 assistant 的删除确认问句）过门；10 分钟没确认就作废。
+    ///
+    /// 【2026-12-22 P1-D2】pending 只在**紧邻的下一条 user 消息**上有效、且一次性：
+    /// 每次进 GateHighImpactAsync 先把已有的 pending 取成快照、再把整表取空（见该方法的注释）；
+    /// 本轮新记的留给下一条 user 消息。隔一轮聊别的说「好」不能捡回旧 pending。
+    ///
+    /// 【AgentService 是 singleton】所以字段放实例上、用 ConcurrentDictionary（跨请求保留、并发安全）。
+    /// 数量很小：每次删除最多记一条，顺手清过期的；起新确认时覆盖旧时刻。
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _highImpactAsked = new();
 
     public AgentService(
         AiProxy proxy,
         ItemTools tools,
+        GoalTools goalTools,
         ItemRepository items,
-        ProjectRepository projects,
+        GoalRepository goals,
         PolicyRepository policy,
-        ProfileService profile,
+        MemoryRepository memories,
+        ActionLogRepository logs,
         AgentPromptBuilder promptBuilder,
-        WebSearchService search,
-        WeatherService weather,
-        UsageRepository usage,
-        PromiseRepository promises,
-        AchievementRepository achievements,
-        RuleRepository rules,
         ILogger<AgentService> logger)
     {
         _proxy = proxy;
         _tools = tools;
+        _goalTools = goalTools;
         _items = items;
-        _projects = projects;
+        _goals = goals;
         _policy = policy;
-        _profile = profile;
+        _memories = memories;
+        _logs = logs;
         _promptBuilder = promptBuilder;
-        _search = search;
-        _weather = weather;
-        _usage = usage;
-        _promises = promises;
-        _achievements = achievements;
-        _rules = rules;
         _logger = logger;
     }
 
-    /// <summary>
-    /// 一轮对话：说完话，该动手的顺便动手。
-    /// </summary>
+    /// <summary>一轮对话：说完话，该动手的顺便动手。</summary>
     public async Task<AgentResult> ChatAsync(
         IReadOnlyList<ChatMessage> history,
         DateOnly? today = null,
@@ -99,78 +104,22 @@ public sealed partial class AgentService
         IReadOnlyList<string>? images = null,
         CancellationToken ct = default)
     {
-        // 日界读设置（0–6）：AI 看到的"今天"必须和日程页同一个答案，
-        // 否则它会说"今天你还有三件"而界面上是另一份清单。
+        // 日界读设置（0–6）：AI 看到的「今天」必须和日程页同一个答案。
         var dayStartHour = await _policy.GetDayStartHourAsync(ct);
         var day = today ?? DayBoundary.Resolve(DateTimeOffset.Now, dayStartHour);
-
-        // ---------- ① 准备上下文 ----------
-
-        var items = await _items.GetDayListAsync(day, dayStartHour, ct);
-        var stats = await _items.GetDayStatsAsync(day, dayStartHour, ct);
-
-        // 「一直悬着、还没到截止日的事」单独取。它们不在【今天的清单】里
-        // （不算今天该做完），可 AI 必须看得见：5.2 定了这类事允许提醒、给动力，
-        // 而且「软件里所有信息 AI 都能看到」是已经修过的口径。
-        // 走同一个 GetFloatingDeadlinesAsync，界面和 AI 才是同一份事实。
-        var floating = await _items.GetFloatingDeadlinesAsync(day, dayStartHour, ct);
-
-        // 阶段性目标（容器）同样不进今日清单，但也得让模型看见：
-        // 否则他刚说过「第一章」，下一句问「我那个竞赛拆到哪了」，
-        // AI 会答「没看到」，正好破坏「软件里所有信息 AI 都能看到」。
-        var stages = await _items.GetStagesAsync(ct);
-
-        // 大任务（项目）和挂在它们下面的任务，同样不进今日清单，
-        // 但他问「这条挂 aaa 还是 abc 下面」时必须答得出来。
-        // 之前只喂了上面那段容器，模型视野里就只有一个孤零零的壳名，
-        // 只好回「我看不到 / 你截个图给我」——那正是要修的那一处。
-        // 只补视野：项目名、归属、项目下清单都从这一份事实里读，不加动作、不改模型。
-        var projectGroups = await _projects.GetAllWithItemsAsync(ct);
-
-        // 未来几天。
-        //
-        // 【为什么一天一天地查，而不是写一个"查某段日期"的新方法】
-        // 一天该包含哪些条目，是有讲究的（逾期未完成会自动并进今天、
-        // 放弃的不出现、跳过的不算），那套规则只有 GetDayListAsync 里那份是对的。
-        // 另写一个范围查询，等于把这条规则抄第二遍——
-        // 抄的那份迟早和原版不一致，而这类不一致的表现是"AI 说的和界面上看到的不一样"，
-        // 极难查。七天就是七次查询，一个人用的数据量，这个代价换口径唯一，值。
-        var upcoming = new List<AgentPromptBuilder.DayList>();
-        for (var i = 1; i <= AgentPromptBuilder.UpcomingDays; i++)
-        {
-            var future = day.AddDays(i);
-            upcoming.Add(new AgentPromptBuilder.DayList(future, await _items.GetDayListAsync(future, dayStartHour, ct)));
-        }
-
-        // 过去几天的回顾。走的是 GetDayReviewAsync（那天实际发生了什么），
-        // 不是界面翻页口径——后者会把同一条逾期欠账在 7 天里各带一遍。
-        var review = new List<AgentPromptBuilder.DayList>();
-        for (var i = AgentPromptBuilder.ReviewDays; i >= 1; i--)
-        {
-            var past = day.AddDays(-i);
-            review.Add(new AgentPromptBuilder.DayList(past, await _items.GetDayReviewAsync(past, dayStartHour, ct)));
-        }
-
-        // ---------- ② 拼提示 ----------
-
         var now = DateTime.Now;
-        // 先物化一次：下面既要逐条标注，又要从「当前这句之前」算出距上次说话多久。
+        var nowOffset = new DateTimeOffset(now);
+
+        // ---------- ① 拼提示（薄上下文：不再注入任何清单 / 画像 / 记忆 / 项目） ----------
         var recentHistory = history.Skip(Math.Max(0, history.Count - 20)).ToList();
 
         var messages = new List<ChatMessage>
         {
-            new() { Role = "system", Content = await _promptBuilder.Build(day, items, stats, upcoming, review, floating, stages, projectGroups, ct) }
+            new() { Role = "system", Content = await _promptBuilder.Build(day, nowOffset, ct) },
+            new() { Role = "system", Content = AgentPromptBuilder.BuildToolSchema() }
         };
 
-        // 只带最近几轮历史：全部带上的话，聊久了 token 会失控，
-        // 而真正影响当前判断的只有最近这几句。
-        // （更长的历史压缩进 daily_context 是 M9 的事）
-        //
-        // 【为什么每条要打时间标注】
-        // 纯文本历史会让模型把昨晚深夜和今早当成连续一场（实测上午 10:57 还在说晚安）。
-        // "隔了一夜 / 这条是几点说的"必须由代码算好、写成看得见的字，
-        // 而不是留一个「现在 HH:mm」让它自己减。标注由 ChatTime 统一生成，
-        // 主动开口链路用的是同一个函数，口径只有一份。
+        // 只带最近几轮历史；每条打时间标注（口径同旧版 ChatTime）。
         foreach (var m in recentHistory)
         {
             messages.Add(new ChatMessage
@@ -181,11 +130,7 @@ public sealed partial class AgentService
             });
         }
 
-        // 【为什么坐标段要单列一条、且放在历史之后】
-        // 模型对靠后的指令权重最高（项目里实测过多次）。把"现在是上午 /
-        // 距上次说话隔了多久 / 旧状态默认过期"写成一段硬事实放在这里，
-        // 是吃饭事件（18:03 去吃饭、20:10 还劝饭先吃）和催睡觉的直接解药。
-        // 最后一条是用户本次说的这句，所以"上一句话"取它之前的最后一条有时间的。
+        // 时间坐标段（时段 / 距上次说话多久 / 旧状态过期）——短、硬事实，放在历史之后。
         var lastBeforeCurrent = recentHistory.Count >= 2
             ? recentHistory.Take(recentHistory.Count - 1).LastOrDefault(x => x.CreatedAt.HasValue)?.CreatedAt
             : null;
@@ -195,36 +140,7 @@ public sealed partial class AgentService
             Content = ChatTime.Coordinate(now, lastBeforeCurrent)
         });
 
-        // 【视野校正，11-22 16:36 截图实测】数据进了最前面的系统提示还不够：
-        // 他在同一个会话里连着问「你现在能看到了吗」「你再看看？」，模型被自己前几轮
-        // 说过的「看不到 aaa / abc」锚住，顺着旧结论又答了一遍「还是没有喵」。
-        // 这类问的是「你自己的状态」，不是「某条挂哪」——所以光写「问归属照那段答」覆盖不到。
-        // 靠后的一条 system 权重最高，且直接给出能引用的具体名字，比反复叮嘱「别说看不到」管用。
-        var projectNames = string.Join("、", projectGroups.Take(5).Select(g => g.Project.Name));
-        var visionNote = $"【视野校正】你现在看得见 {projectGroups.Count} 个大任务（项目），"
-            + (string.IsNullOrEmpty(projectNames) ? "" : $"名字包括 {projectNames} 等，")
-            + "完整清单和各自下面的任务在【大任务（项目）】段。阶段性目标是另一类壳，别混。";
-        messages.Add(new ChatMessage
-        {
-            Role = "system",
-            Content = visionNote
-                + "他问「你现在能看到了吗」「你再看看」时，照这段答「能」，并说出具体项目名；"
-                + "别说看不到、别让他截图。"
-        });
-
-        // 【为什么格式要求要在最后再说一遍】
-        // 模型对**靠后**的指令权重最高。系统提示写在最前面，
-        // 聊过几轮之后它的约束力会明显下降——实测就是这样：
-        // 用户说"你只要回一句话"，它就真只回一句中文，连大括号都不给，
-        // 哪怕 API 层已经开了 json_object 模式。
-        // 在末尾补一句提醒能把它拉回来，比事后兜底有用得多。
-        // 这条消息只发给模型，不进对话记录——它不是任何人说过的话。
-        //
-        // 【为什么措辞里没有"先确认"三个字】
-        // 上一版写的是"回覆前先确认：输出必须是……"，
-        // 模型把它理解成"把确认的过程写出来"，于是 reply 里出现了
-        // "他只是在打招呼……保持两三句。actions 为空。"这种自言自语。
-        // 现在改成直接说两个字段各放什么，不给它发挥的余地。
+        // 格式提醒放最后（模型对靠后指令权重最高）。措辞沿用旧版：不给它发挥空间。
         messages.Add(new ChatMessage
         {
             Role = "system",
@@ -232,9 +148,7 @@ public sealed partial class AgentService
                 + "不要把你的想法、格式说明或任何备注写进 reply。不要输出 JSON 以外的任何文字。"
         });
 
-        // 【本轮附的图片（2026-12-14「+」截图/粘贴）】
-        // 只挂在最后一条 user 消息上（他这一轮说的那句）；历史消息不带图。
-        // 只收 data:image/ 开头的 data URL；一条消息最多 4 张。
+        // 本轮附的图片（只挂在最后一条 user 消息上；历史不带图）。
         var imageUrls = (images ?? Array.Empty<string>())
             .Where(u => !string.IsNullOrWhiteSpace(u) && u.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
             .Take(4)
@@ -248,9 +162,6 @@ public sealed partial class AgentService
             if (lastUser is not null)
             {
                 lastUser.ImageUrls = imageUrls;
-
-                // 明说"这轮带图"：模型看到 content 变成块数组后，需要知道那是他发来的图，
-                // 而不是系统塞的什么上下文。看不清就说看不清，别猜。
                 messages.Add(new ChatMessage
                 {
                     Role = "system",
@@ -264,30 +175,18 @@ public sealed partial class AgentService
         {
             Messages = messages,
             JsonMode = true,
-            // 把调用者带来的密钥/地址/模型一路带下去：
-            // 服务端自己未必配了密钥（分发时不能带），这条链路是唯一的来源。
             Ai = ai,
-            // 【为什么 max_tokens 必须给足】
-            // V4 系列会先消耗 reasoning token，再输出正式内容。
-            // 给小了的表现不是报错，而是"调用成功但内容是空的"——
-            // 最难查的那类问题。
             MaxTokens = 8000
         };
 
-        // ---------- ③ 调模型：可能调两次（第一次只是「我要查一下」） ----------
-        //
-        // 【为什么这里成了循环】
-        // 默认视野是「过去 7 天 + 今天 + 未来 7 天」。窗口外的日子模型看不到，
-        // 但它可以声明一个只读的 query 动作，系统查完把清单回喂，它再出最终答复。
-        // 这就是文档里 L1「工具结果回喂」的第一道门，也是「用户能看到的 AI 都能看到」
-        // 这条原则第一次真正落地。查询只读：不写库、不进撤销批次、不经过 ItemTools。
-        //
-        // 【为什么要有上限】
-        // 模型可能每轮都再发一个 query（觉得还没看够），不封顶就是无限烧 token。
-        // 所以最多回喂 MaxQueryRounds 次；到上限仍要查，就忽略 query 直接给答复。
+        // ---------- ② 调模型：读工具 → 回喂结果 → 再调，直到最终答复 ----------
         AgentReply? reply = null;
+        var retriedClaim = false;
+        var retriedBadId = false;
+        // 本轮是否真的成功跑过读工具并回喂了结果（ReplyGuard 据此放行「我帮你查了 / 看了」）。
+        var hasReadSuccess = false;
 
-        for (var round = 0; round <= MaxQueryRounds; round++)
+        for (var round = 0; round <= MaxToolRounds; round++)
         {
             var once = await CallOnceAsync(request, ct);
             if (once.Error is not null)
@@ -297,17 +196,15 @@ public sealed partial class AgentService
 
             var content = once.Content!;
 
-            // 解析：JSON 里截一段、或干脆是纯文本，两条兜底都留着。
             var parsed = ParseReply(content);
             if (parsed is null && round == 0)
             {
                 // 坏 JSON：先让它重写一次，多数能救回原话，不用让用户重问。
-                // 把坏的原话接回去、补一句「重新按格式输出」，再调一次。
                 messages.Add(new ChatMessage { Role = "assistant", Content = content });
                 messages.Add(new ChatMessage
                 {
                     Role = "system",
-                    Content = "你刚才的输出不是合法 JSON。重新输出一次，严格按要求的格式：think / reply / actions / suggestions 四个字段，不要夹任何解释文字。"
+                    Content = "你刚才的输出不是合法 JSON。重新输出一次，严格按要求的格式：think / reply / actions 三个字段，不要夹任何解释文字。"
                 });
                 request.Messages = messages;
                 request.JsonMode = true;
@@ -322,285 +219,372 @@ public sealed partial class AgentService
 
             if (parsed is null)
             {
-                // 它没按格式来。先试着从坏 JSON 里捞出「reply」那句话，捞不到就
-                // 给一句能接住的话——绝不能把坏 JSON（连同 think 里的自言自语）
-                // 原样甩给用户看。这种轮次不会有 query。
+                // 没按格式来：先试着从句子里捞 reply，捞不到给一句能接住的；绝不把坏 JSON 甩给用户。
                 var salvaged = ReplySalvage.Salvage(content);
                 return new AgentResult
                 {
                     Success = true,
-                    Reply = string.IsNullOrWhiteSpace(salvaged)
-                        ? "（这句没接好，你再说一遍？）"
-                        : CleanReply(salvaged),
+                    Reply = string.IsNullOrWhiteSpace(salvaged) ? "（这句没接好，你再说一遍？）" : CleanReply(salvaged),
                     Outcomes = new List<ActionOutcome>(),
                     BatchId = null,
                     Suggestions = null
                 };
             }
 
+            AiDiagnostics.Log($"[agent] 第 {round + 1} 轮解析：replyLen={parsed.Reply?.Length ?? 0} "
+                + $"actions=[{string.Join(",", parsed.Actions.Select(OpOf))}] reply=「{parsed.Reply}」");
+
+            // 空 reply：模型把话只说进了 think（实测 deepseek-flash 偶发），先给它一次重说机会
+            // （这一轮还没执行任何动作，重说不改库）。重说仍空才走下面的兜底话。
+            if (round == 0 && string.IsNullOrWhiteSpace(parsed.Reply))
+            {
+                var retryMessages = new List<ChatMessage>(messages)
+                {
+                    new() { Role = "assistant", Content = content },
+                    new()
+                    {
+                        Role = "system",
+                        Content = "你刚才的 reply 是空的（只有 think）。重新输出一次：think 里放判断，"
+                            + "reply 里放你要对他说的那句完整的话；要办事就把动作放进 actions，纯聊天就 actions 空数组。"
+                    }
+                };
+                request.Messages = retryMessages;
+                request.JsonMode = true;
+
+                var retryEmpty = await CallOnceAsync(request, ct);
+                request.Messages = messages;
+
+                if (retryEmpty.Error is null && !string.IsNullOrWhiteSpace(retryEmpty.Content))
+                {
+                    var retryParsed = ParseReply(retryEmpty.Content!);
+                    if (retryParsed is not null && !string.IsNullOrWhiteSpace(retryParsed.Reply))
+                    {
+                        // 【2026-12-23 真机抓到的 bug：重说时把第一轮的读工具动作丢了】
+                        // 真机 00:10 用户问「现在还有什么事情要做」：第一轮模型给了
+                        // actions=[query_items,query_items] 但 reply 是空的；空 reply 重说时模型只补了 reply、
+                        // actions 成了空数组 → 这个分支直接把 parsed 换成重说版，查询动作就丢了——
+                        // 系统没查、hasReadSuccess=false，它却按旧上下文编出「19:30 继续看操作系统…还挂着」
+                        // 这种不存在的条目（数据库里那两条其实 00:07 已经勾完）。
+                        // 修法：重说没给动作时，把第一轮已经发过的 actions 原样并回来（重说给了动作就用重说的）。
+                        // 这样读工具照样执行、拿到真实清单后再答；写动作也同理，不会因为补一句 reply 就丢掉。
+                        if (retryParsed.Actions.Count == 0 && parsed.Actions.Count > 0)
+                        {
+                            retryParsed.Actions = new List<AiAction>(parsed.Actions);
+                        }
+
+                        content = retryEmpty.Content!;
+                        parsed = retryParsed;
+                    }
+                }
+            }
+
             reply = parsed;
 
-            var queries = parsed.Actions.Where(IsQuery).ToList();
-            var searches = parsed.Actions.Where(IsSearch).ToList();
-            var weathers = parsed.Actions.Where(IsWeather).ToList();
-            var usages = parsed.Actions.Where(IsUsage).ToList();
-            if ((queries.Count == 0 && searches.Count == 0 && weathers.Count == 0 && usages.Count == 0) || round == MaxQueryRounds)
+            // 「嘴上说做了、却一个动作都没发」：实测 deepseek-flash 在「确认删除」这种短回复上
+            // 偶发只写 reply 不写 actions（回声式地说「删掉了」）。这里在**执行前**给它一次补发机会，
+            // 比事后删句有用：删句只能得到一句兜底，补发才知道它是不是真想办。
+            // 只在这一轮没有任何动作、且 reply 确实命中 ReplyGuard 的「做了」词表时触发，最多一次。
+            if (!retriedClaim && round < MaxToolRounds && parsed.Actions.Count == 0)
+            {
+                // 预检发生在执行之前：写还没发生，hasSuccessfulAction 传 false；但读可能已经成功回喂过
+                // （hasReadSuccess=true 在本轮读回喂分支里置位）。【2026-12-22 P1-B】旧版把读也写死成
+                // false，于是「先 query → 最终答『我帮你查了，今天两件事。』」还会被当成空话，多问一轮。
+                // 现在：读过了就放行这句；没读过还说「查了」→ hasSuccessfulRead=false，照旧算「声称做了
+                // 但没动作」，先让它补发 query_items。
+                var preGuard = ReplyGuard.Apply(CleanReply(parsed.Reply!), hasSuccessfulAction: false, hasPromise: false, hasSuccessfulRead: hasReadSuccess);
+                if (preGuard.RemovedActionClaim)
+                {
+                    retriedClaim = true;
+                    AiDiagnostics.Log($"[agent] 回复声称做了但 actions 为空，重说一次：reply=「{parsed.Reply}」");
+                    messages.Add(new ChatMessage { Role = "assistant", Content = content });
+                    messages.Add(new ChatMessage
+                    {
+                        Role = "system",
+                        Content = "你刚才的 reply 声称已经做了某件事，但这一轮 actions 是空的，所以什么都没发生——那句话会被系统删掉。"
+                            + "如果这件事确实要办，现在把动作放进 actions 重新输出（删除类先按两轮规则：用户还没明确同意前只问、不发）；"
+                            + "如果只是聊天，就照实说没做。不要只声称做了。"
+                    });
+                    request.Messages = messages;
+                    request.JsonMode = true;
+                    continue;
+                }
+            }
+
+            var reads = parsed.Actions.Where(IsReadTool).ToList();
+
+            // 【执行前先核对 id】实测 deepseek-flash 会编一个占位 Guid（如 9e1d4a8c-…-1a2b3c4d5e6f）
+            // 直接发 set_status/update_item/delete_item，然后得到「找不到这条记录」。
+            // 跨轮的工具结果本来就不会留在对话里，它记不住真实 id 是正常的——
+            // 这里在**执行前**拦一次：id 缺失或库里查不到时，不给它执行，而是让它先 query_items 查真实 id，
+            // 系统把结果回喂后再重发动作。只重试一次，之后仍错就照常走失败结果。
+            if (reads.Count == 0 && round < MaxToolRounds && !retriedBadId)
+            {
+                var badIds = new List<string>();
+                foreach (var a in parsed.Actions.Where(a => OpOf(a) is "update_item" or "set_status" or "delete_item"))
+                {
+                    if (a.Id is null)
+                    {
+                        badIds.Add($"{OpOf(a)}（没给 id）");
+                    }
+                    else if (await _items.GetByIdAsync(a.Id.Value, ct) is null)
+                    {
+                        badIds.Add($"{OpOf(a)} id={a.Id}");
+                    }
+                }
+
+                // 【2026-12-20 第二刀：目标 action 同样先核对 id】真实 E2E 实测 deepseek-flash 在
+                // 「先放一放」「删目标」这种短句上会编一个占位 Guid（xxx-0000-…）直接发 update_goal /
+                // delete_goal，然后得到「找不到这个目标」，它还会照常说「已经放下了 / 删了」。
+                // 和 item 同一个办法：id 缺失或库里查不到 → 不执行，先让它 query_goals 查真实 id 再重发。
+                // （delete_goal 也在这里拦：否则假的 id 还会污染高影响门的 pending 记录。）
+                foreach (var a in parsed.Actions.Where(a => OpOf(a) is "update_goal" or "set_goal_milestones"
+                             or "set_goal_next_step" or "schedule_next_step" or "complete_next_step" or "delete_goal"))
+                {
+                    if (a.Id is null)
+                    {
+                        badIds.Add($"{OpOf(a)}（没给 id）");
+                    }
+                    else if (await _goals.GetByIdAsync(a.Id.Value, ct) is null)
+                    {
+                        badIds.Add($"{OpOf(a)} id={a.Id}");
+                    }
+                }
+
+                if (badIds.Count > 0)
+                {
+                    retriedBadId = true;
+                    AiDiagnostics.Log($"[agent] id 核对失败，先让它查真实 id：{string.Join("；", badIds)}");
+                    messages.Add(new ChatMessage { Role = "assistant", Content = content });
+                    messages.Add(new ChatMessage
+                    {
+                        Role = "system",
+                        Content = "【系统先核对了一下 id】你刚发的动作里这些 id 不对："
+                            + string.Join("；", badIds)
+                            + "。这一轮动作没有执行。跨轮的工具结果不会留在对话里，你记不住旧 id 是正常的——"
+                            + "现在先用 query_items（可带 keyword）或 query_goals（可带 keyword）查出真实的 id；系统会把结果回给你，"
+                            + "下一轮再重新发写动作。不要编 id，也不要用历史里的旧 id。"
+                    });
+                    request.Messages = messages;
+                    request.JsonMode = true;
+                    continue;
+                }
+            }
+
+            if (reads.Count == 0 || round == MaxToolRounds)
             {
                 break;
             }
 
-            // 【为什么这一轮的其它动作一律不执行】
-            // 它同时说「我要查」和「把那条删了」时，那个写动作是基于**还没查到**的信息做的。
-            // 先读后写：这一轮只当查询/搜索/天气/使用时长请求，查完让它重新给一次完整的 actions。
+            // 这一轮只执行只读工具；同轮里的写动作不执行（它可能是基于还没查到的信息做的）。
+            var readOps = string.Join(",", reads.Select(OpOf));
+            _logger.LogInformation("读工具回喂（第 {Round} 轮）：{Ops}", round + 1, readOps);
+            AiDiagnostics.Log($"[agent] 读工具回喂（第 {round + 1} 轮）：{readOps}");
+
             var gathered = new List<string>();
+
+            var queries = reads.Where(IsQueryItems).ToList();
             if (queries.Count > 0)
             {
-                gathered.Add(await RunQueriesAsync(queries, ct));
-            }
-            if (searches.Count > 0)
-            {
-                // 搜索 key 跟聊天 key 一样随请求带来：谁在用，就烧谁的额度。
-                gathered.Add(await RunSearchesAsync(searches, ai?.ApiKey, ai?.SearchApiKey, ct));
-            }
-            if (weathers.Count > 0)
-            {
-                gathered.Add(await RunWeathersAsync(weathers, ct));
-            }
-            if (usages.Count > 0)
-            {
-                gathered.Add(await RunUsagesAsync(usages, ct));
+                gathered.Add(await RunQueryItemsAsync(queries, day, dayStartHour, ct));
             }
 
-            var gatherText = string.Join("\n\n", gathered);
+            var recalls = reads.Where(IsRecallMemory).ToList();
+            if (recalls.Count > 0)
+            {
+                gathered.Add(await RunRecallMemoriesAsync(recalls, ct));
+            }
 
-            // 把它这一轮的原话接回去，再接上系统查回来的结果。
-            // 两条都只在本次请求里，不进对话记录——不是任何人说过的话。
-            // 【为什么还要补一条格式提醒】
-            // 模型对靠后的指令权重最高（项目里实测过多次）。末尾这条既说清
-            // 「现在才是最终答复」，也把格式再压一遍，免得它把查库结果复述给用户。
-            // assistant 那条只是它自己申请查询时写下的 JSON，不是对用户说过的话。
-            // 不说破，第二轮它可能以为"我已经回过他了"，于是回一句空话或不肯重写 actions。
+            var goalQueries = reads.Where(IsQueryGoals).ToList();
+            if (goalQueries.Count > 0)
+            {
+                gathered.Add(await RunQueryGoalsAsync(goalQueries, day, ct));
+            }
+
+            // 读工具确实执行了（结果马上回喂给模型）→ 最终答复可以说「我帮你查了 / 看了」。
+            hasReadSuccess = true;
+
             messages.Add(new ChatMessage { Role = "assistant", Content = content });
             messages.Add(new ChatMessage
             {
                 Role = "system",
-                Content = "【系统按你的要求查回来的结果】\n" + gatherText
-                    + "\n\n上面是系统查回来的真实结果（日程库或联网搜索），不是他说的原话。"
-                    + "紧接着那条 assistant 消息只是你刚才申请查询/搜索时写的东西，**不算你已经回答过他**。"
-                    + (round == MaxQueryRounds - 1
-                        ? "现在给出**最终**答复：仍按原来的 JSON 格式，reply 放你要对他说的那句话，"
-                          + "actions 里放这次真正要做的改动（刚才那一轮的其它动作没有执行，要重新给）。不要再发 query 或 search。"
-                        : "如果你还需要查别的（比如时间账、另一天的清单），可以再发一次 query / search；否则现在给出答复，仍按原来的 JSON 格式。")
-                    + "搜索结果里没有的信息别自己补，拿不准就标「存疑」；关键事实说「据 XX」。"
-                    + "不要把查回来的结果、你的判断或任何格式说明写进 reply。"
+                Content = "【系统按你的要求查回来的结果】\n" + string.Join("\n\n", gathered)
+                    + "\n\n上面是系统查回来的真实结果（日程库 / 目标库 / 记忆库），不是他说的原话。"
+                    + "紧接着那条 assistant 消息只是你刚才申请查询时写的东西，**不算你已经回答过他**。"
+                    + "现在给出最终答复：仍按原来的 JSON 格式，reply 放你要对他说的那句话；"
+                    + "actions 放这次真正要做的改动（刚才那一轮的其它动作没有执行，要重新给）。"
+                    + "如果确实还要再查一次，可以再发读工具；否则不要。"
+                    + "查回来的结果里没有的信息别自己补；不要把整段结果或格式说明写进 reply。"
             });
             request.Messages = messages;
             request.JsonMode = true;
         }
 
-        // ---------- ④ 执行 ----------
-        // query 是只读动作，ItemTools 不认识它，必须在这里剔掉，
-        // 否则会多出一条「不认识这个操作」的失败结果显示给他看。
-        // 委托（promise）单独处理：写进 promises 表，不进 items、不进撤销批次。
-        var growths = reply!.Actions.Where(IsRecordGrowth).ToList();
-        var ruleActions = reply!.Actions.Where(IsAddRule).ToList();
-        var promises = reply!.Actions.Where(IsPromise).ToList();
-        var cancels = reply!.Actions.Where(IsCancelPromise).ToList();
-        var actions = reply!.Actions
-            .Where(a => !IsQuery(a) && !IsSearch(a) && !IsWeather(a) && !IsUsage(a)
-                        && !IsPromise(a) && !IsCancelPromise(a) && !IsFulfillPromise(a)
-                        && !IsRecordGrowth(a) && !IsAddRule(a))
-            .ToList();
+        // ---------- ③ 执行 ----------
+        var actions = reply!.Actions.Where(a => !IsReadTool(a)).ToList();
+        var currentUserText = history.LastOrDefault(x =>
+            string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content ?? string.Empty;
 
         var outcomes = new List<ActionOutcome>();
         Guid? batchId = null;
 
-        // 【规矩确认：用户这一轮有没有明确同意】
-        // 模型说"他同意了"不算数——取最后一条 user 消息自己看一眼。
-        // 认不出来宁可拒收（让模型先问一句），也不要替用户把长期约束记下去。
-        var currentUserText = history.LastOrDefault(x =>
-            string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content ?? string.Empty;
-        var userAgreed = RuleConfirmGate.UserAgreed(currentUserText);
-
-        // 【规矩：落成结构化约束，之后由代码执行】
-        foreach (var r in ruleActions)
+        // 1) undo_last：先撤上一批 AI 改动，再执行本轮其它写动作（避免把本轮刚写的又撤掉）。
+        var undoActions = actions.Where(IsUndoLast).ToList();
+        if (undoActions.Count > 0)
         {
-            var kindText = r.RuleKind?.Trim().ToLowerInvariant();
-            var value = r.RuleValue?.Trim() ?? string.Empty;
-
-            var kind = kindText switch
-            {
-                "time" => RuleKind.TimeUnavailable,
-                "object" => RuleKind.ObjectExempt,
-                _ => RuleKind.Tone
-            };
-
-            // 没带 userConfirmed=true、或用户这轮话里看不出同意 → 拒收，让它先问一句。
-            if (r.UserConfirmed != true)
-            {
-                outcomes.Add(new ActionOutcome { Op = "add_rule", Ok = false, Detail = RuleConfirmGate.AskFirstDetail });
-                continue;
-            }
-
-            if (!userAgreed)
-            {
-                outcomes.Add(new ActionOutcome { Op = "add_rule", Ok = false, Detail = RuleConfirmGate.NotAgreedDetail });
-                continue;
-            }
-
-            // 时间型必须有具体星期几，否则这条规矩执行不了——宁可回一句"没听懂"。
-            if (kind == RuleKind.TimeUnavailable && value.Length == 0)
-            {
-                outcomes.Add(new ActionOutcome { Op = "add_rule", Ok = false, Detail = "没听清是哪天，没记这条规矩" });
-                continue;
-            }
-
-            var created = await _rules.AddAsync(
-                kind,
-                kind == RuleKind.TimeUnavailable ? RuleScope.Weekday
-                    : kind == RuleKind.ObjectExempt ? RuleScope.Project : RuleScope.Global,
-                value,
-                r.Title?.Trim() ?? string.Empty,
-                ct: ct);
-
-            outcomes.Add(new ActionOutcome
-            {
-                Op = "add_rule",
-                Ok = true,
-                Detail = created is null ? "这条规矩没落成" : $"记下了规矩：{created.Summary}（可在「我」页改）",
-                Title = created?.Summary
-            });
+            outcomes.AddRange(await RunUndoLastAsync(undoActions, ct));
+            actions = actions.Where(a => !IsUndoLast(a)).ToList();
         }
 
-        // 【成就：只进 achievements 表，不进 items、不进撤销批次】
-        // 校验放在这里同样是不指望模型自觉：标题空的"成就"落进去，
-        // 展柜里就会出现一条谁也看不懂的空条目，而它删起来还得用户动手。
-        foreach (var g in growths)
+        // 2) 高影响门（删除类）：权限关 → 拒；开了 → confirmed=true、用户这轮明确同意，
+        //    并且这一轮确实是在「问过之后」确认的（pending / 上一轮 assistant 问过）。
+        //    lead 接 goal 工具时：只需在 Helpers 的 IsHighImpactDelete 里加 delete_goal；
+        //    门本身在 GateHighImpactAsync，删除成功后的 pending 清理按 outcome.Id 匹配，不用改。
+        // 【2026-12-22 P1-D1】「上一轮问过」不再是一个全局布尔：先取出上一轮 assistant 的删除确认
+        // 问句全文，进闸门后再按目标名逐个核对（上轮问 A、这轮发 A+B 只认 A；问 A 发 B 不认）。
+        // WasAskedInPreviousTurn 保留为收紧后的粗判（旧断言 / 语义兼容）；细化绑定在 GateHighImpactAsync。
+        var historyForGate = recentHistory.Select(m => new DayManager.Core.Entities.ChatMessage
         {
-            var title = g.Title?.Trim() ?? string.Empty;
+            Role = m.Role,
+            Text = m.Content
+        }).ToList();
+        var previousDeleteQuestion = HighImpactConfirmGate.WasAskedInPreviousTurn(historyForGate)
+            ? HighImpactConfirmGate.GetPreviousDeleteQuestion(historyForGate)
+            : null;
+        var (allowed, gateRefused) = await GateHighImpactAsync(actions, currentUserText, previousDeleteQuestion, ct);
+        outcomes.AddRange(gateRefused);
 
-            if (title.Length == 0)
+        // 3) 不认识的工具：明确报错并列出可用工具（不猜一个相近的去做）。
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "create_item", "update_item", "set_status", "delete_item", "save_memory", "delete_memory"
+        };
+        var itemActions = new List<AiAction>();
+        var goalActions = new List<AiAction>();
+        var saveMemories = new List<AiAction>();
+        var deleteMemories = new List<AiAction>();
+
+        foreach (var a in allowed)
+        {
+            var op = a.Op?.Trim() ?? string.Empty;
+            if (IsSaveMemory(a)) saveMemories.Add(a);
+            else if (IsDeleteMemory(a)) deleteMemories.Add(a);
+            else if (IsGoalWrite(a)) goalActions.Add(a);
+            else if (known.Contains(op)) itemActions.Add(a);
+            else
             {
-                outcomes.Add(new ActionOutcome { Op = "record_growth", Ok = false, Detail = "没说是哪件事，没有记" });
-                continue;
+                // 【2026-12-22 P1-F Agent 侧】用户只看到一句短的；工具清单是给模型看的内部说明，
+                // 放 ModelDetail（回喂模型 / 日志用），不再拼进用户气泡的 Detail。
+                outcomes.Add(Fail(a,
+                    $"不认识这个操作「{op}」，这次没有执行。",
+                    $"不认识这个操作「{op}」。可用的工具只有：query_items / recall_memory / query_goals / create_item / update_item / "
+                    + "set_status / undo_last / save_memory / delete_memory / delete_item / "
+                    + "create_goal / update_goal / set_goal_milestones / set_goal_next_step / schedule_next_step / "
+                    + "complete_next_step / delete_goal。"));
             }
-
-            var created = await _achievements.AddAsync(
-                title,
-                rank: g.Rank,
-                topic: g.Topic,
-                note: g.Reason,
-                achievedAt: ParseAchievedAt(g.Date),
-                relatedItemId: g.Id,
-                ct: ct);
-
-            outcomes.Add(created is null
-                ? new ActionOutcome { Op = "record_growth", Ok = false, Detail = "没说是哪件事，没有记" }
-                : new ActionOutcome { Op = "record_growth", Ok = true, Detail = "已记下这件事", Title = title });
         }
 
-        // 【委托的准入校验放在服务端，不指望模型自觉】
-        // 提示词已经写明"要有具体日期、内容要具体"，但模型会漏。
-        // 漏掉的后果不是一个错误提示，而是列表里多一条到点问不出来的空委托，
-        // 所以这里宁可拒收并告诉它原因（模型会据此重发一条合格的）。
-        foreach (var p in promises)
+        // 4) 任务写操作：走 ItemTools（同一个仓储校验、同一个 ActionLog 撤销批次）。
+        //    同一轮若还有目标写动作，两边共用一个批次号（undo_last 一次全撤）。
+        //    【2026-12-22 P2-5b】sharedBatch 只是「传给两边的候选批次号」：最终 AgentResult.BatchId
+        //    只取两边实际返回的 batch（writeBatch / goalBatch）；没写出任何日志时必须是 null，
+        //    不能把 sharedBatch 赋回（否则库里 0 条 log、气泡却出现「撤回」按钮）。
+        var sharedBatch = itemActions.Count > 0 && goalActions.Count > 0 ? Guid.NewGuid() : (Guid?)null;
+        if (itemActions.Count > 0)
         {
-            var content = p.Title?.Trim() ?? "";
-            var due = ParseDelegationDue(p.Date, p.Time, dayStartHour);
-
-            if (content.Length == 0)
-            {
-                outcomes.Add(new ActionOutcome { Op = "promise", Ok = false, Detail = "委托内容为空，没有记" });
-                continue;
-            }
-
-            if (due is null)
-            {
-                outcomes.Add(new ActionOutcome { Op = "promise", Ok = false, Detail = "委托缺具体日期，没有记" });
-                continue;
-            }
-
-            // 带 id = 「等我做完那条再提醒我」：触发条件从时间换成事件。
-            var triggerKind = p.Id is null ? PromiseTriggerKind.Time : PromiseTriggerKind.ItemDone;
-
-            var created = await _promises.AddDelegationAsync(
-                content, due.Value, null, triggerKind, p.Id, ct);
-
-            outcomes.Add(created is null
-                ? new ActionOutcome { Op = "promise", Ok = true, Detail = "同一天已经有这条委托了，没重复记" }
-                : new ActionOutcome { Op = "promise", Ok = true, Detail = "已记下委托", Title = content });
-        }
-
-        foreach (var c in cancels)
-        {
-            var ok = c.Id is { } pid && await _promises.CancelAsync(pid, ct);
-            outcomes.Add(ok
-                ? new ActionOutcome { Op = "cancel_promise", Ok = true, Detail = "已作废这条委托", Id = c.Id }
-                : new ActionOutcome { Op = "cancel_promise", Ok = false, Detail = "没找到这条委托，没法作废" });
-        }
-
-        // 【时间型规矩：在排程候选被执行之前拦】
-        // 他说过"周五别给我排事"，那 AI 自己排到周五的就要拦下来并说清原因；
-        // 但手动在界面上排到周五照做（手动操作优先，这条只拦"系统自己决定"的路径）。
-        var activeRules = await _rules.GetActiveAsync(ct);
-
-        if (activeRules.Count > 0)
-        {
-            var blocked = new List<AiAction>();
-
-            foreach (var a in actions)
-            {
-                if (!string.Equals(a.Op?.Trim(), "create", StringComparison.OrdinalIgnoreCase)
-                    || string.IsNullOrWhiteSpace(a.Date))
-                {
-                    continue;
-                }
-
-                if (!DateOnly.TryParseExact(a.Date.Trim(), "yyyy-MM-dd", out var targetDay))
-                {
-                    continue;
-                }
-
-                var rule = RuleFilter.BlockingRuleFor(activeRules, targetDay);
-
-                if (rule is not null)
-                {
-                    blocked.Add(a);
-                    outcomes.Add(new ActionOutcome
-                    {
-                        Op = "create",
-                        Ok = false,
-                        Detail = $"你说过「{rule.Summary}」，所以 {targetDay:MM-dd} 这条没有排。"
-                                 + "要排的话你手动加一次，或者说一句「这次例外」。",
-                        Title = a.Title
-                    });
-                }
-            }
-
-            actions = actions.Except(blocked).ToList();
-        }
-
-        if (actions.Count > 0)
-        {
-            var (writeOutcomes, writeBatch) = await _tools.ExecuteAsync(actions, Summarize(actions), ct);
+            var (writeOutcomes, writeBatch) = await _tools.ExecuteAsync(
+                itemActions, Summarize(itemActions), ct, sharedBatch);
             outcomes.AddRange(writeOutcomes);
+            // 只认 ItemTools 实际返回的批次：entries 为空时它返回 null（P2-5b），这里不拿 sharedBatch 顶上。
             batchId = writeBatch;
+
+            // 【顺手推进目标】AI 用 set_status 把一条「挂着下一段」的日程勾完成（done）时，
+            // 和界面勾完成同效：把目标的下一段记进「已走过」并清空下一段。
+            // 目标侧的这份改动也写进同一个撤销批次（undo_last 会把 item 和 goal 一起还原）。
+            foreach (var a in itemActions.Where(x => OpOf(x) == "set_status"))
+            {
+                if (ParseStatus(a.Status) != ItemStatus.Done || a.Id is not { } doneItemId)
+                {
+                    continue;
+                }
+
+                if (!writeOutcomes.Any(o => o.Ok && o.Op == "set_status" && o.Id == doneItemId))
+                {
+                    continue;
+                }
+
+                // 【P2-5b】这里只传「已经实际存在的 batchId」当候选，**不传 sharedBatch**：
+                // LogNextStepAutoCompletedAsync 在没命中目标时原样退回传入的候选号；若候选是
+                // 还没落过日志的 sharedBatch，就会在 AgentResult 里复活出一个幽灵批次。
+                // 没有 item 批次时传 null：命中目标它会自己开新批并返回真实批次，没命中就回 null。
+                var autoBatch = await _goalTools.LogNextStepAutoCompletedAsync(
+                    doneItemId, "完成日程，自动记入已走过", ct, batchId);
+                if (autoBatch is not null)
+                {
+                    batchId = autoBatch;
+                }
+            }
         }
 
-        var said = CleanReply(reply.Reply);
+        // 4b) 目标写操作：走 GoalTools（GoalSnapshot before/after 写 ActionLog，TargetType="goals"）。
+        if (goalActions.Count > 0)
+        {
+            // sharedBatch 只当「候选」传进去：GoalTools 只在真有 entries 时采用并原样返回；
+            // 全失败时返回 null → 下面保留 item 侧已实际产生的批次（如有），不会复活 sharedBatch。
+            var (goalOutcomes, goalBatch) = await _goalTools.ExecuteAsync(
+                goalActions, Summarize(goalActions), ct, batchId ?? sharedBatch);
+            outcomes.AddRange(goalOutcomes);
+            batchId = goalBatch ?? batchId;
+        }
 
-        // 【最后一道闸门：不许说空话】
-        //
-        // 提示词里写了好几遍「reply 必须和实际做的完全一致」，实测没用——
-        // 于是这里不靠它自觉：本轮没有一次成功的工具调用，
-        // 说「已经帮你勾了 / 记下了 / 排好了」的句子直接删掉；
-        // 本轮没有真的落委托，说「我会提醒你 / 我盯着钟」的句子也删掉。
-        //
-        // 删到一句不剩、而这一轮又确实有失败的操作时，补一句把失败说出来——
-        // 宁可承认「没找到那条」，也不让界面上出现一句空的「好的，帮你勾了」。
+        // 5) 记忆：save_memory 日常写；delete_memory 已过高影响门。
+        foreach (var a in saveMemories)
+        {
+            outcomes.Add(await SaveMemoryAsync(a, currentUserText, ct));
+        }
+
+        foreach (var a in deleteMemories)
+        {
+            outcomes.Add(await DeleteMemoryAsync(a, ct));
+        }
+
+        // 删除成功 → 清掉这条可能刚记下的 pending（本轮 AskFirst / NotAgreed / NotAsked 留下的，
+        // 本来是给下一条 user 消息用的；既然已经删成了，就不该再让同一 id 凭它过门）。
+        // 进闸门时上一轮的旧 pending 已整表取空；没删成的保留本轮新记的 pending，下一条消息仍可直接确认。
+        foreach (var a in allowed.Where(IsHighImpactDelete))
+        {
+            if (a.Id is { } deletedId && outcomes.Any(o => o.Ok && o.Id == deletedId))
+            {
+                ForgetHighImpactAsked(deletedId);
+            }
+        }
+
+        if (outcomes.Count > 0)
+        {
+            // 回喂模型 / 日志用 ModelDetail（内部原文）；用户气泡只拿 Detail。
+            var resultLine = string.Join("；", outcomes.Select(o => $"{o.Op}:{(o.Ok ? "ok" : "fail")}:{o.ModelDetail ?? o.Detail}"));
+            _logger.LogInformation("本轮工具结果：{Result}", resultLine);
+            AiDiagnostics.Log($"[agent] 本轮工具结果：{resultLine}");
+        }
+
+        // ---------- ④ 最后一道闸门：不许说空话 ----------
+        // reply 在上面循环里必定已赋值（parsed 非空才会走到 reply = parsed）；! 只是让可空分析闭嘴。
+        var said = CleanReply(reply!.Reply!);
+
+        // 这一刀没有「委托」了；但定时任务（create/update 带 time）会由系统在开始前 10 分钟提醒。
+        // 所以「到点会提醒你」只有在真的新排/改了一个带钟点的任务时才算真话；其余机制空话照删。
         var hasSuccess = outcomes.Any(o => o.Ok);
-        var hasPromise = outcomes.Any(o => o.Op == "promise" && o.Ok);
-        var guard = ReplyGuard.Apply(said, hasSuccess, hasPromise);
+        // dueDate + time 是「几点截止」，不会触发开始前 10 分钟提醒（那只认 StartAt）——
+        // 所以带了 dueDate 的不能算「到点会提醒你」；schedule_next_step 带 time 才算（它排的是定时日程）。
+        var hasTimedReminder = hasSuccess
+            && actions.Any(a => ((OpOf(a) is "create_item" or "update_item")
+                                 && !string.IsNullOrWhiteSpace(a.Time)
+                                 && string.IsNullOrWhiteSpace(a.DueDate))
+                                || (OpOf(a) == "schedule_next_step" && !string.IsNullOrWhiteSpace(a.Time)));
+        // hasSuccessfulRead：本轮进过读工具回喂分支（读成功）→ 允许「我帮你查了 / 看了」。
+        var guard = ReplyGuard.Apply(said, hasSuccess, hasPromise: hasTimedReminder, hasSuccessfulRead: hasReadSuccess);
+
+        AiDiagnostics.Log($"[agent] 回复闸门：before=「{said}」 hasSuccess={hasSuccess} reminder={hasTimedReminder} "
+            + $"read={hasReadSuccess} removed={guard.RemovedCount} after=「{guard.Reply}」");
 
         if (guard.RemovedCount > 0)
         {
@@ -616,21 +600,74 @@ public sealed partial class AgentService
         if (string.IsNullOrWhiteSpace(said))
         {
             var failure = outcomes.FirstOrDefault(o => !o.Ok);
+            // 兜底按内部原因（ModelDetail）分流；给用户的话保持原来的短句。
+            // 旧版拿 Detail 比常量；现在 Detail 是用户可读版，内部原文在 ModelDetail。
+            var detail = failure?.ModelDetail ?? failure?.Detail;
 
-            said = failure switch
+            if (failure is not null)
             {
-                null => "（刚才那句没组织好）你说的是这个意思吗？",
+                said = failure switch
+                {
+                    _ when detail == HighImpactConfirmGate.PermissionOffDetail
+                        => "这次没删。删除类操作默认没开——要删的话，得你自己去「设置 → AI → AI 权限」里打开「高影响操作」。",
+                    _ when detail == HighImpactConfirmGate.AskFirstDetail
+                        || detail == HighImpactConfirmGate.NotAskedDetail
+                        || detail == HighImpactConfirmGate.NotAgreedDetail
+                        => "还没删——先确认一下：真的要删掉吗？",
+                    { Detail: var userDetail } when userDetail.Contains("没找到", StringComparison.Ordinal)
+                        => "没找到这条，是哪一件？",
+                    _ => "没办成：" + failure.Detail + "。"
+                };
+            }
+            else
+            {
+                // 【2026-12-22 P2-4】success 且无失败时，不再说「（刚才那句没组织好）你说的是这个意思吗？」
+                // （E2E G11：delete_goal 已成功，却回了这句）。改成基于成功 outcome 的中性事实陈述：
+                // 「已办好：{Detail}；{Detail}。」最多 3 条。
+                var facts = outcomes.Where(o => o.Ok)
+                    .Select(o => OutcomeFact(o.Detail))
+                    .Where(f => f.Length > 0)
+                    .Take(3)
+                    .ToList();
+                said = facts.Count > 0
+                    ? "已办好：" + string.Join("；", facts) + "。"
+                    : "（刚才那句没组织好）你说的是这个意思吗？";
+            }
+        }
 
-                // 「id 不存在」是最常见的一种：这时他要的不是"失败"，是"是哪一条"。
-                { Detail: var detail } when detail.Contains("没找到", StringComparison.Ordinal)
-                    => "没找到这条，是哪一件？",
+        // 【2026-12-22 P2-4】undo_last 成功时，模型仍可能说反话（E2E G12：「我这边没删，所以也谈不上恢复」，
+        // 但撤销其实成功了）。撤销结果是硬事实：最终回复直接用成功 outcome 的用户可读事实句覆盖模型原话；
+        // 同轮还有别的成功动作就一起拼上（最多 3 条）；还有失败的如实补一句——真失败不能说成成功。
+        var undoOk = outcomes.Where(o => o.Op == "undo_last" && o.Ok).ToList();
+        if (undoOk.Count > 0)
+        {
+            var facts = new List<string>();
+            foreach (var o in undoOk.Concat(outcomes.Where(o => o.Ok && o.Op != "undo_last")))
+            {
+                var fact = OutcomeFact(o.Detail);
+                if (fact.Length > 0 && !facts.Contains(fact))
+                {
+                    facts.Add(fact);
+                }
 
-                // 规矩没确认就被拒收：把"先问一句"翻译成对他说的问话，而不是复述给模型的指令。
-                { Detail: var detail } when detail.Contains("先问一句", StringComparison.Ordinal)
-                    => "这条要不要记成规矩？你说了我再记。",
+                if (facts.Count >= 3)
+                {
+                    break;
+                }
+            }
 
-                _ => "没办成：" + failure.Detail + "。"
-            };
+            var text = facts.Count > 0 ? string.Join("；", facts) + "。" : "已撤销上一批 AI 改动。";
+            var failedFacts = outcomes.Where(o => !o.Ok)
+                .Select(o => OutcomeFact(o.Detail))
+                .Where(f => f.Length > 0)
+                .Take(2)
+                .ToList();
+            if (failedFacts.Count > 0)
+            {
+                text += "另外没办成：" + string.Join("；", failedFacts) + "。";
+            }
+
+            said = text;
         }
 
         return new AgentResult
@@ -639,8 +676,243 @@ public sealed partial class AgentService
             Reply = said,
             Outcomes = outcomes,
             BatchId = batchId,
-            Suggestions = SuggestionCleaner.Clean(reply.Suggestions)
+            // suggestions 先去掉：不再默认冒「现在开始」这类快捷回复。
+            Suggestions = null
         };
     }
 
+    // ==================== 高影响确认门（删除类） ====================
+
+    /// <summary>
+    /// 高影响删除门：逐个动作判定，返回「放行」与「拒绝的 outcome」。
+    ///
+    /// 判定顺序（与评审 §2.4 一致；2026-12-22 P1-D1 / P1-D2 收紧）：
+    ///   0. 一进闸门：把「本轮之前已有且未过期的 pending」取成快照，然后整表清空（一次性、只对紧邻的
+    ///      下一条 user 消息有效）；本轮新记的 pending 留给下一条 user 消息；
+    ///   1. 权限没开 → PermissionOff；
+    ///   2. 模型没带 confirmed=true → AskFirst（记 pending 给下一轮）；
+    ///   3. 用户这一轮的话不算明确同意 → NotAgreed（否定不记；问句 / 含糊话记 pending 给下一轮）；
+    ///   4. 快照里没有这个 id，且上一轮 assistant 的删除确认问句没有**点名**这个目标 → NotAsked
+    ///      （视为 AskFirst；记 pending 给下一轮）；
+    ///   5. 都过 → 放行。
+    ///
+    /// 目标名解析（P1-D1）：delete_item → 条目标题；delete_goal → 目标名；delete_memory → 记忆内容。
+    /// 解析不到名字 → 只能靠 pending 快照，不能靠上一轮问句（安全侧）。
+    ///
+    /// 拒绝的 outcome：Detail = 用户可读的一句话（App 气泡显示）；ModelDetail = 给模型的原文。
+    ///
+    /// 【lead 接 goal（delete_goal）时改哪里】
+    ///   - Helpers 的 IsHighImpactDelete 加 delete_goal；
+    ///   - 本方法不用改：所有删除类都走同一套门和文案；
+    ///   - 删除成功后的 pending 清理也不用改（按 outcome.Id 匹配）。
+    /// </summary>
+    private async Task<(List<AiAction> Allowed, List<ActionOutcome> Refused)> GateHighImpactAsync(
+        IReadOnlyList<AiAction> actions,
+        string currentUserText,
+        string? previousDeleteQuestion,
+        CancellationToken ct)
+    {
+        var allowed = new List<AiAction>();
+        var refused = new List<ActionOutcome>();
+
+        // 【2026-12-22 P1-D2】pending 只对「紧邻的下一条 user 消息」有效、且是一次性的：
+        // 一进闸门就先把本轮之前已有且未过期的 pending 取成局部快照，然后整表取空。
+        //   - 本轮判定只看快照（看不到更早残留的 / 本轮刚记的）；
+        //   - 本轮新 Remember（AskFirst / NotAgreed / NotAsked）留给下一条 user 消息；
+        //   - 用户否定也一样：快照作废（不恢复），本轮也不记新的；
+        //   - 即使这轮模型没发删除动作（actions=[]）也要清——否则隔一轮说句「好」还能捡回旧 pending。
+        var now = DateTimeOffset.UtcNow;
+        var pendingSnapshot = TakeHighImpactAskedSnapshot(now);
+
+        // 用户这轮明确否定（「不要删」「算了」「我没同意删除」）：本轮不记任何 pending。
+        var userNegated = HighImpactConfirmGate.IsExplicitNegation(currentUserText);
+
+        var highAllowed = await _policy.GetBoolAsync(PolicyKeys.AiHighImpactAllowed, false, ct);
+
+        foreach (var a in actions)
+        {
+            if (!IsHighImpactDelete(a))
+            {
+                allowed.Add(a);
+                continue;
+            }
+
+            if (!highAllowed)
+            {
+                refused.Add(Fail(a, HighImpactConfirmGate.PermissionOffUserText, HighImpactConfirmGate.PermissionOffDetail));
+                continue;
+            }
+
+            if (a.Confirmed != true)
+            {
+                // 记 pending（用户没否定时）：下一轮他若说「好 / 确认」并带 confirmed=true，就认这次问过。
+                if (!userNegated)
+                {
+                    RememberHighImpactAsked(a.Id, now);
+                }
+
+                refused.Add(Fail(a, HighImpactConfirmGate.AskFirstUserText, HighImpactConfirmGate.AskFirstDetail));
+                continue;
+            }
+
+            if (!HighImpactConfirmGate.UserConfirmed(currentUserText))
+            {
+                // 否定 → 不记；问句 / 含糊话（「可以删吗？」「再想想」）→ 记 pending 给下一条 user 消息，
+                // 下一轮用户明确同意还能接着确认，不用模型重问一遍。
+                if (!userNegated)
+                {
+                    RememberHighImpactAsked(a.Id, now);
+                }
+
+                refused.Add(Fail(a, HighImpactConfirmGate.NotAgreedUserText, HighImpactConfirmGate.NotAgreedDetail));
+                continue;
+            }
+
+            // 【P1-D1】上一轮 assistant 的删除确认问句必须点名这个目标，才算「上一轮问过」。
+            // 问 A 发 B / 问 A 发 A+B → 只有问句里点名的那个放行；问句没提名字 → 都不算。
+            var askedInPreviousTurn = false;
+            if (previousDeleteQuestion is not null)
+            {
+                var targetName = await ResolveHighImpactTargetNameAsync(a, ct);
+                if (targetName is not null)
+                {
+                    askedInPreviousTurn = HighImpactConfirmGate.MentionsTarget(
+                        previousDeleteQuestion,
+                        targetName,
+                        IsDeleteMemory(a) ? MemoryTargetPrefixLength : 4);
+                }
+            }
+
+            if (!IsHighImpactAsked(a.Id, now, pendingSnapshot) && !askedInPreviousTurn)
+            {
+                // 这一轮还没问过他：首轮一句「删了吧」、或者接着别的话题说「好」都落在这里。
+                // 记 pending 给下一条 user 消息；这轮不删。
+                if (!userNegated)
+                {
+                    RememberHighImpactAsked(a.Id, now);
+                }
+
+                refused.Add(Fail(a, HighImpactConfirmGate.NotAskedUserText, HighImpactConfirmGate.NotAskedDetail));
+                continue;
+            }
+
+            allowed.Add(a);
+        }
+
+        return (allowed, refused);
+    }
+
+    /// <summary>记忆内容通常比事项标题长：点名核对时用前 6 字片段（事项 / 目标用前 4 字）。</summary>
+    private const int MemoryTargetPrefixLength = 6;
+
+    /// <summary>
+    /// 【P1-D1】解析高影响删除目标的名字，用来核对上一轮 assistant 的删除确认问句有没有点名它。
+    /// delete_item → 条目标题；delete_goal → 目标名；delete_memory → 记忆内容。
+    /// 解析不到（没 id / 记录不存在 / 已删）→ null：只能靠 pending 快照，不能靠上一轮问句。
+    /// </summary>
+    private async Task<string?> ResolveHighImpactTargetNameAsync(AiAction a, CancellationToken ct)
+    {
+        if (a.Id is not { } id)
+        {
+            return null;
+        }
+
+        if (IsDeleteItem(a))
+        {
+            return (await _items.GetByIdAsync(id, ct))?.Title;
+        }
+
+        if (IsDeleteGoal(a))
+        {
+            return (await _goals.GetByIdAsync(id, ct))?.Name;
+        }
+
+        if (IsDeleteMemory(a))
+        {
+            var all = await _memories.GetAllAsync(ct);
+            return all.FirstOrDefault(m => m.Id == id)?.Content;
+        }
+
+        return null;
+    }
+
+    // ---------- pending：这一轮问过、等用户确认的删除目标（按 id，10 分钟过期） ----------
+
+    /// <summary>
+    /// 【P1-D2】进闸门时把「本轮之前已有且未过期」的 pending 取成快照，并把整表取空（一次性）。
+    /// 用 TryRemove 逐个取走：过期的、以及不会再被本轮用到的旧记录都一并清掉。
+    /// </summary>
+    private Dictionary<Guid, DateTimeOffset> TakeHighImpactAskedSnapshot(DateTimeOffset now)
+    {
+        var snapshot = new Dictionary<Guid, DateTimeOffset>();
+        foreach (var key in _highImpactAsked.Keys)
+        {
+            if (_highImpactAsked.TryRemove(key, out var askedAt)
+                && now - askedAt <= HighImpactConfirmGate.PendingTtl)
+            {
+                snapshot[key] = askedAt;
+            }
+        }
+
+        return snapshot;
+    }
+
+    private void RememberHighImpactAsked(Guid? id, DateTimeOffset now)
+    {
+        if (id is not { } key)
+        {
+            return;
+        }
+
+        _highImpactAsked[key] = now;
+        ForgetExpiredHighImpactAsked(now);
+    }
+
+    /// <summary>本轮能不能凭 pending 放行：只看进闸门时取的快照（P1-D2：一次性、紧邻下一条 user）。</summary>
+    private static bool IsHighImpactAsked(Guid? id, DateTimeOffset now, IReadOnlyDictionary<Guid, DateTimeOffset> snapshot)
+    {
+        if (id is not { } key || !snapshot.TryGetValue(key, out var askedAt))
+        {
+            return false;
+        }
+
+        return now - askedAt <= HighImpactConfirmGate.PendingTtl;
+    }
+
+    private void ForgetHighImpactAsked(Guid? id)
+    {
+        if (id is { } key)
+        {
+            _highImpactAsked.TryRemove(key, out _);
+        }
+    }
+
+    /// <summary>顺手清过期的（不另开定时器；每次记新 pending 时最多扫几条）。</summary>
+    private void ForgetExpiredHighImpactAsked(DateTimeOffset now)
+    {
+        foreach (var pair in _highImpactAsked)
+        {
+            if (now - pair.Value > HighImpactConfirmGate.PendingTtl)
+            {
+                _highImpactAsked.TryRemove(pair.Key, out _);
+            }
+        }
+    }
+
+    private static ActionOutcome Fail(AiAction action, string detail, string? modelDetail = null) => new()
+    {
+        Op = action.Op ?? string.Empty,
+        Ok = false,
+        Detail = detail,
+        ModelDetail = modelDetail,
+        Id = action.Id,
+        Title = action.Title
+    };
+
+    /// <summary>
+    /// 把 outcome.Detail 变成可拼进兜底句的事实片段：去首尾空白、去掉句末标点，避免「。。」「；；」。
+    /// 只用于 P2-4 的兜底 / undo_last 成功覆盖，不改 outcome.Detail 本身（界面气泡仍显示原句）。
+    /// </summary>
+    private static string OutcomeFact(string? detail) =>
+        (detail ?? string.Empty).Trim().TrimEnd('。', '；', ';', '，', ',', '、', ' ', '\t', '\r', '\n');
 }
