@@ -2,7 +2,9 @@
 //
 // 覆盖：
 //   P1-E + Q3  update_item 对 DeadlineOnly：只给 time / 只给 date / date+time 都「保截止」；旧 Timed / DayTask 行为不回归。
-//   P1-C1 + Q1 set_status in_progress / 界面「标记为进行中」/ /api/items/{id}/status 都「只改状态、不开表、不复活」。
+//   P1-C1 + Q1（12-23 接回计时后改口径）set_status in_progress / 界面「开始计时」/ /api/items/{id}/status
+//               都「开始计时」：待办 → 进行中 + 开表、暂停中 → 继续、已了结不复活、已在计时不重复开段；
+//               旧的「只改状态、不开表」口径按设计稿回退（旧 MarkInProgressOnlyAsync 仅作旧口径保留，不再是入口）。
 //   P2-3       撤销冲突不再假成功（UndoneCount=0、Success=false）；UI 以 result.Ok（= 仓库 Success 口径）判成功。
 //   P2-5c      同批日志 CreatedAt 按 entries 顺序逐条 +1 毫秒（库按 Unix 毫秒存，tick 级会被截掉），
 //              撤销天然逆序（先 update 后 create）。
@@ -102,6 +104,12 @@ internal static class Fix20261222ItemUndo
             {
                 await using var db = factory.CreateDbContext();
                 return await db.WorkSegments.CountAsync(x => x.ItemId == id);
+            }
+
+            async Task<int> OpenSegCount(Guid id)
+            {
+                await using var db = factory.CreateDbContext();
+                return await db.WorkSegments.CountAsync(x => x.ItemId == id && x.EndAt == null);
             }
 
             async Task<List<ActionLog>> LogsOf(Guid batchId)
@@ -285,25 +293,49 @@ internal static class Fix20261222ItemUndo
                 && rg10I.EndAt is null, rg10O.Detail);
 
             // =====================================================================================
-            // B. P1-C1 + Q1：in_progress 只改状态（真 ItemTools + 真仓储 + 临时库）
+            // B. P1-C1 + Q1（12-23 接回）：in_progress = 开始计时（真 ItemTools + 真仓储 + 临时库）
+            //    待办 → 进行中 + 开表；暂停中 → 继续；已了结不复活；已在计时不重复开段。
             // =====================================================================================
             var c1 = await repo.AddAsync("P1-C1-Pending", t0.AddMinutes(30));
             var (c1O, _) = await RunTool(new AiAction { Op = "set_status", Id = c1.Id, Status = "in_progress" });
             var c1R = (await Reload(c1.Id))!;
-            check("P1-C1 ItemTools set_status in_progress：Pending → InProgress；Ok 文案「改成 进行中」；StartedAt/RunningSince/CompletedAt/ActualMinutes/AutoStoppedAt 仍 null、0 段",
+            check("12-23 ItemTools set_status in_progress：Pending → InProgress + 开表（Ok 文案「改成 进行中」；StartedAt/RunningSince 写入、1 个开段；CompletedAt/ActualMinutes/AutoStoppedAt 仍 null）",
                 c1O.Ok && c1O.Detail == "改成 进行中" && c1O.Id == c1.Id
                 && c1R.Status == ItemStatus.InProgress
-                && c1R.StartedAt is null && c1R.RunningSince is null && c1R.CompletedAt is null
+                && c1R.StartedAt is not null && c1R.RunningSince is not null && c1R.CompletedAt is null
                 && c1R.ActualMinutes is null && c1R.AutoStoppedAt is null
-                && await SegCount(c1.Id) == 0,
+                && await SegCount(c1.Id) == 1 && await OpenSegCount(c1.Id) == 1,
                 $"{c1O.Detail}; status={c1R.Status}; started={c1R.StartedAt}; running={c1R.RunningSince}; actual={c1R.ActualMinutes}; segs={await SegCount(c1.Id)}");
 
+            var c1Running = c1R.RunningSince;
+            var c1Started = c1R.StartedAt;
+            await Task.Delay(30);
             var (c1bO, _) = await RunTool(new AiAction { Op = "set_status", Id = c1.Id, Status = "in_progress" });
             var c1bR = (await Reload(c1.Id))!;
-            check("P1-C1 ItemTools set_status in_progress 幂等：已 InProgress 再调 → Ok、仍无计时字段、0 段",
+            check("12-23 ItemTools set_status in_progress 幂等：已在计时再调 → Ok、RunningSince/StartedAt 原样、仍 1 段（不重复开段）",
                 c1bO.Ok && c1bO.Detail == "改成 进行中"
-                && c1bR.Status == ItemStatus.InProgress && c1bR.StartedAt is null && c1bR.RunningSince is null
-                && c1bR.ActualMinutes is null && await SegCount(c1.Id) == 0, null);
+                && c1bR.Status == ItemStatus.InProgress
+                && c1bR.RunningSince == c1Running && c1bR.StartedAt == c1Started
+                && c1bR.ActualMinutes is null
+                && await SegCount(c1.Id) == 1 && await OpenSegCount(c1.Id) == 1,
+                $"running={c1bR.RunningSince}; segs={await SegCount(c1.Id)}");
+
+            // 暂停中（InProgress + RunningSince 空）→ 继续：重设 RunningSince、开新段、StartedAt 不覆盖。
+            var paused1 = await repo.AddAsync("P1-C1-暂停中", t0.AddMinutes(30));
+            await repo.EnsureCountingAsync(paused1.Id);
+            var pausedStarted = (await Reload(paused1.Id))!.StartedAt;
+            await Task.Delay(30);
+            await repo.ToggleStartPauseAsync(paused1.Id);   // 暂停，表停
+            var pausedBefore = (await Reload(paused1.Id))!;
+            var (pausedO, _) = await RunTool(new AiAction { Op = "set_status", Id = paused1.Id, Status = "in_progress" });
+            var pausedAfter = (await Reload(paused1.Id))!;
+            check("12-23 ItemTools set_status in_progress 对暂停中：继续计时——Ok、RunningSince 重设非空、StartedAt 不覆盖、开新段（共 2 段，1 个开段）",
+                pausedBefore.Status == ItemStatus.InProgress && pausedBefore.RunningSince is null
+                && pausedO.Ok && pausedO.Detail == "改成 进行中"
+                && pausedAfter.Status == ItemStatus.InProgress && pausedAfter.RunningSince is not null
+                && pausedAfter.StartedAt == pausedStarted
+                && await SegCount(paused1.Id) == 2 && await OpenSegCount(paused1.Id) == 1,
+                $"running={pausedAfter.RunningSince}; started={pausedAfter.StartedAt}; segs={await SegCount(paused1.Id)}");
 
             foreach (var (status, title) in new[]
                      {
@@ -317,10 +349,10 @@ internal static class Fix20261222ItemUndo
                 var before = (await Reload(it.Id))!;
                 var (o, _) = await RunTool(new AiAction { Op = "set_status", Id = it.Id, Status = "in_progress" });
                 var after = (await Reload(it.Id))!;
-                check($"P1-C1 ItemTools set_status in_progress 对 {status}：Fail（用户可读、不泄漏内部名/guid）、不复活、状态与时间戳不变、无计时段",
+                check($"12-23 ItemTools set_status in_progress 对 {status}：Fail（用户可读、不泄漏内部名/guid）、不复活、状态与时间戳不变、无计时段",
                     !o.Ok && o.Id is null
                     && o.Detail.Contains("不能改回进行中")
-                    && !o.Detail.Contains("MarkInProgressOnly") && !o.Detail.Contains("SetStatusAsync")
+                    && !o.Detail.Contains("MarkInProgressOnly") && !o.Detail.Contains("EnsureCounting") && !o.Detail.Contains("SetStatusAsync")
                     && !o.Detail.Contains("_items") && !o.Detail.Contains(it.Id.ToString())
                     && after.Status == status && after.Title == before.Title
                     && after.CompletedAt == before.CompletedAt && after.SkippedAt == before.SkippedAt
@@ -329,49 +361,39 @@ internal static class Fix20261222ItemUndo
                     $"{o.Detail}; status={after.Status}; segs={await SegCount(it.Id)}");
             }
 
-            // 已经在计时（老 InProgress：RunningSince 非空、1 段）再调只改状态 → 不新增段、计时字段原样。
-            var run = await repo.AddAsync("P1-C1-已在计时", t0.AddMinutes(30));
-            await repo.SetStatusAsync(run.Id, ItemStatus.InProgress);
-            var runBefore = (await Reload(run.Id))!;
-            var (runO, _) = await RunTool(new AiAction { Op = "set_status", Id = run.Id, Status = "in_progress" });
-            var runAfter = (await Reload(run.Id))!;
-            check("P1-C1 已开表的 InProgress 再调 set_status in_progress：Ok、RunningSince/StartedAt 原样、仍 1 段不增",
-                runO.Ok && runBefore.RunningSince is not null && runBefore.StartedAt is not null
-                && runAfter.RunningSince == runBefore.RunningSince && runAfter.StartedAt == runBefore.StartedAt
-                && await SegCount(run.Id) == 1, null);
-
             // 其他状态照旧走 SetStatusAsync：done / skipped / pending / abandoned。
             var other = await repo.AddAsync("P1-C1-其他状态", t0.AddMinutes(30));
             var (doneO, _) = await RunTool(new AiAction { Op = "set_status", Id = other.Id, Status = "done" });
             var doneR = (await Reload(other.Id))!;
-            check("P1-C1 旧行为：set_status done 仍走 SetStatusAsync → Ok「改成 已完成」、CompletedAt/StartedAt 写入、0 段",
+            check("12-23 旧行为：set_status done 仍走 SetStatusAsync → Ok「改成 已完成」、CompletedAt/StartedAt 写入、0 段",
                 doneO.Ok && doneO.Detail == "改成 已完成" && doneR.Status == ItemStatus.Done
                 && doneR.CompletedAt is not null && doneR.StartedAt is not null && await SegCount(other.Id) == 0, doneO.Detail);
             var (pendO, _) = await RunTool(new AiAction { Op = "set_status", Id = other.Id, Status = "pending" });
             var pendR = (await Reload(other.Id))!;
-            check("P1-C1 旧行为：set_status pending → Ok「改成 未开始」、CompletedAt 清掉",
+            check("12-23 旧行为：set_status pending → Ok「改成 未开始」、CompletedAt 清掉",
                 pendO.Ok && pendO.Detail == "改成 未开始" && pendR.Status == ItemStatus.Pending
                 && pendR.CompletedAt is null, pendO.Detail);
             var (skipO, _) = await RunTool(new AiAction { Op = "set_status", Id = other.Id, Status = "skipped", Reason = "今天有事" });
             var skipR = (await Reload(other.Id))!;
-            check("P1-C1 旧行为：set_status skipped + reason → Ok「改成 今天跳过」、SkipReason=今天有事、SkippedAt 写入",
+            check("12-23 旧行为：set_status skipped + reason → Ok「改成 今天跳过」、SkipReason=今天有事、SkippedAt 写入",
                 skipO.Ok && skipO.Detail == "改成 今天跳过" && skipR.Status == ItemStatus.Skipped
                 && skipR.SkipReason == "今天有事" && skipR.SkippedAt is not null, skipO.Detail);
             var (abanO, _) = await RunTool(new AiAction { Op = "set_status", Id = other.Id, Status = "abandoned" });
             var abanR = (await Reload(other.Id))!;
-            check("P1-C1 旧行为：set_status abandoned → Ok「改成 放弃」、AbandonedAt 写入",
+            check("12-23 旧行为：set_status abandoned → Ok「改成 放弃」、AbandonedAt 写入",
                 abanO.Ok && abanO.Detail == "改成 放弃" && abanR.Status == ItemStatus.Abandoned
                 && abanR.AbandonedAt is not null, abanO.Detail);
 
             // in_progress 找不到 / 未知状态。
             var missingId = Guid.NewGuid();
             var (missO, _) = await RunTool(new AiAction { Op = "set_status", Id = missingId, Status = "in_progress" });
-            check("P1-C1 set_status in_progress 不存在的 id → Fail、用户可读（不泄漏 guid / 内部方法名）",
+            check("12-23 set_status in_progress 不存在的 id → Fail、用户可读（不泄漏 guid / 内部方法名）、不产生计时段",
                 !missO.Ok && missO.Detail.Contains("不能改回进行中")
-                && !missO.Detail.Contains(missingId.ToString()) && !missO.Detail.Contains("MarkInProgressOnly"),
+                && !missO.Detail.Contains(missingId.ToString()) && !missO.Detail.Contains("MarkInProgressOnly")
+                && !missO.Detail.Contains("EnsureCounting"),
                 missO.Detail);
             var (badO, _) = await RunTool(new AiAction { Op = "set_status", Id = other.Id, Status = "bogus" });
-            check("P1-C1 set_status 未知状态仍 Fail 并列出可用状态", !badO.Ok && badO.Detail.Contains("不认识"), badO.Detail);
+            check("12-23 set_status 未知状态仍 Fail 并列出可用状态", !badO.Ok && badO.Detail.Contains("不认识"), badO.Detail);
 
             // ---- 源码断言：UI / API 接线 ----
             var srcRoot = FindSrcRoot();
@@ -379,48 +401,59 @@ internal static class Fix20261222ItemUndo
 
             var handlers = Src(Path.Combine("DayManager.Api", "Services", "ItemTools.Handlers.cs"));
             var inProgIdx = handlers.IndexOf("if (status.Value == ItemStatus.InProgress)", StringComparison.Ordinal);
-            var markCallIdx = handlers.IndexOf("_items.MarkInProgressOnlyAsync(action.Id.Value, ct)", StringComparison.Ordinal);
+            var countCallIdx = handlers.IndexOf("_items.EnsureCountingAsync(action.Id.Value, ct)", StringComparison.Ordinal);
             var setCallIdx = handlers.IndexOf("await _items.SetStatusAsync(action.Id.Value, status.Value, action.Reason, ct)", StringComparison.Ordinal);
-            check("P1-C1 接线 ItemTools.Handlers：in_progress 先分流到 _items.MarkInProgressOnlyAsync，其余状态仍走 _items.SetStatusAsync；不再有 SetStatusAsync(InProgress)",
-                inProgIdx >= 0 && markCallIdx > inProgIdx && setCallIdx > markCallIdx
+            check("12-23 接线 ItemTools.Handlers：in_progress 先分流到 _items.EnsureCountingAsync（开表），其余状态仍走 _items.SetStatusAsync；不再调 MarkInProgressOnlyAsync / SetStatusAsync(InProgress)",
+                inProgIdx >= 0 && countCallIdx > inProgIdx && setCallIdx > countCallIdx
                 && handlers.Contains("不能改回进行中")
+                && !handlers.Contains("MarkInProgressOnlyAsync")
                 && !handlers.Contains("SetStatusAsync(action.Id.Value, ItemStatus.InProgress"),
-                $"idx={inProgIdx}/{markCallIdx}/{setCallIdx}");
+                $"idx={inProgIdx}/{countCallIdx}/{setCallIdx}");
 
             var actions = Src(Path.Combine("DayManager.App", "Services", "ItemActionService.cs"));
-            check("Q1 接线 ItemActionService：case「标记为进行中」→ changed = await MarkInProgressOnlyAsync(item)；不再走 SetStatusAsync(item, ItemStatus.InProgress)",
-                Regex.IsMatch(actions, "case \"标记为进行中\":\\s*changed = await MarkInProgressOnlyAsync\\(item\\);")
+            check("12-23 接线 ItemActionService：菜单「开始计时」→ changed = await StartCountingAsync(item) → _items.EnsureCountingAsync(item.Id)；不再走 MarkInProgressOnlyAsync / SetStatusAsync(item, ItemStatus.InProgress)",
+                Regex.IsMatch(actions, "case MenuStartCounting:\\s*changed = await StartCountingAsync\\(item\\);")
+                && actions.Contains("private const string MenuStartCounting = \"开始计时\";")
+                && actions.Contains("var updated = await _items.EnsureCountingAsync(item.Id);")
+                && !actions.Contains("MarkInProgressOnlyAsync")
+                && !actions.Contains("标记为进行中")
                 && !actions.Contains("SetStatusAsync(item, ItemStatus.InProgress)")
                 && !actions.Contains("await SetStatusAsync(item, ItemStatus.InProgress)")
-                && actions.Contains("var updated = await _items.MarkInProgressOnlyAsync(item.Id);")
                 && Regex.IsMatch(actions, "if \\(updated is null\\)\\s*\\{\\s*return false;\\s*\\}\\s*item\\.Update\\(updated\\);\\s*return true;"), null);
-            check("Q1 接线 ItemActionService：「标记完成 / 改回待办 / 撤销跳过」等其他状态仍走 SetStatusAsync；MarkInProgressOnly 返回 null 不算改过（不触发 onChanged）",
+            check("12-23 接线 ItemActionService：「标记完成 / 改回待办 / 撤销跳过」等其他状态仍走 SetStatusAsync；开始计时返回 null 不算改过（不触发 onChanged）；「开始计时」只给 Pending 的非容器条目，跳过项的第三入口仍关着",
                 actions.Contains("await SetStatusAsync(item, ItemStatus.Done);")
                 && actions.Contains("await SetStatusAsync(item, ItemStatus.Pending);")
-                && actions.Contains("changed = await MarkInProgressOnlyAsync(item);")
-                && actions.Contains("if (changed && onChanged is not null)"), null);
+                && actions.Contains("changed = await StartCountingAsync(item);")
+                && actions.Contains("if (changed && onChanged is not null)")
+                && actions.Contains("!isContainer && item.Item.Status == ItemStatus.Pending"), null);
 
             var storeIface = Src(Path.Combine("DayManager.App", "Services", "Data", "IItemStore.cs"));
             var storeImpl = Src(Path.Combine("DayManager.App", "Services", "Data", "LocalItemStore.cs"));
-            check("Q1 接线 IItemStore / LocalItemStore：新增 MarkInProgressOnlyAsync 接口并转发 items.MarkInProgressOnlyAsync（只改状态入口可经窄接口调用）",
-                storeIface.Contains("Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default);")
+            var statusRepo = Src(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Status.cs"));
+            check("12-23 接线 IItemStore / LocalItemStore：新增 EnsureCountingAsync 接口并转发 items.EnsureCountingAsync；旧 MarkInProgressOnlyAsync 保留在仓储/窄接口（只作 12-22 旧口径，不再是计时入口）",
+                storeIface.Contains("Task<Item?> EnsureCountingAsync(Guid id, CancellationToken ct = default);")
                 && Regex.IsMatch(storeImpl,
-                    "public Task<Item\\?> MarkInProgressOnlyAsync\\(Guid id, CancellationToken ct = default\\) =>\\s*items\\.MarkInProgressOnlyAsync\\(id, ct\\);"), null);
+                    "public Task<Item\\?> EnsureCountingAsync\\(Guid id, CancellationToken ct = default\\) =>\\s*items\\.EnsureCountingAsync\\(id, ct\\);")
+                && statusRepo.Contains("public async Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default)")
+                && storeIface.Contains("MarkInProgressOnlyAsync"),
+                null);
 
             var ep = Src(Path.Combine("DayManager.Api", "Program.Endpoints.Items.cs"));
             var epBranch = ep.IndexOf("if (parsed.Value == ItemStatus.InProgress)", StringComparison.Ordinal);
             var epGet = ep.IndexOf("var existing = await items.GetByIdAsync(id, ct);", StringComparison.Ordinal);
-            var epIdem = ep.IndexOf("existing.Status == ItemStatus.InProgress", StringComparison.Ordinal);
-            var epConflict = ep.IndexOf("existing.Status != ItemStatus.Pending", StringComparison.Ordinal);
-            var epMark = ep.IndexOf("var marked = await items.MarkInProgressOnlyAsync(id, ct);", StringComparison.Ordinal);
+            var epConflict = ep.IndexOf("existing.Status is not (ItemStatus.Pending or ItemStatus.InProgress)", StringComparison.Ordinal);
+            var epCount = ep.IndexOf("var counted = await items.EnsureCountingAsync(id, ct);", StringComparison.Ordinal);
+            var epLatest = ep.IndexOf("var latest = await items.GetByIdAsync(id, ct);", StringComparison.Ordinal);
             var epSet = ep.IndexOf("var updated = await items.SetStatusAsync(id, parsed.Value, request.Reason, ct);", StringComparison.Ordinal);
-            check("Q1/API 接线 /api/items/{id}/status：InProgress 分支先查 GetByIdAsync（查无 404 → 已 InProgress 幂等 200 → 非 Pending 409）→ Pending 走 MarkInProgressOnlyAsync；其他状态仍走 SetStatusAsync",
-                epBranch >= 0 && epGet > epBranch && epIdem > epGet && epConflict > epIdem && epMark > epConflict && epSet > epMark
+            check("12-23 接线 /api/items/{id}/status：InProgress 分支先查 GetByIdAsync（查无 404 → 非 Pending/InProgress 409）→ EnsureCountingAsync（待办开表 / 暂停继续 / 已在计时幂等 200；返回 null 再查最新状态给 404/409）；不再调 MarkInProgressOnlyAsync；其他状态仍走 SetStatusAsync",
+                epBranch >= 0 && epGet > epBranch && epConflict > epGet && epCount > epConflict
+                && epLatest > epCount && epSet > epLatest
                 && ep.Contains("Results.Conflict(new { error = \"这条已经完成 / 跳过 / 放弃了，不能改回进行中\" })")
                 && ep.Contains("Results.NotFound(new { error = \"找不到这条记录\" })")
-                && ep.Contains("return Results.Ok(existing);")
-                && ep.Contains(": Results.Ok(marked);"),
-                $"idx={epBranch}/{epGet}/{epIdem}/{epConflict}/{epMark}/{epSet}");
+                && ep.Contains("if (counted is not null)") && ep.Contains("return Results.Ok(counted);")
+                && !ep.Contains("MarkInProgressOnlyAsync")
+                && !ep.Contains("return Results.Ok(existing);"),
+                $"idx={epBranch}/{epGet}/{epConflict}/{epCount}/{epLatest}/{epSet}");
 
             // =====================================================================================
             // C. P2-3：撤销冲突不再假成功

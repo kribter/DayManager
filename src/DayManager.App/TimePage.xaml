@@ -8,57 +8,61 @@
 
     <!--
       ============================================================
-      时间页（第四个 Tab，也是四个界面里的最后一块）。
+      时间页（2026-12-23 轻做：今天 / 这周 两档）。设计稿：
+      docx/设计与功能/2026-12-23-使用时间-轻做设计稿.md §3。
 
-      【这一页要回答的问题】
-      "我的时间到底去哪了" —— 以及顺带回答"我几点最在状态"。
-      后者不是一个统计问题：排程、干预时机、AI 建议的时间点都靠它。
+      【这一页只回答一件事】
+      "我的时间到底去哪了"：总时长（屏幕前 ∪ 任务计时）、分类（工作/娱乐/其他）、应用排行。
+      数字照实给，评价不给：只摆事实，不下结论。
 
-      【为什么日/周/月/年做成四个并排的小按钮，而不是下拉框或左右滑】
-      下拉框要先点开才知道有哪几个选项，而"我能不能看这一年"是个要先看见才想得起问的问题；
-      左右滑没有任何视觉提示，等于藏起来了一个功能。
-      四个按钮摆在那里，用户一眼就知道这一页能看到多远。
+      【为什么只有「今天 / 这周」两档】
+      用户 12-23 定：先只看"今天"和"这周"，把"时间去哪了"看回来。
+      今天 = 从日界时刻（现在 4 点）到现在；这周 = 本周一按日界归天后 04:00 起至今，周一为一周之首。
+      两档都只指"当前"：每次刷新按此刻现算区间，跨日界 / 跨周一自动跟上。
 
-      【为什么娱乐时长默认收起来】
-      回顾界面的第一原则是正反馈优先（需求 2.9）。
-      一进来就把"你今天刷了两小时"摆在最显眼的地方，
-      结果是人不敢打开这一页 —— 而不看的统计等于没做。
-      收起不是隐藏：按钮就在摘要卡片里，想看的人一次点击就到。
+      【为什么口径小字和 tooltip 都写「有记录的时间」】
+      总时长不是"坐在屏幕前多久"，而是"屏幕前 + 按了启动的任务计时，重叠只算一次"；
+      没开电脑也没计时的时段真的不在里面。常驻正文只留口径本身，完整解释放 tooltip。
 
-      【页头（2026-12-15 UI 瘦身，B3）】
-      不再隐藏 Shell 导航栏：页头统一用 Shell 标题栏显示「时间」，
-      和对话 / 日程 / 大任务 / 我 / 设置一致；页内没有再放一遍大标题，
-      所以这里没有标题要删、也没有空位要补。
+      【为什么数值行高写死】
+      这一页每 20 秒自动刷新一次，数字会变（"2 小时 58 分"→"3 小时 1 分"）。
+      行高不固定的话，字一换行整块会往下顶一下，页面看着像在抖。
+      写死行高之后，变的只有字，位置不动。
       ============================================================
     -->
 
-
-    <Grid RowDefinitions="Auto,Auto,*"
+    <Grid RowDefinitions="Auto,*"
           Padding="18,14,18,0"
           RowSpacing="12">
 
-        <!-- ================= 第 0 行：四个跨度 =================
-             注意符号只用 ASCII 的 < 和 >。
-             上一版在日程页用过 ‹ ›（U+2039/U+203A），系统字体里没有这两个字形，
-             按钮直接显示成空白，且不报错。 -->
-        <HorizontalStackLayout Grid.Row="0" Spacing="8">
-            <Button Text="日"
+        <!-- ================= 第 0 行：今天 | 这周 =================
+             默认「今天」（每次进页都回今天，不记上次选的档）。
+             选中态和日程页的视图切换一致：实心主色 + 白字；没选中的保持 ChipButton 的弱样式。
+             两个按钮都只切 ViewModel 的 Span，并立即重查。 -->
+        <HorizontalStackLayout Grid.Row="0" Spacing="0" VerticalOptions="Center">
+            <Button Text="今天"
                     Style="{StaticResource ChipButton}"
-                    WidthRequest="56"
+                    HeightRequest="32"
+                    Padding="16,0"
+                    FontSize="12"
+                    ToolTipProperties.Text="看今天（从日界时刻到现在）"
                     Command="{Binding SetSpanCommand}"
-                    CommandParameter="Day">
+                    CommandParameter="Today">
                 <Button.Triggers>
-                    <DataTrigger TargetType="Button" Binding="{Binding IsDay}" Value="True">
+                    <DataTrigger TargetType="Button" Binding="{Binding IsToday}" Value="True">
                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                         <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                        <Setter Property="FontAttributes" Value="Bold" />
                     </DataTrigger>
                 </Button.Triggers>
             </Button>
-
-            <Button Text="周"
+            <Button Text="这周"
                     Style="{StaticResource ChipButton}"
-                    WidthRequest="56"
+                    HeightRequest="32"
+                    Padding="16,0"
+                    FontSize="12"
+                    ToolTipProperties.Text="看本周（本周一按日界归天后至今）"
                     Command="{Binding SetSpanCommand}"
                     CommandParameter="Week">
                 <Button.Triggers>
@@ -66,82 +70,24 @@
                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                         <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                    </DataTrigger>
-                </Button.Triggers>
-            </Button>
-
-            <Button Text="月"
-                    Style="{StaticResource ChipButton}"
-                    WidthRequest="56"
-                    Command="{Binding SetSpanCommand}"
-                    CommandParameter="Month">
-                <Button.Triggers>
-                    <DataTrigger TargetType="Button" Binding="{Binding IsMonth}" Value="True">
-                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                    </DataTrigger>
-                </Button.Triggers>
-            </Button>
-
-            <Button Text="年"
-                    Style="{StaticResource ChipButton}"
-                    WidthRequest="56"
-                    Command="{Binding SetSpanCommand}"
-                    CommandParameter="Year">
-                <Button.Triggers>
-                    <DataTrigger TargetType="Button" Binding="{Binding IsYear}" Value="True">
-                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                        <Setter Property="FontAttributes" Value="Bold" />
                     </DataTrigger>
                 </Button.Triggers>
             </Button>
         </HorizontalStackLayout>
 
-        <!-- ================= 第 1 行：翻日期 ================= -->
-        <Grid Grid.Row="1"
-              ColumnDefinitions="Auto,*,Auto"
-              ColumnSpacing="8">
-            <Button Grid.Column="0"
-                    Text="&lt;"
-                    Style="{StaticResource ChipButton}"
-                    WidthRequest="36"
-                    ToolTipProperties.Text="往前翻一段"
-                    Command="{Binding PrevCommand}" />
-
-            <!-- 标题随跨度变：10月27日 周二 / 10月26日 – 11月1日 / 2026年10月 / 2026年。
-                 切换跨度不改"看的是哪一天"，所以从 27 号切到「周」落在本周，而不是跳回今天。 -->
-            <Label Grid.Column="1"
-                   Text="{Binding RangeTitle}"
-                   FontSize="15"
-                   FontAttributes="Bold"
-                   HorizontalTextAlignment="Center"
-                   VerticalTextAlignment="Center" />
-
-            <!-- 未来的时间是 0，翻过去只有一片空白和"你什么都没做"的错觉，
-                 所以能翻到未来时按钮直接不可用，而不是翻过去再显示空。 -->
-            <Button Grid.Column="2"
-                    Text="&gt;"
-                    Style="{StaticResource ChipButton}"
-                    WidthRequest="36"
-                    ToolTipProperties.Text="往后翻一段"
-                    IsEnabled="{Binding CanGoNext}"
-                    Command="{Binding NextCommand}" />
-        </Grid>
-
-        <!-- ================= 第 2 行：内容 =================
-              【为什么内容要显式写死宽度】
-              WinUI 的滚动容器会给"竖着滚"的内容一个无限宽，于是里面的 * 列
-              （星号 = 按剩余空间分）全都退化成"按内容撑开"：
-              时间分配那张卡里的两栏本来就宽，一撑就比窗口还宽，
-              右边那截直接被切掉——看起来像"没有应用名单按钮"。
-              绑一下宽度是让星号列有个真实的分母，不是绕过布局。 -->
-        <ScrollView Grid.Row="2" x:Name="ContentScroll">
+        <!-- ================= 第 1 行：内容 =================
+             【为什么内容要显式写死宽度】
+             WinUI 的滚动容器会给"竖着滚"的内容一个无限宽，于是里面的 * 列
+             （星号 = 按剩余空间分）全都退化成"按内容撑开"，卡片会比窗口还宽、右边被切掉。
+             绑一下宽度是让星号列有个真实的分母，不是绕过布局。 -->
+        <ScrollView Grid.Row="1" x:Name="ContentScroll">
             <VerticalStackLayout Spacing="16" Padding="0,0,0,24">
 
-                <!-- 摘要卡片：先给总量，再给细节。
-                     人打开这一页第一个想问的是"我今天用了多久"，不是"哪个应用第一"。 -->
+                <!-- ========== 第一张卡：总时长 ==========
+                     人打开这一页第一个想问的是"我今天用了多久"，不是"哪个应用第一"。
+                     大数字 = AccountedSeconds（屏幕前 ∪ 任务计时）；副行给实际日期 / 本周一；
+                     口径小字固定一行、完整解释在 tooltip；有任务计时且和总时长不等时补一句。 -->
                 <Border Style="{StaticResource CardStyle}"
                         Padding="16,14">
                     <Border.StrokeShape>
@@ -149,45 +95,41 @@
                     </Border.StrokeShape>
 
                     <VerticalStackLayout Spacing="6">
-                        <!--
-                          行高写死。
-                          【为什么】这一页每 20 秒自动刷新一次，数字会变（"2 小时 58 分"→"3 小时 1 分"）。
-                          行高不固定的话，字一换行整块会往下顶一下，页面看着像在抖。
-                          写死行高之后，变的只有字，位置不动。
-                        -->
                         <Label Text="{Binding TotalText}"
                                FontSize="30"
                                FontAttributes="Bold"
-                               LineHeight="1.15" />
+                               LineHeight="1.15"
+                               HeightRequest="46" />
 
-                        <Label Text="{Binding NoteText}"
-                               Style="{StaticResource Caption}" />
+                        <Label Text="{Binding SubtitleText}"
+                               Style="{StaticResource Caption}"
+                               FontSize="12"
+                               HeightRequest="20" />
 
-                        <!-- 【2026-12-12】给那个大数字一句人话。
-                             走查时问的是「50 分钟是什么时间？」——屏幕前？有效工作？
-                             【2026-12-15 UI 瘦身】常驻正文只留口径本身；完整解释
-                             （「有记录的时间」包括什么、哪些时段不算）收进 tooltip，
-                             需要时悬停能看到，不用每天在摘要卡上占位置。 -->
-                        <Label Text="只算屏幕前 + 按了计时的时间。"
+                        <!-- 口径小字：常驻正文只留口径本身；完整解释（「有记录的时间」包括什么、
+                             哪些时段不算）收进 tooltip，需要时悬停能看到。 -->
+                        <Label Text="只算屏幕前 + 按了计时的时间；连续 3 分钟没操作不算。"
                                Style="{StaticResource Caption}"
                                Opacity="0.75"
                                ToolTipProperties.Text="上面是「有记录的时间」：屏幕前 + 你按了启动的任务计时。没开电脑、也没计时的时段不在这里。" />
 
-                        <!-- 【2026-12-12】娱乐时长直接显示，不再收在「看看娱乐时长」后面。
-                             他之前就说过「显示吧」；一个要点一下才看得见的数，等于默认不想让他看。 -->
-                        <Label Text="{Binding EntertainmentText}"
+                        <!-- 有任务计时时：仅当 任务计时 &gt; 0 且 ≠ 总时长 才写「其中任务计时 X 分」。
+                             相等时两个数字一样，说两遍反而像算错了。 -->
+                        <Label Text="{Binding TaskTimeNoteText}"
+                               IsVisible="{Binding HasTaskTimeNote}"
                                Style="{StaticResource Caption}"
-                               IsVisible="{Binding IsEntertainmentShown}" />
+                               HeightRequest="20" />
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- 时间分配卡片：左边环图 + 分类时长，右边应用排行。
-                     【2026-12-15 UI 瘦身】柱状图早就不在页面上了（卡片右上角还悬着一个柱状图说明标签，
-                     VM 里也还在每次刷新白算一遍柱子数据）；这次把说明标签删掉、柱子数据一并清掉，
-                     【2026-12-18 整理】柱子画刷与柱子类型也已删；
-                     卡片里只留环图 / 分类 / 应用排行这三样还在用的东西。 -->
+                <!-- ========== 第二张卡：分类 ==========
+                     工作 / 娱乐 / 其他 三行（占比为 0 的行不出现）：色块 + 名称 + 时长 + 占比 + 细横条。
+                     三段按旧拆法（UsageReport.SplitCategories）：工作 = max(任务计时, 工作应用)；
+                     娱乐 = max(娱乐记录, 娱乐应用) 且不超过「总时长 − 工作」；其他 = 余下；合计 = 总时长。
+                     右上角「应用归类」是改分类的唯一入口。 -->
                 <Border Style="{StaticResource CardStyle}"
-                        Padding="16,14">
+                        Padding="16,14"
+                        IsVisible="{Binding HasCategories}">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="12" />
                     </Border.StrokeShape>
@@ -195,127 +137,140 @@
                     <VerticalStackLayout Spacing="10">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <Label Grid.Column="0"
-                                   Text="时间分配"
+                                   Text="分类"
                                    Style="{StaticResource CardTitle}"
                                    VerticalOptions="Center" />
-                            <!-- 卡片右上角的「应用名单」。
-                                 放在这里而不是行内，是因为它管的是"整份名单"，
-                                 和下面那几行"这一行是什么"不是一回事。
-                                 【2026-12-15 UI 瘦身】行内每行那个改分类按钮和它重复，
-                                 已删；现在这里是改分类的唯一入口。 -->
                             <Button Grid.Column="1"
-                                    Text="应用名单"
+                                    Text="应用归类"
                                     Style="{StaticResource ChipButton}"
                                     WidthRequest="78"
-                                    ToolTipProperties.Text="看看哪些应用算娱乐、哪些算工作，随时改"
+                                    ToolTipProperties.Text="看看这段时间用过的应用各算什么，随时改"
                                     Command="{Binding OpenAppRulesCommand}" />
                         </Grid>
 
-                        <!-- 左：环图 + 分类时长；右：每个应用用了多久。
-                             中间那根竖线是分界——两边读的是同一份数据，
-                             但回答的是两个问题（"大类怎么分" / "具体是谁"），
-                             没有分隔线时两栏会连成一片，看着像一栏挤了三段。 -->
-                        <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="18">
-                            <GraphicsView Grid.Column="0"
-                                          x:Name="DonutChart"
-                                          WidthRequest="110"
-                                          HeightRequest="110"
-                                          VerticalOptions="Center" />
-                            <VerticalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
-                                <VerticalStackLayout Spacing="8"
-                                                     BindableLayout.ItemsSource="{Binding DonutSegments}">
-                                <BindableLayout.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:DonutSegment">
-                                        <HorizontalStackLayout Spacing="8">
-                                            <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5" Color="{Binding Color}" VerticalOptions="Center" />
-                                            <Label Text="{Binding Label}" FontSize="13" VerticalOptions="Center" />
-                                            <Label Text="{Binding Text}" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                        </HorizontalStackLayout>
-                                    </DataTemplate>
-                                </BindableLayout.ItemTemplate>
-                                </VerticalStackLayout>
+                        <VerticalStackLayout Spacing="10"
+                                             BindableLayout.ItemsSource="{Binding Categories}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:UsageCategoryRow">
+                                    <VerticalStackLayout Spacing="4" HeightRequest="36">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                                            <BoxView WidthRequest="9" HeightRequest="9" CornerRadius="5"
+                                                     Color="{Binding Color}" VerticalOptions="Center" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding Label}"
+                                                   FontSize="13"
+                                                   VerticalOptions="Center" />
+                                            <Label Grid.Column="2"
+                                                   Text="{Binding DurationText}"
+                                                   FontSize="13"
+                                                   VerticalOptions="Center" />
+                                            <Label Grid.Column="3"
+                                                   Text="{Binding PercentText}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="12"
+                                                   WidthRequest="56"
+                                                   HorizontalTextAlignment="End"
+                                                   VerticalOptions="Center" />
+                                        </Grid>
+                                        <!-- 细条满格 = 该段 / 总时长（不是按第一名归一——那是排行的口径）。 -->
+                                        <ProgressBar Progress="{Binding Ratio}"
+                                                     ProgressColor="{Binding Color}"
+                                                     HeightRequest="4"
+                                                     Margin="17,0,0,0" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
 
-                                <!-- "其他"是最容易被问"这到底是什么"的一格，就地解释一句。
-                                     没有这一格时不占位置。 -->
-                                <Label Text="其他 = 没标成工作/娱乐的应用（浏览器、系统窗口等）"
-                                       Style="{StaticResource Caption}"
-                                       FontSize="11"
-                                       IsVisible="{Binding HasOtherSegment}" />
-                            </VerticalStackLayout>
-
-                            <BoxView Grid.Column="2"
-                                     WidthRequest="1"
-                                     HorizontalOptions="Center"
-                                     VerticalOptions="Fill"
-                                     Color="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
-
-                            <VerticalStackLayout Grid.Column="3" Spacing="8" IsVisible="{Binding HasApps}">
-                                <Label Text="用在哪" Style="{StaticResource Caption}" />
-                                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Apps}">
-                                    <BindableLayout.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:AppUsageRow">
-                                            <!-- 名字 | 分类徽章 | 时长。
-                                                 徽章是这次补上的：只写"2 小时 20 分"看不出
-                                                 这个应用到底算不算娱乐，而"算不算"才决定
-                                                 这 2 小时记在环图哪一段上。
-                                                 【2026-12-15 UI 瘦身】行内那个改分类按钮删掉：
-                                                 它和右上角「应用名单」重复，而且那个 30 高的按钮
-                                                 把每一行都撑得又高又松。改分类统一去名单里改。
-                                                 汇总行把用时写进名字里，所以时长那一列留空、
-                                                 不占位置（HasDuration）。 -->
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                                                <Label Text="{Binding Name}" FontSize="13" LineBreakMode="TailTruncation" VerticalOptions="Center" />
-                                                <Border Grid.Column="1"
-                                                        Padding="4,0"
-                                                        IsVisible="{Binding HasBadge}"
-                                                        Stroke="{Binding BadgeBrush}"
-                                                        StrokeThickness="1"
-                                                        VerticalOptions="Center">
-                                                    <Border.StrokeShape>
-                                                        <RoundRectangle CornerRadius="9" />
-                                                    </Border.StrokeShape>
-                                                    <Label Text="{Binding BadgeText}"
-                                                           TextColor="{Binding BadgeColor}"
-                                                           FontSize="10" />
-                                                </Border>
-                                                <Label Grid.Column="2"
-                                                       Text="{Binding DurationText}"
-                                                       IsVisible="{Binding HasDuration}"
-                                                       Style="{StaticResource Caption}"
-                                                       VerticalOptions="Center" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </BindableLayout.ItemTemplate>
-                                </VerticalStackLayout>
-                            </VerticalStackLayout>
-                        </Grid>
+                        <!-- "其他"是最容易被问"这到底是什么"的一格，就地解释一句；其他 = 0 时不占位置。 -->
+                        <Label Text="其他 = 没标成工作 / 娱乐的应用"
+                               Style="{StaticResource Caption}"
+                               FontSize="11"
+                               IsVisible="{Binding HasOther}" />
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- ========== 第三张卡：应用排行 ==========
+                     只算屏幕前的应用时长（计时没有"应用"）；有任务计时时排行合计会小于总时长，
+                     差额由总时长卡那句「其中任务计时 X 分」说明。
+                     前 5 名各一行（序号 + 名字 + 时长 + 细条 + 工作/娱乐标记，其他不标）；
+                     其余（第 6 名起 + 不到 1 分钟的零头）合并一行「其余 N 个应用 · X 分钟」。
+                     细条按第 1 名归一（谁占大头），不是占总时长百分比。
+                     不点开、不跳转——这轮不做应用详情 / 窗口标题明细。 -->
+                <Border Style="{StaticResource CardStyle}"
+                        Padding="16,14"
+                        IsVisible="{Binding HasApps}">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
 
-                <!-- 「我是什么样 / 看着自己的变化」「记忆」「做成的」都搬到「我」页了
-                     （定稿 2.5：时间页只回答"时间去哪了"）。 -->
-                <!-- 「记忆」与「做成的」已搬到「我」页（定稿 2.5：时间页只留时间账）。 -->
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="应用排行" Style="{StaticResource CardTitle}" />
 
-                <!--
-                     ================= 设置入口（已移到窗口右上角） =============
-                     这里原本有一张「设置 >」的卡片。它现在变成右上角那个齿轮了。
+                        <VerticalStackLayout Spacing="4"
+                                             BindableLayout.ItemsSource="{Binding Apps}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AppUsageRow">
+                                    <VerticalStackLayout Spacing="3" HeightRequest="{Binding RowHeight}">
+                                        <Grid ColumnDefinitions="18,*,Auto,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding RankText}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="12"
+                                                   VerticalOptions="Center" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding Name}"
+                                                   FontSize="13"
+                                                   LineBreakMode="TailTruncation"
+                                                   VerticalOptions="Center" />
+                                            <Label Grid.Column="2"
+                                                   Text="{Binding DurationText}"
+                                                   IsVisible="{Binding HasDuration}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="12"
+                                                   VerticalOptions="Center" />
+                                            <!-- 行尾的小分类徽章：工作 / 娱乐；其他不显示（HasBadge=false 时整块藏掉）。
+                                                 一眼看出它为什么算那一类。 -->
+                                            <Border Grid.Column="3"
+                                                    Padding="4,0"
+                                                    IsVisible="{Binding HasBadge}"
+                                                    Stroke="{Binding BadgeBrush}"
+                                                    StrokeThickness="1"
+                                                    VerticalOptions="Center">
+                                                <Border.StrokeShape>
+                                                    <RoundRectangle CornerRadius="9" />
+                                                </Border.StrokeShape>
+                                                <Label Text="{Binding BadgeText}"
+                                                       TextColor="{Binding BadgeColor}"
+                                                       FontSize="10" />
+                                            </Border>
+                                        </Grid>
+                                        <!-- 汇总行（其余 N 个应用）只有一行字：没有细条、没有序号、没有徽章。 -->
+                                        <ProgressBar Progress="{Binding Ratio}"
+                                                     ProgressColor="{StaticResource Primary}"
+                                                     HeightRequest="4"
+                                                     Margin="26,0,0,0"
+                                                     IsVisible="{Binding HasBar}" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
 
-                     【为什么搬走而不是两个都留】
-                     设置是"偶尔去一次"的地方，放在一个每天翻的页面底部，
-                     等于每看一次就被提醒一次"你还有一堆没配"；
-                     而搬进工具栏之后，它始终在同一个位置，不用记"它在时间页最下面"。
-                     留两条入口的话，其中一条迟早变成没人维护的死路——
-                     上次改了其中之一、忘了另一条，用户会以为功能没了。
-                     托盘右键里的「设置…」保留，那是另一个场景：窗口不在桌面上时用它。 -->
-
-                <!-- 空状态里必须说清楚"为什么没有"。
-                     只说"还没有数据"，用户会以为是这一页坏了——
+                <!-- ========== 空态 ==========
+                     判空按 AccountedSeconds == 0（只有计时的日子不算空，不会走到这里）。
+                     两档各一句，跟着当前档位显示；第二行共用。
+                     空态里说清楚"为什么没有"：只说"还没有数据"，用户会以为这一页坏了——
                      而实际原因可能是程序刚开、或者人不在。 -->
                 <VerticalStackLayout Spacing="6"
                                      Margin="0,24,0,0"
                                      IsVisible="{Binding IsEmpty}">
-                    <Label Text="这段时间还没有记录。"
+                    <Label Text="今天还没有记录。"
+                           IsVisible="{Binding IsToday}"
+                           FontSize="13"
+                           HorizontalTextAlignment="Center" />
+                    <Label Text="这周还没有记录。"
+                           IsVisible="{Binding IsWeek}"
                            FontSize="13"
                            HorizontalTextAlignment="Center" />
                     <Label Text="程序开着就会自动记，用一会儿再回来看。"
@@ -325,13 +280,19 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <!-- ================= 「应用名单」浮层 =================
-             和承诺账浮层一样：盖在整页之上、半透明黑底、点关闭或点外面都收掉。
+        <!-- ================= 「应用归类」浮层 =================
+             沿用旧浮层的遮罩 / 卡片位置与样式：盖在整页之上、半透明黑底、
+             点关闭或点外面都收掉。
 
-             【为什么是浮层而不是第五个 Tab】
+             【为什么是浮层而不是再开一页】
              它一个月也改不了几次，却要占一个常驻入口——那会让"时间页"看起来像个设置中心。
-             放在时间分配卡片的右上角，看的和改的就在同一个地方。 -->
-        <Grid Grid.RowSpan="3"
+             放在分类卡右上角，看的和改的就在同一个地方。
+
+             【为什么只列这段时间用过的应用】
+             用户点开它是想知道"刚才那个 B 站到底算不算娱乐"；按用时降序列出用过的应用，
+             每个三选一：工作 / 娱乐 / 其他，当前生效的那一类高亮。
+             改完立即重算本页，且对全部历史生效（规则表优先于记录时快照）。 -->
+        <Grid Grid.RowSpan="2"
               IsVisible="{Binding IsAppRulesOpen}">
             <!-- 遮罩与卡片是平级元素，不是嵌套：手势沿"子 → 父"冒泡，
                  挂在父 Grid 上点卡片内部也会触发关闭（DatePickerSheet 里踩过）。 -->
@@ -353,100 +314,94 @@
                 </Border.StrokeShape>
 
                 <!-- 名单长了（十几个应用很常见）时，只有名单那一段滚，
-                     「关闭」固定在最下面——让它跟着滚的话，
-                     名单越长越找不到出口。 -->
+                     「关闭」固定在最下面——让它跟着滚的话，名单越长越找不到出口。 -->
                 <Grid RowDefinitions="*,Auto" RowSpacing="10">
-                <ScrollView Grid.Row="0">
-                <VerticalStackLayout Spacing="10">
-                    <Label Text="应用名单" Style="{StaticResource CardTitle}" FontSize="15" />
+                    <ScrollView Grid.Row="0">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="应用归类" Style="{StaticResource CardTitle}" FontSize="15" />
 
-                    <Label Text="环图、娱乐时长和 AI 都按这里算。"
-                           Style="{StaticResource Caption}" />
+                            <Label Text="「娱乐」记在娱乐里；「其他」= 不算工作也不算娱乐。"
+                                   Style="{StaticResource Caption}" />
 
-                    <Label Text="这段时间还没有用过的应用。"
-                           Style="{StaticResource Caption}"
-                           IsVisible="{Binding HasNoAppRules}" />
+                            <Label Text="这段时间还没有用过的应用。"
+                                   Style="{StaticResource Caption}"
+                                   IsVisible="{Binding HasNoAppRules}" />
 
-                    <VerticalStackLayout Spacing="8"
-                                         IsVisible="{Binding HasAppRules}"
-                                         BindableLayout.ItemsSource="{Binding AppRules}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="vm:AppRuleRow">
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                                        <Label Text="{Binding Name}"
-                                               FontSize="13"
-                                               LineBreakMode="TailTruncation"
-                                               VerticalOptions="Center" />
+                            <VerticalStackLayout Spacing="8"
+                                                 IsVisible="{Binding HasAppRules}"
+                                                 BindableLayout.ItemsSource="{Binding AppRules}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AppRuleRow">
+                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto"
+                                              ColumnSpacing="6"
+                                              HeightRequest="34">
+                                            <Label Text="{Binding Name}"
+                                                   FontSize="13"
+                                                   LineBreakMode="TailTruncation"
+                                                   VerticalOptions="Center" />
 
-                                        <Button Grid.Column="1"
-                                                Text="工作"
-                                                Style="{StaticResource ChipButton}"
-                                                WidthRequest="52"
-                                                ToolTipProperties.Text="算工作：不计入娱乐时长"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppWorkCommand}"
-                                                CommandParameter="{Binding .}">
-                                            <Button.Triggers>
-                                                <DataTrigger TargetType="Button" Binding="{Binding IsWork}" Value="True">
-                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                                </DataTrigger>
-                                            </Button.Triggers>
-                                        </Button>
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding DurationText}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="11"
+                                                   VerticalOptions="Center"
+                                                   Margin="0,0,4,0" />
 
-                                        <Button Grid.Column="2"
-                                                Text="娱乐"
-                                                Style="{StaticResource ChipButton}"
-                                                WidthRequest="52"
-                                                ToolTipProperties.Text="算娱乐：计入娱乐时长，超时会提醒"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppEntertainmentCommand}"
-                                                CommandParameter="{Binding .}">
-                                            <Button.Triggers>
-                                                <DataTrigger TargetType="Button" Binding="{Binding IsEntertainment}" Value="True">
-                                                    <Setter Property="BackgroundColor" Value="{StaticResource WarnOrange}" />
-                                                    <Setter Property="BorderColor" Value="{StaticResource WarnOrange}" />
-                                                    <Setter Property="TextColor" Value="{StaticResource White}" />
-                                                </DataTrigger>
-                                            </Button.Triggers>
-                                        </Button>
+                                            <!-- 三选一：工作 / 娱乐 / 其他。高亮 = 当前生效的那一类
+                                                 （没手动标过的应用按名单 / 记录时快照归进三类之一）。 -->
+                                            <Button Grid.Column="2"
+                                                    Text="工作"
+                                                    Style="{StaticResource ChipButton}"
+                                                    WidthRequest="50"
+                                                    ToolTipProperties.Text="算工作：计入工作，不计入娱乐"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppWorkCommand}"
+                                                    CommandParameter="{Binding .}">
+                                                <Button.Triggers>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsWork}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
 
-                                        <Button Grid.Column="3"
-                                                Text="不算"
-                                                Style="{StaticResource ChipButton}"
-                                                WidthRequest="52"
-                                                ToolTipProperties.Text="不算：明确不管它。不计娱乐、不计工作，也不再问内置名单"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppNotCountedCommand}"
-                                                CommandParameter="{Binding .}">
-                                            <Button.Triggers>
-                                                <DataTrigger TargetType="Button" Binding="{Binding IsNotCounted}" Value="True">
-                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                                </DataTrigger>
-                                            </Button.Triggers>
-                                        </Button>
+                                            <Button Grid.Column="3"
+                                                    Text="娱乐"
+                                                    Style="{StaticResource ChipButton}"
+                                                    WidthRequest="50"
+                                                    ToolTipProperties.Text="算娱乐：记在娱乐里"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppEntertainmentCommand}"
+                                                    CommandParameter="{Binding .}">
+                                                <Button.Triggers>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsEntertainment}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{StaticResource WarnOrange}" />
+                                                        <Setter Property="BorderColor" Value="{StaticResource WarnOrange}" />
+                                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
 
-                                        <!-- 【2026-12-15 UI 瘦身】按钮文字改成「默认」：
-                                             "默认"= 没手动标过时按内置名单猜；
-                                             解释放在 tooltip 里（保留"按内置名单"的说法）。 -->
-                                        <Button Grid.Column="4"
-                                                Text="默认"
-                                                Style="{StaticResource ChipButton}"
-                                                WidthRequest="52"
-                                                ToolTipProperties.Text="默认：按内置名单猜（清掉手动选过的分类，回到没标过的状态）"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppFollowListCommand}"
-                                                CommandParameter="{Binding .}">
-                                            <Button.Triggers>
-                                                <DataTrigger TargetType="Button" Binding="{Binding IsFollowed}" Value="True">
-                                                    <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
-                                                </DataTrigger>
-                                            </Button.Triggers>
-                                        </Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                    </VerticalStackLayout>
-
-                </VerticalStackLayout>
-                </ScrollView>
+                                            <Button Grid.Column="4"
+                                                    Text="其他"
+                                                    Style="{StaticResource ChipButton}"
+                                                    WidthRequest="50"
+                                                    ToolTipProperties.Text="其他：不算工作也不算娱乐"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TimeViewModel}}, Path=SetAppOtherCommand}"
+                                                    CommandParameter="{Binding .}">
+                                                <Button.Triggers>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsOther}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </ScrollView>
 
                     <Button Grid.Row="1"
                             Text="关闭"

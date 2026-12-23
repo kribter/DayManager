@@ -65,9 +65,17 @@ public interface IItemStore
     /// <summary>
     /// 只把状态从「待办」标成「进行中」——不开计时、不写 StartedAt / RunningSince / ActualMinutes /
     /// WorkSegment；只放行 Pending，已在进行中原样返回，Done / Skipped / Abandoned 返回 null（不复活）。
-    /// 【2026-12-22 Q1】界面「标记为进行中」与 AI set_status in_progress 都走这里，不再走 SetStatusAsync(InProgress)。
+    /// 【2026-12-23 接回计时】「进行中 = 开始计时」：界面入口改走 <see cref="EnsureCountingAsync"/>；
+    /// 这个方法只作为 12-22 Q1 的旧口径保留（不再被计时入口调用）。
     /// </summary>
     Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// 确保正在计时（2026-12-23 接回）：「进行中」的统一入口。
+    /// Pending → InProgress + StartedAt/RunningSince + 开一段；暂停中 → 继续；已在计时 → 原样返回不重复开段；
+    /// Done / Skipped / Abandoned → null（不复活）；找不到 → null。
+    /// </summary>
+    Task<Item?> EnsureCountingAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>改期：挪到另一天（给具体几点=定点；只给日期=那天做完）。</summary>
     Task<Item?> RescheduleAsync(Guid id, DateOnly day, TimeSpan? time = null,

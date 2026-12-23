@@ -301,10 +301,11 @@ public partial class ItemViewModel : ObservableObject
     /// 状态照样是进行中，只是这会儿没在计时。
     /// 只看状态的话，暂停中的条目会被当成"正在计时"，于是继续往上加时间。
     /// </summary>
-    /// 【2026-12-19「朋友核心第一刀」】计时 / 先做 10 分钟先收起：
-    /// 界面上不再有走表的数字，也不再让 20 秒刷新器为旧数据空转。
-    /// 数据层（RunningSince / ActualMinutes）原样保留，以后接回把这里改回去即可。
-    public bool IsCounting => false;
+    /// 【2026-12-23 接回】计时 / 先做 10 分钟回来了：这里恢复旧判据。
+    /// 20 秒刷新器（MainViewModel.StartElapsedTicker）只看 IsCounting 的条目，
+    /// 界面上的「已进行 N 分钟」和「暂停 / 继续 / 启动」按钮文案也都由它驱动。
+    public bool IsCounting =>
+        _item.Status == ItemStatus.InProgress && _item.RunningSince is not null;
 
     /// <summary>是不是"开始过、但现在停着"。</summary>
     public bool IsPaused =>

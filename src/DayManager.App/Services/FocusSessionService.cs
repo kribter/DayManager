@@ -66,9 +66,32 @@ public sealed partial class FocusSessionService : ObservableObject, IDisposable
             return null;
         }
 
-        // 【2026-12-23 P2-6】旧入口也按 Q1 口径：只把状态标成进行中，不开表、不写计时字段。
-        // 旧 SetStatusAsync(InProgress) 会写 StartedAt/RunningSince 并开 WorkSegment，等于偷偷开始计时。
-        var updated = await _items.MarkInProgressOnlyAsync(id);
+        // 【2026-12-23 接回计时】点 10′ = 开始计时：统一走 EnsureCounting。
+        //   待办 → 进行中 + StartedAt/RunningSince + 开一段；
+        //   暂停中 → 继续（重设 RunningSince + 开一段）；
+        //   已在计时 → 原样不动（不重复开段）。
+        // 已了结 / 跳过返回 null：不复活，也不开这一轮（否则会有倒计时对着做不了的事走）。
+        var updated = await _items.EnsureCountingAsync(id);
+        if (updated is null)
+        {
+            // 【2026-12-23 补：昨天跳过又回来的条目】CanFocus 旧判据放行「Skipped 且非今天跳过」的 10′，
+            // 但 EnsureCounting 对 Skipped 一律不复活（AI / 菜单 / 日程前提醒 / /status 仍守这条）。
+            // 用户主动点 10′ 是明确的「我现在就要做这件事」——与点卡片走 ToggleStartPauseAsync
+            // 的旧语义对齐：回读确认它确实是 Skipped 才退回 ToggleStartPauseAsync 开始计时；
+            // Done / Abandoned（以及找不到、并发被改走）仍返回 null、不开轮。
+            var current = await _items.GetByIdAsync(id);
+            if (current is not { Status: ItemStatus.Skipped })
+            {
+                return null;
+            }
+
+            updated = await _items.ToggleStartPauseAsync(id);
+            if (updated is null || updated.Status != ItemStatus.InProgress || updated.RunningSince is null)
+            {
+                // 回读之后状态又被改成了别的（比如刚好被勾完成）：没真的开表就不开这一轮。
+                return null;
+            }
+        }
 
         var session = new FocusSession(id, title, minutes, _items, _notifier, _chat, _drafts, _clock);
         Sessions.Add(session);
@@ -82,6 +105,25 @@ public sealed partial class FocusSessionService : ObservableObject, IDisposable
         await session.EndAsync();
         Sessions.Remove(session);
         session.Dispose();
+    }
+
+    /// <summary>
+    /// 收掉这条任务的轮（如果它在走或者在「到点了」停着）：不触发到点、不碰任务的表。
+    ///
+    /// 【什么时候用】到点前任务被了结或暂停：勾完成 / 跳过 / 放弃 / 删除 / 卡片点暂停 /
+    /// 忘停保护自动停表（设计稿 §3.1）。这些路径已经把任务状态/表改好了，
+    /// 这里只负责把倒计时和通知撤掉，绝不再调用 ToggleStartPauseAsync。
+    ///
+    /// 【为什么可以没有轮】多数条目没点过 10′，调用方不用先查有没有；没有就是空操作。
+    /// </summary>
+    public void CancelForItem(Guid itemId)
+    {
+        foreach (var session in Sessions.Where(s => s.ItemId == itemId).ToList())
+        {
+            session.Cancel();
+            Sessions.Remove(session);
+            session.Dispose();
+        }
     }
 
     /// <summary>再来一轮（到点后「再来 10 分钟」）。</summary>

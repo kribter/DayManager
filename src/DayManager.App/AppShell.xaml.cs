@@ -24,6 +24,14 @@ public partial class AppShell : Shell
     {
         InitializeComponent();
 
+        // 【2026-12-23 晚：打开默认仍落「日程」，而且不能再靠"第一个可见 FlyoutItem"】
+        // 用户 12-23 20:4x 把导航改成 对话 → 日程 → 目标 → 时间 → 我 → 插件 → 设置：
+        // 对话挪到最前后，Shell 初始化时默认选中的第一个可见项是 ChatItem。
+        // 所以这里在 InitializeComponent 之后**显式**把启动页设成 ScheduleItem；
+        // 冷启动每次都会 new AppShell（App.CreateWindow），托盘恢复 / 通知点开走的也是同一个
+        // CurrentItem（或直接切到对应页），没有别处依赖"第一个 FlyoutItem 是日程"。
+        CurrentItem = ScheduleItem;
+
         // 详情页注册成"普通页面"而不是 FlyoutItem：它不占侧边栏的位置，
         // 但压进当前页的导航栈后自带返回按钮——进得去也出得来。
         Routing.RegisterRoute("ProjectDetailPage", typeof(ProjectDetailPage));
@@ -47,6 +55,9 @@ public partial class AppShell : Shell
     void OnNavSchedule(object? sender, TappedEventArgs e) => CurrentItem = ScheduleItem;
 
     void OnNavGoals(object? sender, TappedEventArgs e) => CurrentItem = GoalsItem;
+
+    // 2026-12-23 晚：时间页轻做回来，侧栏入口排在「目标」后、「我」前；同样只切 CurrentItem，保留页面实例（不重建）。
+    void OnNavTime(object? sender, TappedEventArgs e) => CurrentItem = TimeItem;
 
     void OnNavMe(object? sender, TappedEventArgs e) => CurrentItem = MeItem;
 
@@ -73,10 +84,11 @@ public partial class AppShell : Shell
     /// 【为什么不拿 Route 比】
     /// Shell 的 CurrentItem.CurrentItem 层级随"当前是 FlyoutItem 还是压栈的子页面"变化，
     /// 比 Route 要处理两三层；Title 是给人看的那个值，一直稳。
-    /// 2026-12-19 起「大任务」「时间」两项先收起（不在侧栏、FlyoutItem IsVisible=False）：
-    /// 它们不再参与高亮；就算被别处切到，也只是没有任何一项高亮，不会崩。
-    /// 2026-12-20 第二刀：默认 4 标签 = 日程 / 目标 / 对话 / 我；设置是底部齿轮（仍参与高亮）。
-    /// 2026-12-23 记忆轮：加「插件」独立入口（我 → 插件 → 设置齿轮，同一级）；高亮走同一套 SetNav（深浅色都跟主题）。
+    /// 2026-12-19 起「大任务」先收起（不在侧栏、FlyoutItem IsVisible=False）：不参与高亮；
+    /// 就算被别处切到，也只是没有任何一项高亮，不会崩。
+    /// 2026-12-23 晚：侧栏顺序 = 对话 / 日程 / 目标 / 时间 / 我 / 插件 / 设置（齿轮）；
+    /// 「时间」重新可见并参与高亮；设置是底部齿轮（仍参与高亮）。
+    /// 高亮走同一套 SetNav（深浅色都跟主题）。
     /// </summary>
     private void UpdateNavSelection()
     {
@@ -85,6 +97,7 @@ public partial class AppShell : Shell
         SetNav(NavChat, NavChatText, title == "对话");
         SetNav(NavSchedule, NavScheduleText, title == "日程");
         SetNav(NavGoals, NavGoalsText, title == "目标");
+        SetNav(NavTime, NavTimeText, title == "时间");
         SetNav(NavMe, NavMeText, title == "我");
         SetNav(NavPlugins, NavPluginsText, title == "插件");
         SetNav(NavSettings, NavSettingsText, title == "设置");

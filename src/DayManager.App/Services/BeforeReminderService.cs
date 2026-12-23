@@ -37,8 +37,9 @@ namespace DayManager.App.Services;
 /// 触发后：before 键置 "1"、delay 键清空（和原 MarkAttempted 行为一致）。
 ///
 /// 【按钮】
-///   - 开始：MarkInProgressOnlyAsync(id)——只把 Pending 标成 InProgress，不开表、不碰计时字段，
-///           也不复活已做完 / 已放弃 / 已跳过的条目；写 before="1"，发 ItemsChangedMessage 刷新界面。
+///   - 开始：EnsureCountingAsync(id)——开始计时（2026-12-23 接回）：Pending → InProgress + 开表；
+///           暂停中 → 继续；已在计时原样不动；也不复活已做完 / 已放弃 / 已跳过的条目；
+///           写 before="1"，发 ItemsChangedMessage 刷新界面。
 ///   - 推后 10 分钟：清 before，写 delay = now + 10 分钟（yyyy-MM-dd HH:mm，本地时间）。
 ///   - 点正文（Dismissed）：恢复窗口 → 切到日程页 → 打开那条的编辑弹窗（同原 OpenItemAsync）。
 ///
@@ -251,16 +252,16 @@ public sealed class BeforeReminderService : IDisposable
             {
                 case NoticeAction.Start:
                 {
-                    // 只把状态标成进行中：走 MarkInProgressOnlyAsync，不开表、不写计时字段；
-                    // InProgress 幂等；Done / Abandoned / Skipped 返回 null，旧通知不能把条目复活。
-                    // 因此也不需要先查 GetRunningAsync——InProgress 的条目本来就会被幂等放过。
+                    // 【2026-12-23 接回计时】「开始」= 开始计时（旧语义）：统一走 EnsureCounting。
+                    // 待办 → 进行中 + 开表；暂停中 → 继续；已在计时原样不动（不重复开段）；
+                    // Done / Abandoned / Skipped 返回 null，旧通知不能把条目复活。
                     try
                     {
-                        await _items.MarkInProgressOnlyAsync(itemId);
+                        await _items.EnsureCountingAsync(itemId);
                     }
                     catch (Exception ex)
                     {
-                        CrashLogger.Write("到点提醒：标记进行中", ex);
+                        CrashLogger.Write("到点提醒：开始计时", ex);
                     }
 
                     await _policy.SetAsync(BeforeKey(itemId), "1", PolicySource.User);

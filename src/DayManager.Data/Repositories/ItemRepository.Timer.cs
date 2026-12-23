@@ -225,6 +225,67 @@ public partial class ItemRepository
     }
 
     /// <summary>
+    /// 确保这条任务正在计时——「进行中 = 开始计时」的统一入口（2026-12-23 接回计时）。
+    ///
+    /// 【为什么所有「变成进行中」的入口都要走这里】
+    /// 12-22 Q1 曾把「进行中」改成只改状态（MarkInProgressOnlyAsync），因为当时计时收起了；
+    /// 12-23 把计时接回后，「进行中」恢复旧语义：进行中 = 开始过（表在走，或暂停过）。
+    /// 点 `10′`、⋯ 菜单「开始计时」、日程前提醒的「开始」、AI 的 set_status in_progress、
+    /// `/api/items/{id}/status` 都从这里进，口径只有一份，不会有的入口开表、有的只改状态。
+    ///
+    /// 【三种活状态分别做什么】
+    ///   Pending                   → InProgress + StartedAt ??= now + RunningSince = now + 开一段；
+    ///   InProgress 且表停着（暂停）→ 继续：重设 RunningSince = now + 开一段；
+    ///   InProgress 且表在走        → 什么都不改（不写库、不重复开段）。
+    /// 另外重新走表时把 AutoStoppedAt 清掉：那是「系统替我停的」痕迹，
+    /// 人又按下了开始，这条痕迹就过期了（同 ToggleStartPauseAsync 的旧语义）。
+    ///
+    /// 【为什么已了结 / 跳过返回 null】
+    /// 旧通知、旧菜单、AI 的动作可能晚到：Done / Skipped / Abandoned 的条目不能被复活。
+    /// 返回 null 由调用方决定怎么说（AI 报错、接口 409、界面不刷新）。
+    /// 找不到（含已软删，被全局过滤器挡掉）同样返回 null。
+    ///
+    /// 【不碰什么】ActualMinutes / CompletedAt / SkippedAt / AbandonedAt 一律不动；
+    /// 已在走的分支连 SaveChanges 都不调（版本号 / UpdatedAt 都不变）。
+    /// </summary>
+    public async Task<Item?> EnsureCountingAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null)
+        {
+            return null;
+        }
+
+        // 已了结 / 跳过的条目不复活；只放行待办与进行中（含暂停）。
+        if (item.Status is not (ItemStatus.Pending or ItemStatus.InProgress))
+        {
+            return null;
+        }
+
+        // 已在计时：原样返回，不写库、不开段——重复开段会把同一段时间记两次。
+        if (item.Status == ItemStatus.InProgress && item.RunningSince is not null)
+        {
+            return item;
+        }
+
+        var now = DateTimeOffset.Now;
+
+        item.Status = ItemStatus.InProgress;
+        // StartedAt 只写一次（首次开始，供启动延迟指标）；暂停后继续时不覆盖。
+        item.StartedAt ??= now;
+        // RunningSince 是"当前这一段"的起点：Pending 首开、暂停后继续都重设它。
+        item.RunningSince = now;
+        // 重新走表了，「系统替我停的」痕迹过期（与 ToggleStartPauseAsync 一致）。
+        item.AutoStoppedAt = null;
+
+        await OpenSegmentAsync(db, id, now, ct);
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    /// <summary>
     /// 启动 ↔ 暂停 来回切。
     ///
     /// 【暂停怎么表示：状态不动，只把 RunningSince 清空】

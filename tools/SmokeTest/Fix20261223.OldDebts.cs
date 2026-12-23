@@ -8,8 +8,9 @@
 //      只改标题 / 只改结束时刻 / 原样重存不误清；BeforeReminderRules 旧边界不回归。
 //   C. query_items status=skipped / abandoned：单日 / 日期范围 / 关键词（含关键词+日期）都能查到被藏起来的条目；
 //      普通状态（pending / done）与不带 status 的查询口径不变。
-//   D. 旧入口与旧文案/旧注释：FocusSessionService.StartAsync 只标进行中、FocusSession.EndAsync 不再反向开表、
-//      WindowsTray 托盘文案、AgentService.Helpers / MauiProgram / TimePage 里「它记的你」清零，及关键接线源码断言。
+//   D. 旧入口与旧文案/旧注释：FocusSessionService.StartAsync 走 EnsureCounting 开表（12-23 接回计时）、
+//      FocusSession.EndAsync 不再反向开表、WindowsTray 托盘文案、AgentService.Helpers / MauiProgram / TimePage
+//      里「它记的你」清零，及关键接线源码断言。
 //
 // 只引用 Api + Data + Core（不引用 App 类型）；App 侧用源码断言。临时库在 Path.GetTempPath()，不碰真库。
 
@@ -685,12 +686,19 @@ internal static class Fix20261223OldDebts
             string Src(string rel) => srcRoot is null ? string.Empty : ReadSource(srcRoot, rel);
             string Raw(string rel) => srcRoot is null ? string.Empty : ReadRaw(srcRoot, rel);
 
-            // ---- D1 FocusSessionService.StartAsync：只标进行中，不再 SetStatusAsync(InProgress) ----
+            // ---- D1 FocusSessionService.StartAsync：12-23 接回计时 = 走 EnsureCounting 开表 ----
+            // 补：CanFocus 旧判据放行「Skipped 且非今天跳过」的 10′，而 EnsureCounting 对 Skipped 一律不复活；
+            // 用户主动点 10′ 视为「我现在就要做」→ 回读确认确实是 Skipped 才回退 ToggleStartPauseAsync 开表，
+            // Done / Abandoned / 找不到仍 return null 不开轮。今天跳过的 CanFocus=false，走不到这里。
             var focusSvc = Src(Path.Combine("DayManager.App", "Services", "FocusSessionService.cs"));
-            C("D1 FocusSessionService.StartAsync 改走 _items.MarkInProgressOnlyAsync(id)（只改状态、不开表）；不再 SetStatusAsync(id, ItemStatus.InProgress)",
-                focusSvc.Contains("var updated = await _items.MarkInProgressOnlyAsync(id);")
-                && !focusSvc.Contains("SetStatusAsync(")
-                && !focusSvc.Contains("ToggleStartPauseAsync("),
+            C("12-23 D1 FocusSessionService.StartAsync 恢复开表：主路径 _items.EnsureCountingAsync(id)（待办→进行中+开表；暂停→继续）；仅回读确认 Status==Skipped（昨天跳过今天回来的 10′）才回退 ToggleStartPauseAsync 开表，Done/Abandoned/找不到仍 return null 不开轮；不再 MarkInProgressOnlyAsync / SetStatusAsync",
+                focusSvc.Contains("var updated = await _items.EnsureCountingAsync(id);")
+                && focusSvc.Contains("if (updated is null)")
+                && focusSvc.Contains("if (current is not { Status: ItemStatus.Skipped })")
+                && focusSvc.Contains("updated = await _items.ToggleStartPauseAsync(id);")
+                && focusSvc.Contains("if (updated is null || updated.Status != ItemStatus.InProgress || updated.RunningSince is null)")
+                && !focusSvc.Contains("MarkInProgressOnly")
+                && !focusSvc.Contains("SetStatusAsync("),
                 null);
 
             // ---- D2 FocusSession.EndAsync：没在计时就别 ToggleStartPause（否则会反向开表） ----
@@ -713,17 +721,18 @@ internal static class Fix20261223OldDebts
                 && !Regex.IsMatch(tray, "szTip\\s*=\\s*\"DayManager"),
                 null);
 
-            // ---- D4 旧词「它记的你」注释清零（3 个文件 4 行） ----
+            // ---- D4 旧词「它记的你」注释清零（3 个文件 4 行）；时间页重写后旧「记忆/做成的搬去我页」注释一并清掉 ----
             var helpersRaw = Raw(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
             var mauiRaw = Raw(Path.Combine("DayManager.App", "MauiProgram.cs"));
             var timeRaw = Raw(Path.Combine("DayManager.App", "TimePage.xaml"));
-            C("D4 旧词清零：AgentService.Helpers / MauiProgram / TimePage 不再含「它记的你」，recall_memory 注释改为搜「记忆」",
+            C("D4 旧词清零：AgentService.Helpers / MauiProgram / TimePage 不再含「它记的你」，recall_memory 注释改为搜「记忆」；时间页重写后旧「记忆/做成的搬到『我』页」注释已清、改为新时间账（应用排行）",
                 helpersRaw.Length > 0 && mauiRaw.Length > 0 && timeRaw.Length > 0
                 && !helpersRaw.Contains("它记的你") && !mauiRaw.Contains("它记的你") && !timeRaw.Contains("它记的你")
                 && helpersRaw.Contains("recall_memory：搜「记忆」")
                 && mauiRaw.Contains("「记忆」卡片读它")
-                && timeRaw.Contains("「记忆」「做成的」都搬到「我」页了")
-                && timeRaw.Contains("「记忆」与「做成的」已搬到「我」页"),
+                && !timeRaw.Contains("「记忆」「做成的」都搬到「我」页了")
+                && !timeRaw.Contains("「记忆」与「做成的」已搬到「我」页")
+                && timeRaw.Contains("应用排行"),
                 $"helpers={helpersRaw.Contains("它记的你")}; maui={mauiRaw.Contains("它记的你")}; time={timeRaw.Contains("它记的你")}");
 
             // ---- D5 关键接线：提醒键清理在四个仓储写入口；AgentService 隐藏状态走新查询 ----

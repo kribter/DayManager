@@ -184,6 +184,8 @@ public partial class MainViewModel
                 case MissedAction.Abandon:
                 {
                     await _itemRepository.SetStatusAsync(row.Id, ItemStatus.Abandoned);
+                    // 【2026-12-23 接回计时】放弃 = 了结：该条若还挂着 10 分钟轮就收掉，不说到点。
+                    _focus?.CancelForItem(row.Id);
                     break;
                 }
             }

@@ -188,6 +188,19 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
                         .AddArgument("action", "stop")
                         .AddArgument("app", appId));
             }
+            else if (kind == NoticeKind.FocusDone)
+            {
+                // 【2026-12-23 接回】先做 10 分钟到点：正文是这句 AI 写的收尾话。
+                // 左边「打开」= 去对话页读它（窗口还原 + 切 ChatPage）；右边「知道了」= 只收起。
+                // 旧版套了干预按钮「知道了 / 今天别再提」——"今天别再提"对一次到点收尾没有意义。
+                builder
+                    .AddButton(new AppNotificationButton("打开")
+                        .AddArgument("action", "open")
+                        .AddArgument("app", appId))
+                    .AddButton(new AppNotificationButton("知道了")
+                        .AddArgument("action", "dismiss")
+                        .AddArgument("app", appId));
+            }
             else
             {
                 // 【「等会儿」必须量化】（定稿：给选择，不给反问）
@@ -279,6 +292,7 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
                 "later30" => NoticeAction.Later30,
                 "stop" => NoticeAction.Stopped,
                 "open" => NoticeAction.Open,
+                "dismiss" => NoticeAction.Dismissed,
                 _ => NoticeAction.Dismissed
             }
             : NoticeAction.Dismissed;

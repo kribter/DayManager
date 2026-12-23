@@ -62,8 +62,10 @@
                         <RoundRectangle CornerRadius="10" />
                     </Border.StrokeShape>
                     <Border.GestureRecognizers>
-                        <!-- 2026-12-19：点卡片=开始/暂停计时 的入口已移除（计时先收起）。
+                        <!-- 2026-12-23 接回计时：点卡片任意处 = 启动 / 暂停 / 继续（旧版位置，排在左右滑之前）。
                              左滑完成 / 右滑跳过或撤销跳过 仍在。 -->
+                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
+                                              CommandParameter="{Binding .}" />
                         <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                     </Border.GestureRecognizers>
                     <!-- 左边那道 3px 竖条 + 内容。
@@ -503,10 +505,7 @@
              通知会滑走，而这一句正反馈恰恰要落在看得见的地方：
              做完的要有个收尾，没做完的要知道这 10 分钟算数。
              界面上留一块，用户什么时候回来都还在。 -->
-        <!-- 2026-12-19「朋友核心第一刀」：计时 / 先做 10 分钟先收起，这一行恒不显示
-             （FocusSessions 也保持为空；数据与计时服务仍保留，未删）。 -->
         <VerticalStackLayout Grid.Row="2"
-                             IsVisible="False"
                              Spacing="6"
                              BindableLayout.ItemsSource="{Binding FocusSessions}">
             <BindableLayout.ItemTemplate>
@@ -860,7 +859,9 @@
                                                                 BackgroundColor="{Binding StatusCardBackground}"
                                                                 Margin="{Binding RowPadding}">
                                                             <Border.GestureRecognizers>
-                                                                <!-- 2026-12-19：点卡片=开始/暂停计时 的入口已移除；左右滑仍在。 -->
+                                                                <!-- 2026-12-23 接回计时：点卡片 = 启动 / 暂停 / 继续（旧版位置）；左右滑仍在。 -->
+                                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}"
+                                                                                      CommandParameter="{Binding .}" />
                                                                 <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                                                             </Border.GestureRecognizers>
                                                             <Grid ColumnDefinitions="3,*,Auto" ColumnSpacing="8">

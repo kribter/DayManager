@@ -59,6 +59,10 @@ public sealed class LocalItemStore(ItemRepository items, DayClock clock) : IItem
     public Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default) =>
         items.MarkInProgressOnlyAsync(id, ct);
 
+    // 【2026-12-23 接回计时】「进行中 = 开始计时」的统一入口；转发给仓储，规则只在 Data 层一份。
+    public Task<Item?> EnsureCountingAsync(Guid id, CancellationToken ct = default) =>
+        items.EnsureCountingAsync(id, ct);
+
     public Task<Item?> RescheduleAsync(Guid id, DateOnly day, TimeSpan? time = null,
         CancellationToken ct = default) =>
         items.RescheduleAsync(id, day, time, ct);

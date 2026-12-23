@@ -186,6 +186,13 @@ public partial class MainViewModel
                 return;
             }
 
+            // 【2026-12-23 接回计时】到点前勾完成：该条在走的 10 分钟轮收掉，不说到点
+            // （设计稿 §3.1：别对着已经做完的事说「10 分钟到了」）。取消完成不需要收。
+            if (updated.Status == ItemStatus.Done)
+            {
+                _focus?.CancelForItem(item.Id);
+            }
+
             // 【2026-12-20 第二刀 A：勾完成顺手推进目标】
             // 这条日程如果正是某个 Active 目标的「下一段」（NextStepItemId），勾完成就要把它
             // 记进「已走过」并清掉下一段。必须在下面任何分支之前做：
@@ -276,6 +283,8 @@ public partial class MainViewModel
             }
 
             await _itemRepository.SetStatusAsync(item.Id, ItemStatus.Skipped, null);
+            // 跳过 = 今天不做：该条在走的 10 分钟轮收掉，不说到点。
+            _focus?.CancelForItem(item.Id);
             await LoadAsync();
         }
         catch (Exception ex)
@@ -303,6 +312,8 @@ public partial class MainViewModel
             }
 
             await _itemRepository.SetStatusAsync(item.Id, ItemStatus.Pending, null);
+            // 改回待办会把表停掉；该条若还挂着轮（例如别的入口改的状态），一并收掉。
+            _focus?.CancelForItem(item.Id);
             await LoadAsync();
         }
         catch (Exception ex)
@@ -340,7 +351,36 @@ public partial class MainViewModel
     /// 而且整页重建会把滚动位置扔回顶部——连着点几条时它就会一直跟你作对。
     /// </summary>
     [RelayCommand]
-    private Task ToggleStartPauseAsync(ItemViewModel item) => Task.CompletedTask;
+    private async Task ToggleStartPauseAsync(ItemViewModel item)
+    {
+        try
+        {
+            // 跳过 = 今天明确不做。要反悔请走「撤销跳过」，别从这一条暗渡陈仓。
+            if (SkippedItems.Contains(item))
+            {
+                return;
+            }
+
+            var updated = await _itemRepository.ToggleStartPauseAsync(item.Id);
+
+            if (updated is not null)
+            {
+                item.Update(updated);
+                UpdateSummary();
+
+                // 【2026-12-23 接回计时】手动点卡片暂停 = 这一轮收掉、不说到点（设计稿 §3.1）。
+                // 只有真的停在"进行中 + 表停着"才收；启动/继续不动轮。
+                if (updated.Status == ItemStatus.InProgress && updated.RunningSince is null)
+                {
+                    _focus?.CancelForItem(item.Id);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex);
+        }
+    }
 
     /// <summary>
     /// 右侧「更多」菜单：重命名 / 删除 / 改状态。

@@ -72,10 +72,11 @@ internal static class Fix20261223MemoryApp
             && plugins.Contains("以后这里会放每个插件：它能做什么、要什么权限、开没开。")
             && !plugins.Contains("<Button") && !plugins.Contains("装插件"));
 
-        C("A-05 DI：PluginsPage 已注册；DailyMemoryService 已注册；插件页/入口不影响其它主标签仍是 4 个 + 设置齿轮",
+        C("A-05 DI：PluginsPage 已注册；DailyMemoryService 已注册；插件页/入口不影响其它主标签仍在（对话 / 日程 / 目标 / 时间 / 我）+ 设置齿轮",
             program.Contains("AddTransient<PluginsPage>()") && program.Contains("AddSingleton<DailyMemoryService>()")
             && shell.Contains("x:Name=\"ScheduleItem\"") && shell.Contains("x:Name=\"GoalsItem\"")
             && shell.Contains("x:Name=\"ChatItem\"") && shell.Contains("x:Name=\"MeItem\"")
+            && shell.Contains("x:Name=\"TimeItem\"")
             && shell.Contains("OnNavSettings"));
 
         // ---------- ② 我页：只读摘要 + 三块 ----------
@@ -162,10 +163,10 @@ internal static class Fix20261223MemoryApp
             && program.Contains("AddSingleton<DailyMemoryService>()"));
 
         // ---------- ⑥ 没有顺手做不该做的 ----------
-        C("A-50 没顺手恢复旧功能：做成的 / 我是什么样 / 我设过的规矩 三卡仍 IsVisible=False；时间 / 大任务仍隐藏",
+        C("A-50 没顺手恢复旧功能：做成的 / 我是什么样 / 我设过的规矩 三卡仍 IsVisible=False；大任务仍隐藏；时间页本轮已按设计稿恢复可见（TimeItem 不再隐藏）",
             Regex.Matches(meXaml, "IsVisible=\"False\"").Count >= 3
             && meXaml.Contains("Text=\"做成的\"") && meXaml.Contains("Text=\"我设过的规矩\"")
-            && Regex.IsMatch(shell, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
+            && !Regex.IsMatch(shell, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
             && Regex.IsMatch(shell, @"<FlyoutItem x:Name=""ProjectsItem""[^>]*IsVisible=""False""")
             && !meXaml.Contains("它记的你"));
     }

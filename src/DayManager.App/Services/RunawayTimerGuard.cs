@@ -52,6 +52,13 @@ public sealed class RunawayTimerGuard : IDisposable
     /// <summary>托盘提示 / 窗口标题的出口。可空：没有托盘的平台上就是没有这一块。</summary>
     private readonly IWindowShell? _shell;
 
+    /// <summary>
+    /// 「先做 10 分钟」的轮：替用户停表时顺手把该条还挂着的轮收掉
+    /// （否则倒计时/「到点了」卡还会对着一条已经停掉的任务说话）。
+    /// 可空只是防御；它不依赖本类，构造上没有环（FocusSessionService → 仓储/通知/草稿，不看 guard）。
+    /// </summary>
+    private readonly FocusSessionService? _focus;
+
     /// <summary>每条正在计时的日程各自的进度。只存在内存里。</summary>
     /// <remarks>
     /// 【为什么"问过没有"不落库】
@@ -68,12 +75,14 @@ public sealed class RunawayTimerGuard : IDisposable
         ItemRepository items,
         UsageRepository usage,
         IInterventionNotifier? notifier = null,
-        IWindowShell? shell = null)
+        IWindowShell? shell = null,
+        FocusSessionService? focus = null)
     {
         _items = items;
         _usage = usage;
         _notifier = notifier;
         _shell = shell;
+        _focus = focus;
 
         if (_notifier is not null)
         {
@@ -168,6 +177,7 @@ public sealed class RunawayTimerGuard : IDisposable
                     _watches.Remove(item.Id);
 
                     _notifier?.Clear(NoticePrefix + item.Id);
+                    CancelFocus(item.Id);
 
                     // 界面上那一行得立刻变：卡片还写着"进行中"的话，
                     // 他会以为自己没停，接着在那儿放着。
@@ -200,6 +210,7 @@ public sealed class RunawayTimerGuard : IDisposable
                     {
                         await _items.AutoPauseAsync(item.Id, RunawayDecider.AutoStopAt(ctx));
                         _watches.Remove(item.Id);
+                        CancelFocus(item.Id);
                         NotifyItemsChanged();
                     }
 
@@ -275,6 +286,7 @@ public sealed class RunawayTimerGuard : IDisposable
                     case NoticeAction.Stopped:
                         await _items.AutoPauseAsync(itemId, now);
                         _watches.Remove(itemId);
+                        CancelFocus(itemId);
                         NotifyItemsChanged();
                         break;
 
@@ -295,6 +307,20 @@ public sealed class RunawayTimerGuard : IDisposable
         // 从定时器/线程池线程直接改，异常会被静默吞掉，表现是"界面一动不动"。
         MainThread.BeginInvokeOnMainThread(
             () => WeakReferenceMessenger.Default.Send(new ItemsChangedMessage()));
+    }
+
+    /// <summary>
+    /// 收掉某条的 10 分钟轮。本类的调用点都在定时器回调 / Task.Run 的线程池线程上，
+    /// 而会话集合绑定在界面、倒计时用的是 Dispatcher 计时器——必须回主线程做。
+    /// </summary>
+    private void CancelFocus(Guid itemId)
+    {
+        if (_focus is null)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() => _focus.CancelForItem(itemId));
     }
 
     public void Dispose()

@@ -2907,9 +2907,11 @@ Console.WriteLine("=== 33. 三根轴：形态 / 容器 / 完成方式 / 判成�
     Check("提示词不再有容器段（大任务/阶段已收起）", !agentSrc33.Contains("阶段性目标（容器）"));
     Check("离线兜底读 Core 判据，不再只靠 StartAt 猜",
         picker33.Contains("ItemAxes.CanNudge"));
-    Check("界面不再给容器/守住类 10 分钟入口（计时收起：CanFocus 恒 false；Core 判据仍在）",
-        itemVmSrc33.Contains("CanFocus = false")
-        && !itemVmSrc33.Contains("CanFocus = ItemAxes.IsLeaf"));
+    Check("界面恢复给叶子/非守住类 10 分钟入口（CanFocus 走 ItemAxes 判据；容器/守住类/已了结/今天跳过不给）",
+        itemVmSrc33.Contains("CanFocus = ItemAxes.IsLeaf(_item)")
+        && itemVmSrc33.Contains("_item.VerdictMode != VerdictMode.Never")
+        && itemVmSrc33.Contains("_item.Status is ItemStatus.Pending or ItemStatus.Skipped or ItemStatus.InProgress")
+        && itemVmSrc33.Contains("!(_item.Status is ItemStatus.Skipped && _isSkippedToday)"));
     Check("迁移含历史回填，且明说定段回填 0 条",
         migrations33.Contains("UPDATE items SET Shape = 1")
         && migrations33.Contains("定段回填 0 条"));
@@ -4796,14 +4798,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         notifier60.Contains("\"keep\"") && notifier60.Contains("\"stop\""));
 
     var maui60 = Read60(Path.Combine("DayManager.App", "MauiProgram.cs"));
-    Check("忘停保护已停：类/注册/方法保留，但 CreateMauiApp 不再调 StartRunawayGuard",
-        maui60.Contains("RunawayTimerGuard") && !maui60.Contains("StartRunawayGuard(app.Services)"));
+    Check("忘停保护恢复启动：CreateMauiApp 调 StartRunawayGuard(app.Services)（类/注册/方法都在）",
+        maui60.Contains("RunawayTimerGuard") && maui60.Contains("StartRunawayGuard(app.Services)"));
 
     var skin60 = Read60(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
-    Check("卡片不再写超时自动停 / 已进行 / 累计（计时收起；副标题不再走表）",
-        !skin60.Contains("超时自动停在 {autoStopped:HH:mm}")
-        && !skin60.Contains("已进行 {elapsed} 分钟")
-        && !skin60.Contains("累计 {elapsed} 分钟"));
+    Check("卡片恢复写超时自动停 / 已进行 / 累计（计时接回；副标题重新走表）",
+        skin60.Contains("超时自动停在 {autoStopped:HH:mm}")
+        && skin60.Contains("已进行 {elapsed} 分钟")
+        && skin60.Contains("累计 {elapsed} 分钟"));
 }
 
 // ===== 第 61 节：每天一份数据库备份 =====
@@ -6080,7 +6082,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // 只查绑定：注释里提到"搬到哪了"是正常的（那是有意的说明）。
     Check("时间页不再显示画像/变化",
         !timeXaml79.Contains("ProfileRows") && !timeXaml79.Contains("TrendRows"));
-    Check("时间页仍保留时间账（环图/用在哪）", timeXaml79.Contains("时间分配"));
+    Check("时间页仍保留时间账（今天 / 这周两档 + 总时长 / 分类 / 应用排行）",
+        timeXaml79.Contains("今天") && timeXaml79.Contains("这周")
+        && timeXaml79.Contains("分类") && timeXaml79.Contains("应用排行"));
 
     var vm79 = src79 is null ? "" : ReadSource(src79, Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
     var load79At = vm79.IndexOf("private async Task LoadMePageAsync()", StringComparison.Ordinal);
@@ -6535,12 +6539,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
 // ===== 第 86 节：旧 bug 清单里已拍板的三组（2026-12-05）=====
 // 用户拍板：① 跳过段不允许启动、常驻项跳过 = 当天收起；
-// ② 应用名单四态（工作/娱乐/不算/跟随名单）；③ 娱乐口径统一。
+// ② 应用归类（12-23 起 UI 三选一：工作/娱乐/其他，Core 的 AppKind.Neutral = 其他；旧「不算/跟随名单」两键已并掉）；③ 娱乐口径统一。
 {
     // ---- ① 三态分类：null 问名单、显式 Neutral 听用户的 ----
     Check("没标记（null）才问内置名单",
         EntertainmentApps.Classify("bilibili", null) == AppKind.Entertainment);
-    Check("用户标成「不算」就不再问名单",
+    Check("用户标成「其他」（Core 的 AppKind.Neutral，旧称「不算」）就不再问名单",
         EntertainmentApps.Classify("bilibili", AppKind.Neutral) == AppKind.Neutral);
     Check("手动工作 / 娱乐仍然压过名单",
         EntertainmentApps.Classify("bilibili", AppKind.Work) == AppKind.Work
@@ -6574,33 +6578,41 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         tracker86.Contains("EntertainmentApps.Classify"));
 
     var usageRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
-    Check("汇总：规则里的「不算」不再被名单翻回来",
+    Check("汇总：规则里的「其他」（Neutral）不再被名单翻回来",
         usageRepo86.Contains("marked == AppKind.Entertainment"));
     Check("汇总：没规则仍按会话快照（历史不追溯）",
         usageRepo86.Contains("return recordedAsFun;"));
 
-    var vmHelpers86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"));
-    Check("环图/徽章读同一份「算不算」，不再各自问名单",
-        vmHelpers86.Contains("app.IsEntertainment"));
+    Check("分类/排行/标记读同一份归类（快照兜底 app.IsEntertainment 在 UsageReport.ResolveKind，不再各自问名单）",
+        usageRepo86.Contains("app.IsEntertainment") && usageRepo86.Contains("ResolveKind"));
 
     var vm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
-    Check("应用名单有四态命令", vm86.Contains("SetAppNotCountedAsync") && vm86.Contains("SetAppFollowListAsync"));
+    Check("应用归类三选一命令：SetAppWorkAsync / SetAppEntertainmentAsync / SetAppOtherAsync；旧的「不算 / 跟随名单」命令已删",
+        vm86.Contains("SetAppWorkAsync") && vm86.Contains("SetAppEntertainmentAsync") && vm86.Contains("SetAppOtherAsync")
+        && !vm86.Contains("SetAppNotCountedAsync") && !vm86.Contains("SetAppFollowListAsync"));
 
     var ruleRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "AppRuleRepository.cs"));
-    Check("「跟随名单」= 删规则，而不是写一条中性",
-        ruleRepo86.Contains("public async Task<bool> ClearAsync"));
+    Check("归类三选一不再用「跟随名单」：VM 不再有 SetAppFollowList；仓储旧能力 ClearAsync 保留",
+        ruleRepo86.Contains("public async Task<bool> ClearAsync") && !vm86.Contains("SetAppFollowList"));
 
     var timeXaml86 = Read86(Path.Combine("DayManager.App", "TimePage.xaml"));
-    Check("名单浮层真的摆出了四个按钮",
-        timeXaml86.Contains("SetAppNotCountedCommand") && timeXaml86.Contains("SetAppFollowListCommand")
-        && timeXaml86.Contains("Text=\"不算\"") && timeXaml86.Contains("Text=\"默认\""));
+    Check("应用归类浮层真的摆出了三选一按钮（工作 / 娱乐 / 其他），旧「不算 / 默认」两键已删",
+        timeXaml86.Contains("SetAppWorkCommand") && timeXaml86.Contains("SetAppEntertainmentCommand")
+        && timeXaml86.Contains("SetAppOtherCommand")
+        && timeXaml86.Contains("Text=\"工作\"") && timeXaml86.Contains("Text=\"娱乐\"") && timeXaml86.Contains("Text=\"其他\"")
+        && !timeXaml86.Contains("SetAppNotCountedCommand") && !timeXaml86.Contains("SetAppFollowListCommand")
+        && !timeXaml86.Contains("Text=\"不算\"") && !timeXaml86.Contains("Text=\"默认\""));
 
     // ---- 跳过段：不许启动 + 勾完成不重复 + 能撤销 ----
     var mainPaging86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
-    Check("启动计时入口整体收起（ToggleStartPauseAsync / StartFocusAsync 均为 no-op，跳过段不再需要单独兜底）",
-        mainPaging86.Contains("private Task ToggleStartPauseAsync(ItemViewModel item) => Task.CompletedTask;")
-        && Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"))
-            .Contains("private Task StartFocusAsync(ItemViewModel item) => Task.CompletedTask;"));
+    var mainFocus86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"));
+    Check("启动计时入口恢复真实现（ToggleStartPause → 仓储 ToggleStartPauseAsync；StartFocus → FocusSessionService.StartAsync）；跳过的条目仍不给启动（SkippedItems 直接 return）",
+        mainPaging86.Contains("private async Task ToggleStartPauseAsync(ItemViewModel item)")
+        && mainPaging86.Contains("if (SkippedItems.Contains(item))")
+        && mainPaging86.Contains("var updated = await _itemRepository.ToggleStartPauseAsync(item.Id);")
+        && mainPaging86.Contains("CancelForItem")
+        && mainFocus86.Contains("private async Task StartFocusAsync(ItemViewModel item)")
+        && mainFocus86.Contains("var updated = await _focus.StartAsync(item.Id, item.Title);"));
     Check("跳过项勾完成走整页重查（不再同时挂两段）",
         mainPaging86.Contains("var wasSkipped = SkippedItems.Contains(item);"));
 
@@ -6610,12 +6622,15 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var actions86 = Read86(Path.Combine("DayManager.App", "Services", "ItemActionService.cs"));
     Check("跳过之后有明确的撤销入口", actions86.Contains("撤销跳过（改回待办）"));
-    Check("跳过项的「10 分钟」也不给（计时收起：CanFocus 恒 false，不再需要单独兜底）",
-        Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs")).Contains("CanFocus = false")
-        && !Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
+    Check("跳过项的「10 分钟」也不给（CanFocus 恢复旧判据，今天跳过的单独兜底）",
+        Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs")).Contains("CanFocus = ItemAxes.IsLeaf(_item)")
+        && Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
             .Contains("&& !(_item.Status is ItemStatus.Skipped && _isSkippedToday)"));
-    Check("跳过项的 ⋯ 菜单不给「标记为进行中」（第三个入口）",
-        actions86.Contains("!item.IsSkippedToday"));
+    Check("跳过项的 ⋯ 菜单不给「开始计时」（第三个入口：只给 Pending 的非容器条目；旧「标记为进行中」已改名）",
+        actions86.Contains("private const string MenuStartCounting = \"开始计时\";")
+        && actions86.Contains("!isContainer && item.Item.Status == ItemStatus.Pending")
+        && !actions86.Contains("choices.Add(\"标记为进行中\")")
+        && !actions86.Contains("case \"标记为进行中\":"));
 
     // 【2026-12-05 三次确认】用户否掉了"行内加⋯菜单"（太重），改成：
     // 跳过是右滑出去的，撤销就是**再右滑一次**。入口对称，不用记第二个按钮。
@@ -6641,7 +6656,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     // ---- 顺手扫尾的几条（旧 issue 第 4 / 7.2 / 7.3 / 7.5 / 7.7）----
     var timeVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
-    Check("时间页跨日界会跟着翻到新的一天（只对本来在看今天的人）",
+    Check("时间页跨日界 / 跨周一自动跟到新的区间（FollowTodayIfFollowing + _clock.Today 仍在；刷新按当下现算区间）",
         timeVm86.Contains("FollowTodayIfFollowing") && timeVm86.Contains("_clock.Today"));
     Check("时间页的自动刷新能停能重启（不再是死代码）",
         timeVm86.Contains("_autoRefreshStarted = false;"));
@@ -6650,11 +6665,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("时间页离开时退订并停表",
         timePageCs86.Contains("OnDisappearing") && timePageCs86.Contains("StopAutoRefresh"));
 
-    Check("应用名单浮层点外面能关（遮罩是独立元素，不是嵌套手势）",
+    Check("应用归类浮层点外面能关（遮罩是独立元素，不是嵌套手势）",
         timeXaml86.Contains("CloseAppRulesCommand") && timeXaml86.Contains("<BoxView Color=\"#66000000\">"));
 
-    var donut86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Donut.cs"));
-    Check("环图三段加起来不超过总计", donut86.Contains("Math.Min(entertainment"));
+    Check("分类三段（工作/娱乐/其他）合计 = 总时长：Math.Min(entertainment 上限在 UsageReport.SplitCategories；旧 TimeViewModel.Donut.cs 已删",
+        usageRepo86.Contains("Math.Min(entertainment")
+        && src86 is not null && !File.Exists(Path.Combine(src86, "DayManager.App", "ViewModels", "TimeViewModel.Donut.cs")));
 
     Check("折叠着加新任务会自动展开今日待办",
         mainPaging86.Contains("if (!IsTodayExpanded)"));
@@ -6673,8 +6689,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var titlebar86 = Read86(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsTitleBar.cs"));
     Check("标题栏诊断只记一次，不再刷屏", titlebar86.Contains("_overwriteLogged"));
 
-    Check("环图只在分段真变时重挂 Drawable（不再每 20 秒闪一下）",
-        timePageCs86.Contains("previous[i].Item1") || timePageCs86.Contains("DonutChart.Invalidate"));
+    Check("时间页不再挂环图（页面 / code-behind 不再引用 DonutChart / DonutSegments）",
+        !timePageCs86.Contains("DonutChart") && !timeXaml86.Contains("DonutChart")
+        && !timeXaml86.Contains("DonutSegments"));
 }
 
 // ===== 第 87 节：2026-12-12 减法 / 补闸门（交接单-2026-12-12）=====
@@ -6824,16 +6841,19 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
             .Contains("CollapsedCount = 5"));
 
     var timeXaml87 = Read87(Path.Combine("DayManager.App", "TimePage.xaml"));
-    Check("时间页大数字有说明了（什么叫有记录的时间）",
+    var timeVm87 = Read87(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    var usageRepo87 = Read87(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    Check("时间页大数字有说明了（tooltip 里说清什么叫「有记录的时间」）",
         timeXaml87.Contains("有记录的时间"));
-    Check("娱乐时长直接显示，不再点「看看娱乐时长」",
-        !timeXaml87.Contains("EntertainmentToggleText")
-        && Read87(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"))
-            .Contains("IsEntertainmentShown { get; set; } = true;"));
+    Check("娱乐不再单列（在分类里）：旧「看看娱乐时长」开关 / EntertainmentToggleText / IsEntertainmentShown 已删，归类入口改叫「应用归类」",
+        !timeXaml87.Contains("EntertainmentToggleText") && !timeXaml87.Contains("看看娱乐时长")
+        && !timeVm87.Contains("IsEntertainmentShown") && !timeVm87.Contains("EntertainmentText")
+        && timeXaml87.Contains("应用归类"));
 
-    Check("「用在哪」过滤掉不到 1 分钟的噪声",
-        Read87(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"))
-            .Contains("a.Seconds >= 60"));
+    Check("应用排行过滤掉不到 1 分钟的噪声：UsageReport.BuildRanking 里 a.Seconds >= ShortAppThresholdSeconds（= 60），前 5 + 其余合并",
+        usageRepo87.Contains("ShortAppThresholdSeconds = 60")
+        && usageRepo87.Contains("a.Seconds >= ShortAppThresholdSeconds")
+        && usageRepo87.Contains("BuildRanking"));
 }
 
 // ===== 第 88 节：起身提醒「再坐 30 分钟」用了不同阈值（交接单 12-14 P0-7）=====
@@ -7457,11 +7477,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("项目组头强化、去掉蓝框（中性浅底 + 色条 + 加粗大字）",
         mainXaml90.Contains("走查 #4") && mainXaml90.Contains("BackgroundColor=\"{AppThemeBinding Light=#F7F9FC, Dark=#1B1B1B}\"")
         && mainXaml90.Contains("FontSize=\"16\""));
-    Check("图标按钮补 tooltip（翻页 / 展开收起 / 时间页翻段）",
+    Check("图标按钮补 tooltip（前一天 / 后一天 / 展开收起）；时间页翻段已随翻页去掉（往前/往后翻一段不再出现）",
         mainXaml90.Contains("ToolTipProperties.Text=\"前一天\"") && mainXaml90.Contains("ToolTipProperties.Text=\"后一天\"")
         && mainXaml90.Contains("ToolTipProperties.Text=\"展开 / 收起\"")
-        && Read90(Path.Combine("DayManager.App", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往前翻一段\"")
-        && Read90(Path.Combine("DayManager.App", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往后翻一段\""));
+        && !Read90(Path.Combine("DayManager.App", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往前翻一段\"")
+        && !Read90(Path.Combine("DayManager.App", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往后翻一段\""));
 
     try { File.Delete(dbFile90); } catch { }
 }
@@ -7714,27 +7734,35 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && meCmd92.Contains("\"以后别再记这类\"")
         && meCmd92.Contains("AddMemoryExclusionAsync") && meCmd92.Contains("DismissMemoryAsync"));
 
-    // ---------- 时间页：A3 + B4 + B3 ----------
+    // ---------- 时间页（12-23 轻做）：今天 / 这周两档 + 总时长 / 分类 / 应用排行；旧四档翻页环图趋势画像都已去掉 ----------
     var time92 = Read92(Path.Combine("DayManager.App", "TimePage.xaml"));
     var timeVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
     var timeHelps92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"));
+    var usage92 = Read92(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
 
-    Check("时间页：页头交给 Shell；「按小时」「标记」「跟随」和行内按钮都已去掉",
+    Check("时间页：页头交给 Shell；只剩今天 / 这周两档 + 总时长 / 分类 / 应用排行；旧「按小时 / 标记 / 跟随 / 默认」、四档翻页、环图、趋势、画像都已去掉",
         !time92.Contains("Shell.NavBarIsVisible") && time92.Contains("Title=\"时间\"")
+        && time92.Contains("今天") && time92.Contains("这周")
+        && time92.Contains("分类") && time92.Contains("应用归类") && time92.Contains("应用排行")
         && !time92.Contains("按小时") && !time92.Contains("ChartCaption")
-        && !time92.Contains("标记") && !time92.Contains("MarkAppCommand") && !time92.Contains("CanMark")
-        && !time92.Contains("Text=\"跟随\"") && time92.Contains("Text=\"默认\""));
-    Check("时间页：口径说明压短 + 完整句进 tooltip；「其中任务计时」只在和总时长不等时显示；0% 改「不到 1%」",
-        time92.Contains("只算屏幕前 + 按了计时的时间。") && time92.Contains("没开电脑")
-        && timeVm92.Contains("其中任务计时") && timeVm92.Contains("range.WorkSeconds != range.AccountedSeconds")
-        && timeHelps92.Contains("BuildEntertainmentText") && timeHelps92.Contains("不到 1%")
-        && !timeHelps92.Contains("占有记录时间的") && !timeHelps92.Contains("0%"));
-    Check("时间页：应用行前 5 个 + 其余一行；名单浮层说明一句；「跟随」→「默认」",
-        timeHelps92.Contains("const int TopCount = 5;")
-        && timeHelps92.Contains("其余 {rest.Count} 个应用 · ")
+        && !time92.Contains("MarkAppCommand") && !time92.Contains("CanMark") && !time92.Contains("Text=\"标记\"")
+        && !time92.Contains("Text=\"跟随\"") && !time92.Contains("Text=\"默认\"")
+        && !time92.Contains("往前翻一段") && !time92.Contains("往后翻一段")
+        && !time92.Contains("DonutChart") && !time92.Contains("TrendRows") && !time92.Contains("ProfileRows")
+        && !timeVm92.Contains("PrevCommand") && !timeVm92.Contains("NextCommand") && !timeVm92.Contains("CanGoNext"));
+    Check("时间页：新口径句 + tooltip 完整句；「其中任务计时」仅当任务计时 > 0 且 ≠ 总时长；非零但 <1% 写「不到 1%」",
+        time92.Contains("只算屏幕前 + 按了计时的时间；连续 3 分钟没操作不算。") && time92.Contains("没开电脑")
+        && time92.Contains("TaskTimeNoteText") && time92.Contains("HasTaskTimeNote")
+        && usage92.Contains("其中任务计时")
+        && usage92.Contains("range.WorkSeconds <= 0 || range.WorkSeconds == range.AccountedSeconds")
+        && usage92.Contains("BuildTaskTimeNote") && usage92.Contains("FormatPercent") && usage92.Contains("不到 1%"));
+    Check("时间页：应用排行前 5 个 + 其余一行（零头不丢）；归类浮层三选一说明一句（旧「环图、娱乐时长和 AI 都按这里算」已换）",
+        usage92.Contains("BuildRanking") && usage92.Contains("TopAppCount = 5") && usage92.Contains("topCount = TopAppCount")
+        && usage92.Contains("其余 {rest.Count} 个应用 · ")
         && time92.Contains("IsVisible=\"{Binding HasDuration}\"")
-        && time92.Contains("环图、娱乐时长和 AI 都按这里算。")
-        && time92.Contains("默认：按内置名单猜"));
+        && time92.Contains("「娱乐」记在娱乐里；「其他」= 不算工作也不算娱乐。")
+        && time92.Contains("其他 = 没标成工作 / 娱乐的应用")
+        && !time92.Contains("环图、娱乐时长和 AI 都按这里算。"));
 
     // ---------- 对话 + 错误文案：A6 ----------
     var chat92 = Read92(Path.Combine("DayManager.App", "ChatPage.xaml"));
@@ -8666,16 +8694,39 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // ---------- UI / 后台服务收起（按最终 App 源码） ----------
     var shell95 = Text95(Path.Combine("DayManager.App", "AppShell.xaml"));
     var shellCs95 = Text95(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
-    Check("侧栏只留 对话 / 日程 / 我 / 设置：自定义侧栏已删 大任务 / 时间 两项",
-        shell95.Contains("NavChat") && shell95.Contains("NavSchedule")
-        && shell95.Contains("NavMe") && shell95.Contains("NavSettings")
-        && !shell95.Contains("x:Name=\"NavProjects\"") && !shell95.Contains("x:Name=\"NavTime\"")
-        && !shell95.Contains("Tapped=\"OnNavProjects\"") && !shell95.Contains("Tapped=\"OnNavTime\"")
-        && !shellCs95.Contains("OnNavProjects") && !shellCs95.Contains("OnNavTime"));
-    Check("大任务 / 时间两个 FlyoutItem 仍注册、但 IsVisible=False（页面 / 路由保留）",
-        Regex.IsMatch(shell95, @"<FlyoutItem x:Name=""ProjectsItem""[^>]*IsVisible=""False""")
-        && Regex.IsMatch(shell95, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
-        && shell95.Contains("Route=\"ProjectsPage\"") && shell95.Contains("Route=\"TimePage\""));
+    var shellCode95 = CodeOnly95(shellCs95);
+    Check("侧栏 7 项按新顺序：对话 → 日程 → 目标 → 时间 → 我 → 插件 → 设置（对话最前、时间在我前）；大任务入口仍不露出",
+        shell95.Contains("x:Name=\"NavChat\"") && shell95.Contains("x:Name=\"NavSchedule\"")
+        && shell95.Contains("x:Name=\"NavGoals\"") && shell95.Contains("x:Name=\"NavTime\"")
+        && shell95.Contains("x:Name=\"NavMe\"") && shell95.Contains("x:Name=\"NavPlugins\"")
+        && shell95.Contains("x:Name=\"NavSettings\"")
+        && shell95.IndexOf("x:Name=\"NavChat\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavSchedule\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavSchedule\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavGoals\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavGoals\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavTime\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavTime\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavMe\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavMe\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavPlugins\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavPlugins\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavSettings\"", StringComparison.Ordinal)
+        && !shell95.Contains("x:Name=\"NavProjects\"") && !shell95.Contains("Tapped=\"OnNavProjects\"")
+        && !shellCs95.Contains("OnNavProjects"));
+    Check("FlyoutItem：时间恢复可见（TimeItem 不再 IsVisible=False、Route=TimePage）；大任务仍隐藏但路由保留；顺序 对话→日程→目标→时间→我→插件→设置",
+        !Regex.IsMatch(shell95, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
+        && Regex.IsMatch(shell95, @"<FlyoutItem x:Name=""ProjectsItem""[^>]*IsVisible=""False""")
+        && shell95.Contains("Route=\"TimePage\"") && shell95.Contains("Route=\"ProjectsPage\"")
+        && shell95.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"GoalsItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"GoalsItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"TimeItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"TimeItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"SettingsItem\"", StringComparison.Ordinal));
+    Check("时间 / 插件侧栏点击与高亮接回：OnNavTime → CurrentItem = TimeItem、SetNav(NavTime, …)；OnNavPlugins 保留",
+        shellCs95.Contains("void OnNavTime") && shellCs95.Contains("CurrentItem = TimeItem;")
+        && shellCs95.Contains("SetNav(NavTime, NavTimeText, title == \"时间\");")
+        && shellCs95.Contains("void OnNavPlugins") && shellCs95.Contains("CurrentItem = PluginsItem;")
+        && shellCs95.Contains("SetNav(NavPlugins, NavPluginsText, title == \"插件\");"));
+    Check("打开默认仍落日程：显式设 CurrentItem = ScheduleItem（在 InitializeComponent 之后；不再靠第一个可见 FlyoutItem——现在第一位是对话）",
+        shellCode95.Contains("CurrentItem = ScheduleItem;")
+        && shellCode95.IndexOf("CurrentItem = ScheduleItem;", StringComparison.Ordinal) > shellCode95.IndexOf("InitializeComponent();", StringComparison.Ordinal)
+        && shellCode95.IndexOf("CurrentItem = ScheduleItem;", StringComparison.Ordinal) < shellCode95.IndexOf("Routing.RegisterRoute(\"ProjectDetailPage\"", StringComparison.Ordinal));
 
     var me95 = Text95(Path.Combine("DayManager.App", "MePage.xaml"));
     var meVm95 = Read95(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs"));
@@ -8721,28 +8772,36 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var paging95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
     var load95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"));
     var missed95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Missed.cs"));
-    Check("卡片 Tap 不再绑 ToggleStartPauseCommand（左右滑保留）",
-        !main95.Contains("ToggleStartPauseCommand") && main95.Contains("OnCardPanUpdated")
-        && main95.Contains("PanGestureRecognizer"));
-    Check("计时行 / FocusSessions 隐藏且集合恒空；CanFocus / IsCounting 恒 false",
-        HiddenWithin95(main95, "{Binding FocusSessions}", 20) && main95.Contains("FocusSessions")
-        && focus95.Contains("FocusSessions => _noFocusSessions;")
-        && skin95.Contains("CanFocus = false;") && itemVm95.Contains("IsCounting => false;"));
+    Check("卡片 Tap 恢复绑 ToggleStartPauseCommand（今天清单 + 常驻带两处；左右滑保留）",
+        Regex.Matches(main95, "ToggleStartPauseCommand").Count >= 2
+        && main95.Contains("OnCardPanUpdated") && main95.Contains("PanGestureRecognizer")
+        && main95.Contains("Path=StartFocusCommand"));
+    Check("计时行恢复显示 / FocusSessions 恢复真实会话集合；CanFocus / IsCounting 恢复旧判据（不再恒 false）",
+        !HiddenWithin95(main95, "{Binding FocusSessions}", 20) && main95.Contains("FocusSessions")
+        && focus95.Contains("FocusSessions => _focus?.Sessions ?? _noFocusSessions;")
+        && skin95.Contains("CanFocus = ItemAxes.IsLeaf(_item)")
+        && !skin95.Contains("CanFocus = false")
+        && itemVm95.Contains("_item.Status == ItemStatus.InProgress && _item.RunningSince is not null")
+        && !itemVm95.Contains("IsCounting => false;"));
     Check("未排 / 超载 / 到点没动 入口全部 IsVisible=False；大任务分组也不再露出",
         !main95.Contains("IsVisible=\"{Binding HasUnplaced}\"")
         && !main95.Contains("IsVisible=\"{Binding IsOverloaded}\"")
         && !main95.Contains("IsVisible=\"{Binding HasMissedStart}\"")
         && !main95.Contains("IsVisible=\"{Binding IsMissedOpen}\"")
         && HiddenWithin95(main95, "{Binding ProjectGroups}", 20)
-        && Regex.Matches(main95, "IsVisible=\"False\"").Count >= 6);
+        && Regex.Matches(main95, "IsVisible=\"False\"").Count == 5);
     Check("ItemViewModel.Skin：IsUnscheduled 恒 false；未排判据仍留在 Core",
         skin95.Contains("IsUnscheduled = false;")
         && !skin95.Contains("DayLoadCalculator.IsUnplaced(_item)")
         && File.Exists(Path.Combine(src95!, "DayManager.Core", "Planning", "DayLoad.cs")));
-    Check("MainPage.xaml.cs 不再调 EnsureDayLoadAsync；StartFocus / ToggleStartPause 均为 no-op",
+    Check("MainPage.xaml.cs 不再调 EnsureDayLoadAsync；StartFocus / ToggleStartPause 恢复真实现（不再 no-op）",
         !mainCs95.Contains("EnsureDayLoadAsync")
-        && paging95.Contains("private Task ToggleStartPauseAsync(ItemViewModel item) => Task.CompletedTask;")
-        && focus95.Contains("private Task StartFocusAsync(ItemViewModel item) => Task.CompletedTask;"));
+        && paging95.Contains("private async Task ToggleStartPauseAsync(ItemViewModel item)")
+        && paging95.Contains("await _itemRepository.ToggleStartPauseAsync(item.Id);")
+        && focus95.Contains("private async Task StartFocusAsync(ItemViewModel item)")
+        && focus95.Contains("await _focus.StartAsync(item.Id, item.Title);")
+        && !paging95.Contains("=> Task.CompletedTask;")
+        && !focus95.Contains("=> Task.CompletedTask;"));
     Check("容量 / 到点没动 VM 状态恒关（EnsureDayLoadAsync no-op；MissedRows / HasMissedStart 清空）",
         load95.Contains("public Task EnsureDayLoadAsync() => Task.CompletedTask;")
         && missed95.Contains("HasMissedStart = false;") && missed95.Contains("MissedRows.Clear();"));
@@ -8752,11 +8811,16 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var createAt95 = mauiCode95.IndexOf("public static MauiApp CreateMauiApp()", StringComparison.Ordinal);
     var createEnd95 = createAt95 < 0 ? -1 : mauiCode95.IndexOf("return app;", createAt95, StringComparison.Ordinal);
     var create95 = createAt95 < 0 || createEnd95 < 0 ? "" : mauiCode95.Substring(createAt95, createEnd95 - createAt95);
-    var oldStarts95 = new[] { "StartUsageTracking", "StartIntervention", "StartProactive", "StartRunawayGuard",
+    var oldStarts95 = new[] { "StartIntervention", "StartProactive",
         "StartStandup", "StartMissedStart", "StartDailyRollup", "StartCapacityCalibration" };
     var leakedStarts95 = oldStarts95.Where(n => create95.Contains(n + "(", StringComparison.Ordinal)).ToList();
-    Check("MauiProgram.CreateMauiApp 不再启动 8 个旧后台服务（方法定义还在、没被调用）",
+    Check("MauiProgram.CreateMauiApp 仍不启动 6 个旧后台服务（干预 / 主动开口 / 起身 / 到点没动 / 日结 / 容量校准；方法定义还在、没被调用）",
         leakedStarts95.Count == 0, string.Join(",", leakedStarts95));
+    Check("MauiProgram 恢复启动按应用记使用时长 + 忘停保护（StartUsageTracking / StartRunawayGuard，各调一次）",
+        create95.Contains("StartUsageTracking(app.Services)")
+        && create95.Contains("StartRunawayGuard(app.Services)")
+        && Regex.Matches(create95, @"StartUsageTracking\(").Count == 1
+        && Regex.Matches(create95, @"StartRunawayGuard\(").Count == 1);
     Check("MauiProgram 注册并启动 BeforeReminder；不再注册 ProactiveNudgeService",
         create95.Contains("AddSingleton<BeforeReminderService>()")
         && create95.Contains("StartBeforeReminder(app.Services)")
@@ -8777,8 +8841,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && brCode95.Contains("RuleFilter.IsObjectExempt(activeRules, item.Title)")
         && brCode95.Contains("_rules.GetActiveAsync()") && brCode95.Contains("RuleRepository? rules = null")
         && brCode95.Contains("items.OrderBy(x => x.StartAt)"));
-    Check("P1-1 BeforeReminderService 开始 = MarkInProgressOnlyAsync(itemId)（只改状态），不再 SetStatusAsync(InProgress) / ToggleStartPauseAsync",
-        brCode95.Contains("MarkInProgressOnlyAsync(itemId)")
+    Check("12-23 接回 BeforeReminderService 开始 = EnsureCountingAsync(itemId)（开表）；不再只改状态 MarkInProgressOnlyAsync / 不走 SetStatusAsync(InProgress) / ToggleStartPauseAsync",
+        brCode95.Contains("EnsureCountingAsync(itemId)")
+        && !brCode95.Contains("MarkInProgressOnlyAsync")
         && !brCode95.Contains("SetStatusAsync(itemId, ItemStatus.InProgress)")
         && !brCode95.Contains("ToggleStartPauseAsync"));
     Check("BeforeReminderService 不调 AI / 不写聊天 / 不依赖主动开口服务（只注释提到旧名）",
@@ -8937,19 +9002,56 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         await using var db = fac96.CreateDbContext();
         return await db.WorkSegments.CountAsync(x => x.ItemId == id);
     }
+    async Task<int> OpenSegs96(Guid id)
+    {
+        await using var db = fac96.CreateDbContext();
+        return await db.WorkSegments.CountAsync(x => x.ItemId == id && x.EndAt == null);
+    }
 
-    // ---------- P1-1 MarkInProgressOnlyAsync：只改状态、不开表、不复活 ----------
+    // ---------- 12-23 接回：EnsureCountingAsync = 「进行中 = 开始计时」统一入口 ----------
+    // 12-22 P1-1 / Q1 的「只改状态、不开表」口径按设计稿回退；仍守：只放行 Pending / 暂停中继续、
+    // 已了结不复活、已在计时不重复开段。
     var t96 = DateTimeOffset.Now;
     var md96 = await repo96.AddAsync("P1-1-Pending", t96.AddMinutes(30));
-    var mdRes96 = await repo96.MarkInProgressOnlyAsync(md96.Id);
+    var mdRes96 = await repo96.EnsureCountingAsync(md96.Id);
     var mdAfter96 = (await Reload96(md96.Id))!;
-    Check("P1-1 MarkInProgressOnlyAsync(Pending)：→ InProgress；RunningSince/StartedAt/CompletedAt/ActualMinutes/AutoStoppedAt 仍 null；WorkSegments 0 条",
+    Check("12-23 EnsureCountingAsync(Pending)：→ InProgress 且开表（StartedAt/RunningSince 写入、1 个开段）；CompletedAt/ActualMinutes/AutoStoppedAt 仍 null",
         mdRes96 is not null && mdAfter96.Status == ItemStatus.InProgress
-        && mdAfter96.RunningSince is null && mdAfter96.StartedAt is null && mdAfter96.CompletedAt is null
-        && mdAfter96.ActualMinutes is null && mdAfter96.AutoStoppedAt is null && await Segs96(md96.Id) == 0);
-    Check("P1-1 MarkInProgressOnlyAsync(InProgress) 幂等：返回条目、仍无计时 / 0 段",
-        await repo96.MarkInProgressOnlyAsync(md96.Id) is not null
-        && (await Reload96(md96.Id))!.RunningSince is null && await Segs96(md96.Id) == 0);
+        && mdAfter96.StartedAt is not null && mdAfter96.RunningSince is not null
+        && mdAfter96.CompletedAt is null && mdAfter96.ActualMinutes is null && mdAfter96.AutoStoppedAt is null
+        && await Segs96(md96.Id) == 1 && await OpenSegs96(md96.Id) == 1,
+        $"status={mdAfter96.Status}; running={mdAfter96.RunningSince}; segs={await Segs96(md96.Id)}");
+    var mdStarted96 = mdAfter96.StartedAt;
+    var mdRunning96 = mdAfter96.RunningSince;
+    await Task.Delay(30);
+    var mdAgain96 = await repo96.EnsureCountingAsync(md96.Id);
+    var mdAfterAgain96 = (await Reload96(md96.Id))!;
+    Check("12-23 EnsureCountingAsync(已在计时) 幂等：返回条目、RunningSince/StartedAt 原样不动、仍 1 段（不重复开段）",
+        mdAgain96 is not null
+        && mdAfterAgain96.RunningSince == mdRunning96 && mdAfterAgain96.StartedAt == mdStarted96
+        && await Segs96(md96.Id) == 1 && await OpenSegs96(md96.Id) == 1,
+        $"running={mdAfterAgain96.RunningSince}; started={mdAfterAgain96.StartedAt}; segs={await Segs96(md96.Id)}");
+
+    // 暂停中（InProgress + RunningSince 空，且带着「超时自动停」痕迹）→ 继续：重设 RunningSince、开新段、清 AutoStoppedAt、StartedAt 不覆盖。
+    var pz96 = await repo96.AddAsync("P1-1-暂停中", t96.AddMinutes(30));
+    await repo96.EnsureCountingAsync(pz96.Id);
+    var pzStarted96 = (await Reload96(pz96.Id))!.StartedAt;
+    await Task.Delay(30);
+    var pzStoppedAt96 = DateTimeOffset.Now;
+    var pzPaused96 = await repo96.AutoPauseAsync(pz96.Id, pzStoppedAt96);
+    var pzPausedBefore96 = (await Reload96(pz96.Id))!;
+    var pzResumedRes96 = await repo96.EnsureCountingAsync(pz96.Id);
+    var pzResumed96 = (await Reload96(pz96.Id))!;
+    Check("12-23 EnsureCountingAsync(暂停中)：继续计时——InProgress 保持、RunningSince 重设非空、AutoStoppedAt 清掉、StartedAt 不覆盖；关旧段开新段（1 个开段）",
+        pzPaused96?.RunningSince is null
+        && pzPausedBefore96.AutoStoppedAt is not null
+        && (pzPausedBefore96.AutoStoppedAt!.Value - pzStoppedAt96).Duration() < TimeSpan.FromSeconds(1)
+        && pzResumedRes96 is not null && pzResumed96.Status == ItemStatus.InProgress
+        && pzResumed96.RunningSince is not null
+        && pzResumed96.StartedAt == pzStarted96
+        && pzResumed96.AutoStoppedAt is null
+        && await OpenSegs96(pz96.Id) == 1,
+        $"autoStopped={pzResumed96.AutoStoppedAt:O}; open={await OpenSegs96(pz96.Id)}");
 
     foreach (var (status96, title96) in new[]
              {
@@ -8959,9 +9061,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         var it96 = await repo96.AddAsync(title96, t96.AddMinutes(30));
         await repo96.SetStatusAsync(it96.Id, status96);
         var before96 = (await Reload96(it96.Id))!;
-        var res96 = await repo96.MarkInProgressOnlyAsync(it96.Id);
+        var res96 = await repo96.EnsureCountingAsync(it96.Id);
         var after96 = (await Reload96(it96.Id))!;
-        Check($"P1-1 MarkInProgressOnlyAsync({status96})：返回 null、不复活、时间戳不变、不产生计时段",
+        Check($"12-23 EnsureCountingAsync({status96})：返回 null、不复活、时间戳不变、不产生计时段",
             res96 is null && after96.Status == status96
             && after96.CompletedAt == before96.CompletedAt
             && after96.AbandonedAt == before96.AbandonedAt
@@ -8969,16 +9071,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
             && await Segs96(it96.Id) == 0);
     }
 
-    var run96 = await repo96.AddAsync("P1-1-已在计时", t96.AddMinutes(30));
-    await repo96.SetStatusAsync(run96.Id, ItemStatus.InProgress);
-    var runBefore96 = (await Reload96(run96.Id))!;
-    await repo96.MarkInProgressOnlyAsync(run96.Id);
-    var runAfter96 = (await Reload96(run96.Id))!;
-    Check("P1-1 已在计时（RunningSince 非空、1 段）再调只改状态入口：计时原样不动、仍 1 段",
-        runBefore96.RunningSince is not null && runBefore96.StartedAt is not null
-        && runAfter96.RunningSince == runBefore96.RunningSince
-        && runAfter96.StartedAt == runBefore96.StartedAt
-        && await Segs96(run96.Id) == 1);
+    Check("12-23 EnsureCountingAsync(不存在)：返回 null、不产生计时段",
+        await repo96.EnsureCountingAsync(Guid.NewGuid()) is null);
 
     // ---------- P2-2 BeforeReminderRules 纯函数：窗口 / 补偿 / delay / 豁免 ----------
     var brNow96 = new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.FromHours(8));
@@ -9032,9 +9126,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var wnTop96 = wn96.IndexOf("var builder = new AppNotificationBuilder()", StringComparison.Ordinal);
     var wnUp96 = wn96.IndexOf("if (kind == NoticeKind.UpcomingTask)", StringComparison.Ordinal);
     var wnHead96 = wnTop96 >= 0 && wnUp96 > wnTop96 ? wn96[wnTop96..wnUp96] : "";
-    Check("P2-1 WindowsNotifier.Show：builder 顶层（按钮之前）带 .AddArgument(\"app\", appId)，点正文也有 app（14 处 = 13 按钮 + 1 顶层）",
+    Check("P2-1 WindowsNotifier.Show：builder 顶层（按钮之前）带 .AddArgument(\"app\", appId)，点正文也有 app（16 处 = 15 按钮 + 1 顶层；含 FocusDone 的 打开/知道了 两按钮）",
         wnHead96.Contains(".AddArgument(\"app\", appId)")
-        && Regex.Matches(wn96, @"\.AddArgument\(""app"", appId\)").Count == 14
+        && Regex.Matches(wn96, @"\.AddArgument\(""app"", appId\)").Count == 16
+        && wn96.Contains("NoticeKind.FocusDone")
+        && wn96.Contains("new AppNotificationButton(\"打开\")") && wn96.Contains("new AppNotificationButton(\"知道了\")")
         && wn96.Contains("_ => NoticeAction.Dismissed")
         && brCode96.Contains("action == NoticeAction.Dismissed") && brCode96.Contains("OpenItemAsync(itemId)"));
 
@@ -9417,17 +9513,23 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // 界面：4 标签 / 目标页 / 月历（源码断言）
     var shell96 = Text96(Path.Combine("DayManager.App", "AppShell.xaml"));
     var shellCs96 = Text96(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
-    Check("导航：4 个标签 = 日程 / 目标 / 对话 / 我（侧栏 + FlyoutItem），设置是侧栏底部齿轮（不占标签）",
+    Check("导航：侧栏主项 对话 / 日程 / 目标 / 时间 / 我（+插件）都在（侧栏 + FlyoutItem），设置是侧栏底部齿轮（不占标签）",
         shell96.Contains("x:Name=\"NavSchedule\"") && shell96.Contains("x:Name=\"NavGoals\"")
         && shell96.Contains("x:Name=\"NavChat\"") && shell96.Contains("x:Name=\"NavMe\"")
+        && shell96.Contains("x:Name=\"NavTime\"") && shell96.Contains("x:Name=\"NavPlugins\"")
         && shell96.Contains("x:Name=\"GoalsItem\"") && shell96.Contains("Route=\"GoalsPage\"")
+        && shell96.Contains("x:Name=\"TimeItem\"") && shell96.Contains("Route=\"TimePage\"")
         && shell96.Contains("x:Name=\"NavSettings\"") && shell96.Contains("&#xE713;"));
     var schedAt96 = shell96.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal);
     var goalsAt96 = shell96.IndexOf("x:Name=\"GoalsItem\"", StringComparison.Ordinal);
     var chatAt96 = shell96.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal);
     var meAt96 = shell96.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal);
-    Check("导航顺序：日程 → 目标 → 对话 → 我（第一个可见项 = 日程 = 打开默认页）",
-        schedAt96 > 0 && goalsAt96 > schedAt96 && chatAt96 > goalsAt96 && meAt96 > chatAt96
+    var timeAt96 = shell96.IndexOf("x:Name=\"TimeItem\"", StringComparison.Ordinal);
+    var pluginsAt96 = shell96.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal);
+    Check("导航顺序（12-23 晚）：对话 → 日程 → 目标 → 时间 → 我 → 插件（→ 设置齿轮）；打开默认仍落日程由 CurrentItem = ScheduleItem 显式决定（不再靠第一个可见项）",
+        chatAt96 > 0 && schedAt96 > chatAt96 && goalsAt96 > schedAt96
+        && timeAt96 > goalsAt96 && meAt96 > timeAt96 && pluginsAt96 > meAt96
+        && shellCs96.Contains("CurrentItem = ScheduleItem;")
         && shellCs96.Contains("CurrentItem = GoalsItem") && shellCs96.Contains("GoGoals()"));
 
     var goalsXaml96 = Text96(Path.Combine("DayManager.App", "GoalsPage.xaml"));
@@ -9487,6 +9589,12 @@ Fix20261223MemoryApp.Run(Check);
 Console.WriteLine();
 Console.WriteLine("=== 99. 2026-12-23 现场修复：外观切深浅（app.theme 旧 32 位 Id → 迁移规范化）===");
 Fix20261223ThemeFix.Run(Check);
+
+// ===== 第 100 节：2026-12-23 晚「时间轻做 + 计时 / 先做 10 分钟接回 + 导航顺序」=====
+Console.WriteLine();
+Console.WriteLine("=== 100. 2026-12-23 晚：使用时间轻做（时间页）+ 计时 / 先做 10 分钟 / 忘停保护接回 + 导航顺序 ===");
+Fix20261223TimerRestore.Run(Check);
+Fix20261223TimePage.Run(Check);
 
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");

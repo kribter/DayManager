@@ -375,14 +375,16 @@ public static class MauiProgram
 		SettleStaleTimers(app.Services);
 
 #if WINDOWS
-		// 2026-12-19「朋友核心第一刀」：以下后台服务全部停掉启动（类、注册、数据都保留）：
-		//   StartUsageTracking（WindowsUsageTracker）
+		// 2026-12-23 晚「时间轻做 + 计时接回」：恢复两路启动——
+		//   StartUsageTracking（按应用记使用时长）→ 时间页；StartRunawayGuard（忘停保护 / 托盘计时提示）。
+		// 仍停着（类、注册、数据都保留，不启动）：
 		//   StartIntervention（InterventionService）
 		//   StartProactive（ProactiveNudgeService —— 注册也已移除，见上）
-		//   StartRunawayGuard / StartStandup / StartMissedStart
-		//   StartDailyRollup / StartCapacityCalibration（在 #endif 之后，也已停）
-		// 只保留到点提醒与后端预热。
+		//   StartStandup / StartMissedStart / StartDailyRollup / StartCapacityCalibration
+		// 仍保留：到点提醒（StartBeforeReminder）与后端预热。
 		StartBeforeReminder(app.Services);
+		StartUsageTracking(app.Services);
+		StartRunawayGuard(app.Services);
 		WarmUpBackend(app.Services);
 #endif
 

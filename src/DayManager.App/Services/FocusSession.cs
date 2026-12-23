@@ -56,6 +56,7 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
     private DateTimeOffset _endsAt;
     private IDispatcherTimer? _timer;
     private bool _warmedUp;
+    private bool _cancelled;
 
     public FocusSession(
         Guid id,
@@ -75,6 +76,10 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
         _chat = chat;
         _drafts = drafts;
         _clock = clock;
+
+        // 【2026-12-23 接回】到点通知上的「打开」要切到对话页（那句收尾话就写在那儿）。
+        // 每一轮自己订阅、按 NoticeId 过滤：多条同时走表时各管各的通知。
+        _notifier.Invoked += OnNotifierInvoked;
         StartRound();
     }
 
@@ -96,9 +101,9 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
 
         try
         {
-            // 【2026-12-23 P2-6】开轮现在走 MarkInProgressOnlyAsync（只标进行中、不开表），
-            // 所以「停」不能再无条件 ToggleStartPauseAsync——那会在没计时时反向开表、开始计时。
-            // 只有真的在计时（RunningSince 非空）才暂停结账；没开表就什么都不用做。
+            // 开轮走 EnsureCounting，任务此刻通常在计时；但用户可能从别处把表停了
+            // （暂停 / 大任务页 / 忘停保护）。只有真的在计时（RunningSince 非空）才暂停结账；
+            // 没在走就别反向 ToggleStartPauseAsync——那会把暂停变成开始计时。
             var current = await _items.GetByIdAsync(ItemId);
             if (current is { Status: ItemStatus.InProgress, RunningSince: not null })
             {
@@ -110,6 +115,25 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
             CrashLogger.Write("停 10 分钟时暂停任务", ex);
         }
 
+        _notifier.Clear(NoticeId);
+    }
+
+    /// <summary>
+    /// 收掉这一轮：停倒计时、撤掉通知，**不触发到点、也不碰任务的表**。
+    ///
+    /// 【什么时候用】到点前任务被了结或暂停（勾完成 / 跳过 / 放弃 / 删除 / 手动暂停 / 忘停自动停）：
+    /// 这一轮直接作废。旧版只停计时器、不撤通知，等 OnTick 再 fire 一次就会对着
+    /// 已经做完或已经停掉的事说「10 分钟到了」——设计稿 §3.1 明确不这么干。
+    ///
+    /// 【为什么不在这里暂停任务】调用方（或 ToggleDone / SetStatusAsync / AutoPause）已经改完表了；
+    /// 再由这里补一刀 ToggleStartPauseAsync 会重复结账甚至反向开表。
+    /// 真正的「停」（用户按「停」或「今天先到这」）走 <see cref="EndAsync"/>，那条路才暂停任务 + 问停在哪。
+    /// </summary>
+    public void Cancel()
+    {
+        _cancelled = true;
+        StopTimer();
+        _notifier.Invoked -= OnNotifierInvoked;
         _notifier.Clear(NoticeId);
     }
 
@@ -132,6 +156,12 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
 
     private void OnTick(object? sender, EventArgs e)
     {
+        // 已经被收掉/释放的轮不再触发到点（StopTimer 已退订，这是第二道保险）。
+        if (_cancelled)
+        {
+            return;
+        }
+
         var remaining = _endsAt - DateTimeOffset.Now;
 
         if (remaining > TimeSpan.Zero)
@@ -147,7 +177,55 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
             return;
         }
 
-        Finish();
+        // 到点：先停表（别让下一拍再进来一次），再去库里确认这条现在还在不在做。
+        StopTimer();
+        _ = FinishWhenStillDoingAsync();
+    }
+
+    /// <summary>
+    /// 到点那一刻再确认一次：任务还「进行中且表在走」才说到点；否则这一轮静默收掉。
+    ///
+    /// 【为什么界面入口都收轮了，还要这道兜底】
+    /// 了结 / 暂停不只发生在日程页：AI 的 set_status、/api/items/{id}/status、
+    /// 大任务页的勾完成与启停、旧通知的按钮……都会把任务停下，而它们不在本类的
+    /// CancelForItem 接线里。若不在到点前问一句，倒计时仍会走到 0:00 对着一件
+    /// 已经做完或已经停掉的事说「10 分钟到了」——设计稿 §3.1 明确不这么干。
+    /// 查库失败时照常说到点：宁可多说一句，也不要因为一次读失败吞掉用户应得的收尾。
+    /// </summary>
+    private async Task FinishWhenStillDoingAsync()
+    {
+        if (_cancelled || IsFinished)
+        {
+            return;
+        }
+
+        bool stillDoing;
+        try
+        {
+            var current = await _items.GetByIdAsync(ItemId);
+            stillDoing = current is { Status: ItemStatus.InProgress, RunningSince: not null };
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("专注到点前确认任务状态", ex);
+            stillDoing = true;
+        }
+
+        // 查库这几毫秒里用户可能已经点过「10 分钟」立刻到点、或按了「停」把轮收掉：
+        // 已收 / 已到点就不要再 Finish 一次（否则同一句收尾会写两遍、通知弹两次）。
+        if (_cancelled || IsFinished)
+        {
+            return;
+        }
+
+        if (stillDoing)
+        {
+            Finish();
+        }
+        else
+        {
+            Cancel();
+        }
     }
 
     private void WarmUpDraft()
@@ -172,6 +250,11 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
     private void Finish()
     {
         StopTimer();
+
+        if (_cancelled)
+        {
+            return;
+        }
 
         RemainingText = "0:00";
         IsFinished = true;
@@ -203,10 +286,57 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
             // 落库失败不影响提醒本身。
         }
 
-        _notifier.Show(
-            NoticeId,
-            $"{Minutes} 分钟到了",
-            $"{ItemTitle} —— 做完了就去打个勾");
+        // 【2026-12-23 接回】通知正文 = 这句 AI 写的收尾话（拿不到才是本地兜底句），
+        // 标题固定「10 分钟到了」（一轮固定 10 分钟，见 FocusSessionService.DefaultMinutes）；
+        // 用新 kind FocusDone：按钮是「打开 / 知道了」，不用干预那套「知道了 / 今天别再提」。
+        // PromptText 必须在这之前算好——通知和页面卡片说的是同一句。
+        _notifier.Show(NoticeId, "10 分钟到了", PromptText, NoticeKind.FocusDone);
+    }
+
+    /// <summary>通知上点了按钮：只有「打开」有动作（去对话页读那句收尾话）；「知道了」什么都不做。</summary>
+    private void OnNotifierInvoked(string appId, NoticeAction action)
+    {
+        if (appId != NoticeId || action != NoticeAction.Open)
+        {
+            return;
+        }
+
+        _ = Task.Run(OpenChatAsync);
+    }
+
+    /// <summary>
+    /// 从到点通知打开对话页（AI 刚写的那句就在那儿）。
+    ///
+    /// 【为什么和 ProactiveNudgeService.OpenChatAsync 同一套写法】
+    /// 通知常常在别的应用全屏、或程序藏进托盘时弹出来：先 Restore 窗口，
+    /// 再用侧边栏的 CurrentItem 切到 ChatPage（GoToAsync 会重建页面，对话页会闪空）。
+    /// 不在这里 new 任何东西：Shell / 托盘都是进程级单例，取现有的那一个。
+    /// </summary>
+    private async Task OpenChatAsync()
+    {
+        try
+        {
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                MauiProgram.Services.GetService<IWindowShell>()?.Restore();
+
+                if (Shell.Current is { } shell)
+                {
+                    var chat = shell.Items
+                        .OfType<FlyoutItem>()
+                        .FirstOrDefault(x => x.Route == "ChatPage");
+
+                    if (chat is not null)
+                    {
+                        shell.CurrentItem = chat;
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("从专注到点通知打开对话页", ex);
+        }
     }
 
     private void UpdateRemainingText()
@@ -236,5 +366,10 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
         _timer = null;
     }
 
-    public void Dispose() => StopTimer();
+    public void Dispose()
+    {
+        _cancelled = true;
+        StopTimer();
+        _notifier.Invoked -= OnNotifierInvoked;
+    }
 }

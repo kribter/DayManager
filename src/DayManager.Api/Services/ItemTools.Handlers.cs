@@ -29,21 +29,21 @@ public partial class ItemTools
                 $"状态「{action.Status}」不认识。只能用：pending / in_progress / done / skipped / abandoned。"), null);
         }
 
-        // 【2026-12-22 P1-C1 / Q1】in_progress 只改状态：走 MarkInProgressOnlyAsync
-        // （只放行 Pending→InProgress、已在进行中原样返回；不开计时段、不写 StartedAt/RunningSince、
-        // 不复活 Done/Skipped/Abandoned）。界面「标记为进行中」与这里同一口径。
+        // 【2026-12-23 接回计时】in_progress = 开始计时（12-22 Q1 的「只改状态」回退）：走 EnsureCounting
+        // （Pending → InProgress + StartedAt/RunningSince + 开一段；暂停中 → 继续；已在计时原样返回不重复开段；
+        // Done/Skipped/Abandoned 返回 null 不复活）。界面「开始计时」、10′、日程前提醒与这里同一口径。
         // 其他状态照旧走 SetStatusAsync（Reason 只在 skipped 时有意义；仓储内部按状态决定是否记）。
         if (status.Value == ItemStatus.InProgress)
         {
-            var marked = await _items.MarkInProgressOnlyAsync(action.Id.Value, ct);
-            if (marked is null)
+            var counted = await _items.EnsureCountingAsync(action.Id.Value, ct);
+            if (counted is null)
             {
                 // 返回 null 有两种可能：记录不存在（或已软删），或原状态是 Done/Skipped/Abandoned。
                 // 一句话同时说清两种，用户看得懂、模型也知道不能靠重试改回进行中。
                 return (Fail(op, "找不到这条，或者它已经完成 / 跳过 / 放弃了，不能改回进行中。"), null);
             }
 
-            return (Ok(op, marked.Id, marked.Title, $"改成 {StatusName(status.Value)}"), marked);
+            return (Ok(op, counted.Id, counted.Title, $"改成 {StatusName(status.Value)}"), counted);
         }
 
         var updated = await _items.SetStatusAsync(action.Id.Value, status.Value, action.Reason, ct);

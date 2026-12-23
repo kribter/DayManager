@@ -23,9 +23,16 @@ public class ItemActionService
 {
     private readonly ItemRepository _items;
 
-    public ItemActionService(ItemRepository items)
+    /// <summary>
+    /// 「先做 10 分钟」的轮：完成 / 跳过 / 放弃 / 删除 / 改回待办时把该条的轮收掉。
+    /// 可空：没有计时能力的平台（或只构造来测菜单的场合）安静降级。
+    /// </summary>
+    private readonly FocusSessionService? _focus;
+
+    public ItemActionService(ItemRepository items, FocusSessionService? focus = null)
     {
         _items = items;
+        _focus = focus;
     }
 
     /// <summary>
@@ -55,11 +62,10 @@ public class ItemActionService
         {
             switch (action)
             {
-                case "标记为进行中":
-                    // 【2026-12-22 Q1】界面与 AI 都只改状态：不再走 SetStatusAsync(InProgress)
-                    // （那条会写 StartedAt/RunningSince 并开 WorkSegment → 隐形计时段）。
-                    // 只放行 Pending；已了结的返回 null → 不算改过（不刷新、不报成功）。
-                    changed = await MarkInProgressOnlyAsync(item);
+                case MenuStartCounting:
+                    // 【2026-12-23 接回计时】菜单项从"只标进行中"改名「开始计时」：现在真的开表。
+                    // 统一走 EnsureCounting（待办→开始计时；暂停中→继续；已了结/跳过返回 null 不复活）。
+                    changed = await StartCountingAsync(item);
                     break;
 
                 case "标记完成":
@@ -144,6 +150,7 @@ public class ItemActionService
     private const string MenuSkip = "今天先跳过（明天再来）";
     private const string MenuUnskip = "撤销跳过（改回待办）";
     private const string MenuAbandon = "放弃不做了";
+    private const string MenuStartCounting = "开始计时";
     private const string MenuStep = "改第一步";
     private const string MenuMakeDaily = "改成每天";
     private const string MenuMakeOnce = "改成只做一次";
@@ -162,15 +169,13 @@ public class ItemActionService
         // 勾它等于把「做到一半」伪装成「做完了」。所以不提供「标记进行中 / 完成 / 改回待办」。
         var isContainer = item.IsContainer;
 
-        // 【今天跳过的条目不提供"标记为进行中"（2026-12-05）】
-        // 跳过段的语义是"今天不做"，而菜单里这一项会把它改成进行中——
-        // 等于从 ⋯ 菜单里又开了一个后门。要反悔请用下面那条「撤销跳过」。
-        if (!isContainer
-            && !item.IsSkippedToday
-            && item.Item.Status != ItemStatus.InProgress
-            && item.Item.Status != ItemStatus.Done)
+        // 【2026-12-23 接回计时】「开始计时」只给待办：
+        //   - 进行中（在走 / 暂停）本来就在进行中，继续走卡片或 10′；
+        //   - 跳过（不论是不是今天）不复活：今天跳过要反悔走「撤销跳过」；
+        //   - 完成 / 放弃已了结，不再给"开始"（EnsureCounting 对它们也返回 null）。
+        if (!isContainer && item.Item.Status == ItemStatus.Pending)
         {
-            choices.Add("标记为进行中");
+            choices.Add(MenuStartCounting);
         }
 
         if (!isContainer && item.Item.Status != ItemStatus.Done)
@@ -298,18 +303,21 @@ public class ItemActionService
         if (updated is not null)
         {
             item.Update(updated);
+
+            // 【2026-12-23 接回计时】完成 / 改回待办等都会停表或了结：
+            // 该条还挂着 10 分钟的轮就收掉，不能等它到点对着一件已经结束的事说「到点了」。
+            _focus?.CancelForItem(item.Id);
         }
     }
 
     /// <summary>
-    /// 「标记为进行中」：只改状态、不开计时段（2026-12-22 Q1）。
-    /// 走仓储的 <see cref="ItemRepository.MarkInProgressOnlyAsync"/>：只放行 Pending→InProgress，
-    /// 已在进行中原样返回（幂等），Done / Skipped / Abandoned 返回 null（不复活）。
-    /// 返回 false = 没改（条目已了结或找不到）→ 调用方不触发 onChanged。
+    /// 「开始计时」：走仓储的统一入口 <see cref="ItemRepository.EnsureCountingAsync"/>。
+    /// 待办 → 进行中 + 开表；暂停中 → 继续；已在计时原样返回；已了结 / 跳过返回 null（不复活）。
+    /// 返回 false = 没改（条目已了结 / 跳过或找不到）→ 调用方不触发 onChanged。
     /// </summary>
-    private async Task<bool> MarkInProgressOnlyAsync(ItemViewModel item)
+    private async Task<bool> StartCountingAsync(ItemViewModel item)
     {
-        var updated = await _items.MarkInProgressOnlyAsync(item.Id);
+        var updated = await _items.EnsureCountingAsync(item.Id);
         if (updated is null)
         {
             return false;
@@ -340,6 +348,8 @@ public class ItemActionService
         }
 
         await _items.SetStatusAsync(item.Id, ItemStatus.Skipped, reason);
+        // 跳过 = 今天不做：在走的那一轮收掉，不说到点。
+        _focus?.CancelForItem(item.Id);
         return true;
     }
 
@@ -356,6 +366,8 @@ public class ItemActionService
         }
 
         await _items.SetStatusAsync(item.Id, ItemStatus.Abandoned, null);
+        // 放弃 = 永远不再出现：在走的那一轮收掉，不说到点。
+        _focus?.CancelForItem(item.Id);
         return true;
     }
 
@@ -430,6 +442,9 @@ public class ItemActionService
         }
 
         await _items.SoftDeleteAsync(item.Id);
+
+        // 删除同样要收轮：否则倒计时还会走到 0:00 对着一条已经删掉的事弹通知。
+        _focus?.CancelForItem(item.Id);
 
         if (onChanged is not null)
         {
