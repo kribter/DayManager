@@ -16,6 +16,12 @@ namespace DayManager.App.ViewModels;
 public partial class MeViewModel
 {
     /// <summary>
+    /// 折叠时每块默认显示几条（2026-12-23 起按块各自折叠，三块各自算）。
+    /// 新添的按时间倒序排在该块最上，所以折叠时也看得见；「展开全部（N）」的 N 是这块总数。
+    /// </summary>
+    private const int CollapsedCount = 5;
+
+    /// <summary>
     /// 刷新「我」页：2026-12-19「朋友核心第一刀」起只显示「记忆」。
     ///
     /// 做成的 / 我是什么样（画像 + 变化）/ 规矩三张卡先收起（XAML IsVisible=False），
@@ -32,6 +38,12 @@ public partial class MeViewModel
     private async Task LoadMePageAsync()
     {
         await LoadMemoriesAsync();
+
+        // 2026-12-23 记忆轮：摘要先用缓存（本机库，毫秒级）把「它现在眼里的你」显示出来，
+        // 再在后台向 API 要最新的一份（条目变了才重算）。刷新不 await：打开这一页不该等一次模型调用；
+        // 拿不到就保留缓存显示，失败静默。
+        await LoadSummaryFromCacheAsync();
+        _ = RefreshMemorySummaryAsync();
     }
 
     /// <summary>
@@ -109,13 +121,20 @@ public partial class MeViewModel
         _profileLoadedAt = DateTime.Now;
     }
 
-    /// <summary>加载 AI 关于用户的记忆。和画像一样，跟当前跨度无关。</summary>
+    /// <summary>
+    /// 加载 AI 关于用户的记忆（三主体都在内）。和画像一样，跟当前跨度无关。
+    ///
+    /// 【为什么用 GetAllAsync 而不是原来的 GetRecentAsync(50)】三块要能「展开全部（N）」：
+    /// 旧库有 72 条、全归「你」，取最近 50 条的话「展开全部」也只有 50 条、另外 22 条永远看不到。
+    /// 我页是专门来看记忆的地方，几十上百条一次读出来是本机毫秒级；拼提示词那边才需要截断。
+    /// </summary>
     private async Task LoadMemoriesAsync()
     {
-        var list = await _memories.GetRecentAsync(50);
+        var list = await _memories.GetAllAsync();
 
-        // 【2026-12-19「朋友核心第一刀」】不再「记忆为空就自动提炼」：
-        // 只有用户明确说「记住…」才写；打开「我」页只读已经记下的内容。
+        // 打开「我」页只读已经记下的内容，不在这里触发蒸馏：
+        // 2026-12-23 记忆轮改成「每天第一次打开 App 时自动整理昨天」（DailyMemoryService，后台静默），
+        // 不在每次进这一页时都花一次模型调用；手动「＋ 添一条」走 AddMemoryAsync。
         Memories.Clear();
         foreach (var m in list)
         {
@@ -125,34 +144,9 @@ public partial class MeViewModel
         HasMemories = Memories.Count > 0;
         HasNoMemories = !HasMemories;
 
-        // 重新读了一遍之后折叠状态保持不变（刚点开就被自动刷新收起会很难受），
-        // 只是把显示的前 N 条按新数据重算一次。
-        RebuildVisibleMemories();
-    }
-
-    /// <summary>
-    /// 按折叠状态重算"显示哪几条记忆"。
-    ///
-    /// 【为什么收成一个方法】
-    /// 三个地方会改这一块：加载完、删掉一条、点展开/收起。
-    /// 各写一遍的话，只要漏掉一处，就会出现"删到只剩两条，按钮还写着展开全部（5）"。
-    /// </summary>
-    private void RebuildVisibleMemories()
-    {
-        const int CollapsedCount = 5;
-
-        VisibleMemories.Clear();
-        var take = IsMemoriesExpanded
-            ? Memories.Count
-            : Math.Min(CollapsedCount, Memories.Count);
-
-        for (var i = 0; i < take; i++)
-        {
-            VisibleMemories.Add(Memories[i]);
-        }
-
-        HasMoreMemories = Memories.Count > CollapsedCount;
-        OnPropertyChanged(nameof(MemoriesToggleText));
+        // 按主体分三块，只收有内容的；展 / 收状态按 _expandedMemorySubjects 还原
+        // （刚点开就被自动刷新收起会很难受；刚添 / 改 / 删完也不该把展开的块收回）。
+        RebuildMemoryGroups();
     }
 
     /// <summary>

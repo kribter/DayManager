@@ -108,7 +108,12 @@ builder.Services.AddSingleton<DayManager.Data.Repositories.ChatRepository>();
 // AI 关于用户的记忆（语义条目）。画像存数字、记忆存话。
 builder.Services.AddSingleton<DayManager.Data.Repositories.MemoryRepository>();
 builder.Services.AddSingleton<MemoryService>();
+builder.Services.AddSingleton<MemorySummaryService>();
 builder.Services.AddSingleton<DayManager.Api.Services.TitleTidyService>();
+
+// 工具注册表（2026-12-23 记忆轮，插件接口预留 §3.1）：核心工具 + 以后的插件工具同一张表；
+// AgentService 的 schema / 已知工具清单 / AgentPromptBuilder 都读它这一份。
+builder.Services.AddSingleton(_ => DayManager.Core.Ai.ToolRegistry.CreateCore());
 
 // AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。
 builder.Services.AddSingleton<DayManager.Data.Repositories.PromiseRepository>();

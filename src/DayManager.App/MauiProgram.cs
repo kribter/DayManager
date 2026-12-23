@@ -70,6 +70,22 @@ public static class MauiProgram
 			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 			"DayManager");
 
+		// 【2026-12-23 记忆轮】验收 / 排查用的隔离数据目录：设了 DAYMANAGER_DATA_DIR 就跑在副本库上（正常不设 = 用户真库）。
+		// 为什么不能只靠 LOCALAPPDATA 环境变量：Windows 上 GetFolderPath(LocalApplicationData) 走系统已知文件夹，
+		// 不认这个环境变量；而后的后端是用 appsettings 里的 %LOCALAPPDATA%\DayManager\daymanager.db 展开的——它认。
+		// 两个各读各的会分叉（实测：主程序写真库、后端写副本）。所以这里显式接住覆盖，并把 LOCALAPPDATA 同步成它的上一级，
+		// 让 App 与它拉起的后端子进程始终落在同一个副本库上。
+		var dataDirOverride = Environment.GetEnvironmentVariable("DAYMANAGER_DATA_DIR");
+		if (OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(dataDirOverride))
+		{
+			portableDir = dataDirOverride.Trim();
+			var overrideParent = Path.GetDirectoryName(portableDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+			if (!string.IsNullOrEmpty(overrideParent))
+			{
+				Environment.SetEnvironmentVariable("LOCALAPPDATA", overrideParent);
+			}
+		}
+
 		var dataDir = OperatingSystem.IsWindows()
 			? portableDir
 			: FileSystem.AppDataDirectory;
@@ -160,7 +176,7 @@ public static class MauiProgram
 		// 必须出自同一段装配，否则两边迟早各说各的。
 		builder.Services.AddSingleton<ProfileRepository>();
 
-		// AI 关于用户的记忆（语义条目）。时间页「它记的你」卡片读它。
+		// AI 关于用户的记忆（语义条目）。「记忆」卡片读它。
 		builder.Services.AddSingleton<MemoryRepository>();
 
 		// 承诺账（AI 答应过的事）。时间页可看可删可纠正。
@@ -293,6 +309,10 @@ public static class MauiProgram
 		// 说话之前先确保后端在，不在就自己拉起来。
 		builder.Services.AddSingleton<BackendGuard>();
 
+		// 每天第一次打开时整理一次昨天的对话（记忆蒸馏；2026-12-23 记忆轮）。
+		// 由 AppShell 构造时 fire-and-forget 触发；一天只成功记一次，失败静默。
+		builder.Services.AddSingleton<DailyMemoryService>();
+
 		// 界面深浅。跟随系统 / 强制浅色 / 强制深色，用户的选择存在策略表里。
 		builder.Services.AddSingleton<ThemeService>();
 
@@ -331,6 +351,9 @@ public static class MauiProgram
 		// （以前复用 TimeViewModel，两个页面被迫一起编译、一起回归）。
 		builder.Services.AddTransient<MePage>();
 		builder.Services.AddTransient<MeViewModel>();
+
+		// 插件页（2026-12-23 记忆轮占位）：只有页面与空态，没有 ViewModel / 命令。
+		builder.Services.AddTransient<PluginsPage>();
 
 		// 设置页：不占 Tab 的普通页面（见 SettingsViewModel 的说明）。
 		builder.Services.AddTransient<SettingsPage>();

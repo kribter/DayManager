@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 using DayManager.Core.Entities;
+using DayManager.Core.Enums;
 using DayManager.Core.Intervention;
 using DayManager.Core.Planning;
 using DayManager.Core.Proactive;
@@ -95,9 +96,14 @@ public sealed partial class FocusSession : ObservableObject, IDisposable
 
         try
         {
-            // 任务此刻一定在计时（开轮时 SetStatusAsync 把 RunningSince 置了值），
-            // ToggleStartPause 在计时中 = 暂停（清 RunningSince、结账）。
-            await _items.ToggleStartPauseAsync(ItemId);
+            // 【2026-12-23 P2-6】开轮现在走 MarkInProgressOnlyAsync（只标进行中、不开表），
+            // 所以「停」不能再无条件 ToggleStartPauseAsync——那会在没计时时反向开表、开始计时。
+            // 只有真的在计时（RunningSince 非空）才暂停结账；没开表就什么都不用做。
+            var current = await _items.GetByIdAsync(ItemId);
+            if (current is { Status: ItemStatus.InProgress, RunningSince: not null })
+            {
+                await _items.ToggleStartPauseAsync(ItemId);
+            }
         }
         catch (Exception ex)
         {

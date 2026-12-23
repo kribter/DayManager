@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
 using DayManager.Api.Services;
@@ -33,7 +33,7 @@ internal static class ProgramEndpointsMemory
             DayManager.Data.Repositories.MemoryRepository memories,
             CancellationToken ct) =>
         {
-            var ok = await memories.UpdateAsync(id, request.Content ?? string.Empty, request.Reason ?? string.Empty, ct);
+            var ok = await memories.UpdateAsync(id, request.Content ?? string.Empty, request.Reason ?? string.Empty, ct: ct);
             return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "找不到这条记忆" });
         });
 
@@ -47,6 +47,40 @@ internal static class ProgramEndpointsMemory
         });
 
         // 手动触发一次提炼（筛最近 N 天的对话）。平时靠晚间总结自动触发，这里给"想立刻看到效果"用。
+        // 它现在眼里的你：从记忆条目提炼的只读摘要（200–300 字，常驻提示词；2026-12-23 记忆轮）。
+        // 签名没变 → 直接返回已存的；变了 / 还没有 → 调模型重算并落 policy。失败保留旧摘要。
+        // 永远 200 + { summary }：summary 是「当前可用摘要」，没有 / 条目全空时是 ""。
+        app.MapPost("/api/memories/summary", async (
+            HttpContext http,
+            MemorySummaryService summaryService,
+            CancellationToken ct) =>
+        {
+            MemorySummaryRequest? request = null;
+            try
+            {
+                if (http.Request.ContentLength is > 0)
+                {
+                    using var reader = new StreamReader(http.Request.Body);
+                    var body = await reader.ReadToEndAsync(ct);
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        request = JsonSerializer.Deserialize<MemorySummaryRequest>(
+                            body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // 空 body / 坏 JSON：按默认参数处理（不带 ai、不强制）。
+            }
+
+            var text = await summaryService.EnsureFreshAsync(request?.Ai, force: request?.Force == true, ct);
+            return Results.Ok(new { summary = text });
+        });
+
+        // 手动触发一次整理（筛最近 N 天；App 每天第一次打开只调 days=1 = 昨天）。
+        // 【2026-12-23】返回 ok：AI 失败 / 没配 key → 非 2xx（ok=false），App 就不把今天记成「已整理」、下次打开再试；
+        // 「昨天没对话」「提炼出 0 条」算成功（2xx, ok=true）。
         app.MapPost("/api/memories/distill", async (
             DistillRequest request,
             MemoryService memoryService,
@@ -57,12 +91,25 @@ internal static class ProgramEndpointsMemory
             var today = DayManager.Core.Planning.DayBoundary.Resolve(
                 DateTimeOffset.Now, await policy.GetDayStartHourAsync(ct));
             var total = 0;
+            var anyFailed = false;
             for (var i = 1; i <= count; i++)
             {
-                total += await memoryService.DistillAsync(today.AddDays(-i), request.Ai, ct);
+                var result = await memoryService.DistillAsync(today.AddDays(-i), request.Ai, ct);
+                total += result.Added;
+                if (!result.Ok)
+                {
+                    anyFailed = true;
+                }
             }
 
-            return Results.Ok(new { added = total });
+            if (anyFailed)
+            {
+                return Results.Json(
+                    new { ok = false, added = total, error = "记忆整理这次没成功，下次打开再试。" },
+                    statusCode: StatusCodes.Status502BadGateway);
+            }
+
+            return Results.Ok(new { ok = true, added = total });
         });
 
         // 读文件：接收 pdf / docx / 纯文本，解析成纯文本返回，交给客户端喂给 AI 拆任务。

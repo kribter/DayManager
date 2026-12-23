@@ -42,6 +42,12 @@ public sealed partial class AgentService
     private readonly ILogger<AgentService> _logger;
     private readonly AgentPromptBuilder _promptBuilder;
 
+    /// <summary>工具注册表（核心 + 以后已启用的插件）：schema / 已知工具 / 读工具判定都从这里来。</summary>
+    private readonly ToolRegistry _registry;
+
+    /// <summary>「它现在眼里的你」摘要：每次对话前确保跟上条目（2026-12-23 记忆轮）。测试里可不传。</summary>
+    private readonly MemorySummaryService? _summary;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -82,7 +88,9 @@ public sealed partial class AgentService
         MemoryRepository memories,
         ActionLogRepository logs,
         AgentPromptBuilder promptBuilder,
-        ILogger<AgentService> logger)
+        ILogger<AgentService> logger,
+        ToolRegistry? registry = null,
+        MemorySummaryService? summary = null)
     {
         _proxy = proxy;
         _tools = tools;
@@ -94,6 +102,8 @@ public sealed partial class AgentService
         _logs = logs;
         _promptBuilder = promptBuilder;
         _logger = logger;
+        _registry = registry ?? ToolRegistry.CreateCore();
+        _summary = summary;
     }
 
     /// <summary>一轮对话：说完话，该动手的顺便动手。</summary>
@@ -111,12 +121,30 @@ public sealed partial class AgentService
         var nowOffset = new DateTimeOffset(now);
 
         // ---------- ① 拼提示（薄上下文：不再注入任何清单 / 画像 / 记忆 / 项目） ----------
+        // 【2026-12-23 记忆轮】常驻多一段「它现在眼里的你」摘要（200–300 字，从条目提炼；签名变了先重算）。
+        // 条目原文仍不常驻：下面会自动想起相关的 2–5 条，其余靠 recall_memory。摘要失败不拦对话。
+        if (_summary is not null)
+        {
+            try
+            {
+                await _summary.EnsureFreshAsync(ai, ct: ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "刷新记忆摘要失败，用已存的摘要继续");
+            }
+        }
+
         var recentHistory = history.Skip(Math.Max(0, history.Count - 20)).ToList();
 
         var messages = new List<ChatMessage>
         {
             new() { Role = "system", Content = await _promptBuilder.Build(day, nowOffset, ct) },
-            new() { Role = "system", Content = AgentPromptBuilder.BuildToolSchema() }
+            new() { Role = "system", Content = _promptBuilder.BuildToolSchema() }
         };
 
         // 只带最近几轮历史；每条打时间标注（口径同旧版 ChatTime）。
@@ -139,6 +167,31 @@ public sealed partial class AgentService
             Role = "system",
             Content = ChatTime.Coordinate(now, lastBeforeCurrent)
         });
+
+        // 【2026-12-23 记忆轮】自动想起：拿他这一句去记忆里找最相关的 1–5 条原文，当背景附上（不命中就不附）。
+        // 只是背景：prompt 里写了「不主动提；无关就忽略」。带 id，本轮可据此 update_memory / delete_memory。
+        var lastUserForRecall = recentHistory.LastOrDefault(x =>
+            string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content;
+        if (!string.IsNullOrWhiteSpace(lastUserForRecall))
+        {
+            try
+            {
+                var allMemories = await _memories.GetAllAsync(ct);
+                var recallBlock = MemoryRecall.BuildBlock(lastUserForRecall, allMemories);
+                if (!string.IsNullOrWhiteSpace(recallBlock))
+                {
+                    messages.Add(new ChatMessage { Role = "system", Content = recallBlock });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "自动想起记忆失败，跳过这块背景");
+            }
+        }
 
         // 格式提醒放最后（模型对靠后指令权重最高）。措辞沿用旧版：不给它发挥空间。
         messages.Add(new ChatMessage
@@ -454,20 +507,19 @@ public sealed partial class AgentService
         outcomes.AddRange(gateRefused);
 
         // 3) 不认识的工具：明确报错并列出可用工具（不猜一个相近的去做）。
+        // 【2026-12-23】可用工具 / 是否登记以注册表为准（核心 + 已启用插件）；处理路由仍按名字分派。
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "create_item", "update_item", "set_status", "delete_item", "save_memory", "delete_memory"
+            "create_item", "update_item", "set_status", "delete_item", "undo_last"
         };
         var itemActions = new List<AiAction>();
         var goalActions = new List<AiAction>();
-        var saveMemories = new List<AiAction>();
-        var deleteMemories = new List<AiAction>();
+        var memoryActions = new List<AiAction>();
 
         foreach (var a in allowed)
         {
             var op = a.Op?.Trim() ?? string.Empty;
-            if (IsSaveMemory(a)) saveMemories.Add(a);
-            else if (IsDeleteMemory(a)) deleteMemories.Add(a);
+            if (IsSaveMemory(a) || IsUpdateMemory(a) || IsDeleteMemory(a)) memoryActions.Add(a);
             else if (IsGoalWrite(a)) goalActions.Add(a);
             else if (known.Contains(op)) itemActions.Add(a);
             else
@@ -476,10 +528,7 @@ public sealed partial class AgentService
                 // 放 ModelDetail（回喂模型 / 日志用），不再拼进用户气泡的 Detail。
                 outcomes.Add(Fail(a,
                     $"不认识这个操作「{op}」，这次没有执行。",
-                    $"不认识这个操作「{op}」。可用的工具只有：query_items / recall_memory / query_goals / create_item / update_item / "
-                    + "set_status / undo_last / save_memory / delete_memory / delete_item / "
-                    + "create_goal / update_goal / set_goal_milestones / set_goal_next_step / schedule_next_step / "
-                    + "complete_next_step / delete_goal。"));
+                    $"不认识这个操作「{op}」。可用的工具只有：{_registry.KnownOpsForError()}。"));
             }
         }
 
@@ -536,15 +585,27 @@ public sealed partial class AgentService
             batchId = goalBatch ?? batchId;
         }
 
-        // 5) 记忆：save_memory 日常写；delete_memory 已过高影响门。
-        foreach (var a in saveMemories)
+        // 5) 记忆：save_memory / update_memory 日常写、delete_memory 已过高影响门。
+        //    三条路都写 ActionLog（TargetType=memories）→ 与同轮日程 / 目标共用一个撤销批次；失败 / 没变化不产生新批。
+        foreach (var a in memoryActions)
         {
-            outcomes.Add(await SaveMemoryAsync(a, currentUserText, ct));
-        }
+            ActionOutcome outcome;
+            Guid? memBatch;
+            if (IsSaveMemory(a))
+            {
+                (outcome, memBatch) = await SaveMemoryAsync(a, currentUserText, batchId, ct);
+            }
+            else if (IsUpdateMemory(a))
+            {
+                (outcome, memBatch) = await UpdateMemoryAsync(a, batchId, ct);
+            }
+            else
+            {
+                (outcome, memBatch) = await DeleteMemoryAsync(a, batchId, ct);
+            }
 
-        foreach (var a in deleteMemories)
-        {
-            outcomes.Add(await DeleteMemoryAsync(a, ct));
+            outcomes.Add(outcome);
+            batchId = memBatch ?? batchId;
         }
 
         // 删除成功 → 清掉这条可能刚记下的 pending（本轮 AskFirst / NotAgreed / NotAsked 留下的，

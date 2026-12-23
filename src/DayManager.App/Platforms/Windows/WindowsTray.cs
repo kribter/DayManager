@@ -306,7 +306,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
     private const string DefaultWindowTitle = "DayManager";
 
     /// <summary>没在计时时托盘提示写什么。</summary>
-    private const string DefaultTrayTip = "DayManager（后台记录中）";
+    private const string DefaultTrayTip = "DayManager（后台运行）";
 
     private string _windowTitle = DefaultWindowTitle;
     private string _trayTip = DefaultTrayTip;
@@ -388,7 +388,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
         hWnd = _hostWindow,
         uID = 1,
         hIcon = _icon,
-        szTip = "DayManager（后台记录中）",
+        szTip = DefaultTrayTip,
         szInfo = info,
         szInfoTitle = "DayManager"
     };

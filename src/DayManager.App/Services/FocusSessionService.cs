@@ -66,7 +66,9 @@ public sealed partial class FocusSessionService : ObservableObject, IDisposable
             return null;
         }
 
-        var updated = await _items.SetStatusAsync(id, ItemStatus.InProgress);
+        // 【2026-12-23 P2-6】旧入口也按 Q1 口径：只把状态标成进行中，不开表、不写计时字段。
+        // 旧 SetStatusAsync(InProgress) 会写 StartedAt/RunningSince 并开 WorkSegment，等于偷偷开始计时。
+        var updated = await _items.MarkInProgressOnlyAsync(id);
 
         var session = new FocusSession(id, title, minutes, _items, _notifier, _chat, _drafts, _clock);
         Sessions.Add(session);

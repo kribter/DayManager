@@ -198,6 +198,12 @@ public sealed class AiAction
     /// <summary>出处（原话 / 事件）。save_memory 必填：记忆必须带得出它是从哪句话来的。</summary>
     public string? Source { get; set; }
 
+    /// <summary>
+    /// 记忆主体（2026-12-23 记忆轮）：you = 关于他的真实事实 / ai = 它自己角色的小事 / we = 你们之间。
+    /// 只有 save_memory / update_memory / recall_memory 用；不认识的词按 you 兜底（见 MemorySubjectText.Parse）。
+    /// </summary>
+    public string? Subject { get; set; }
+
     /// <summary>记忆内容。save_memory 必填：一句关于用户的事实（不是评价）。</summary>
     public string? Content { get; set; }
 

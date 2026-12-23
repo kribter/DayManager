@@ -1,4 +1,5 @@
 using DayManager.App.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DayManager.App;
 
@@ -30,6 +31,11 @@ public partial class AppShell : Shell
         // 侧边栏选中态跟随当前页。
         Navigated += (_, _) => UpdateNavSelection();
         UpdateNavSelection();
+
+        // 2026-12-23 记忆轮 · 每天第一次打开时整理一次昨天的对话（记忆蒸馏）。
+        // 挂在 Shell 构造里：一个进程只建一次 Shell，正好对应"每天第一次打开"；
+        // 服务自己扔线程池（不阻塞界面）、一天只成功记一次、失败静默，这里 fire-and-forget 即可。
+        _ = MauiProgram.Services?.GetService<DailyMemoryService>()?.TryDistillOnFirstOpenAsync();
     }
 
     // 【为什么用 CurrentItem 而不是 GoToAsync("//...")】
@@ -43,6 +49,9 @@ public partial class AppShell : Shell
     void OnNavGoals(object? sender, TappedEventArgs e) => CurrentItem = GoalsItem;
 
     void OnNavMe(object? sender, TappedEventArgs e) => CurrentItem = MeItem;
+
+    // 2026-12-23 记忆轮：插件独立入口（排在「我」后、设置齿轮上），和别的项一样只切 CurrentItem，不重建页面。
+    void OnNavPlugins(object? sender, TappedEventArgs e) => CurrentItem = PluginsItem;
 
     void OnNavSettings(object? sender, TappedEventArgs e) => CurrentItem = SettingsItem;
 
@@ -67,6 +76,7 @@ public partial class AppShell : Shell
     /// 2026-12-19 起「大任务」「时间」两项先收起（不在侧栏、FlyoutItem IsVisible=False）：
     /// 它们不再参与高亮；就算被别处切到，也只是没有任何一项高亮，不会崩。
     /// 2026-12-20 第二刀：默认 4 标签 = 日程 / 目标 / 对话 / 我；设置是底部齿轮（仍参与高亮）。
+    /// 2026-12-23 记忆轮：加「插件」独立入口（我 → 插件 → 设置齿轮，同一级）；高亮走同一套 SetNav（深浅色都跟主题）。
     /// </summary>
     private void UpdateNavSelection()
     {
@@ -76,6 +86,7 @@ public partial class AppShell : Shell
         SetNav(NavSchedule, NavScheduleText, title == "日程");
         SetNav(NavGoals, NavGoalsText, title == "目标");
         SetNav(NavMe, NavMeText, title == "我");
+        SetNav(NavPlugins, NavPluginsText, title == "插件");
         SetNav(NavSettings, NavSettingsText, title == "设置");
         if (NavSettingsIcon is not null)
         {

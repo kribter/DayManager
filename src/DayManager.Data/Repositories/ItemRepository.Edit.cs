@@ -1,6 +1,7 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
+using DayManager.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayManager.Data.Repositories;
@@ -13,6 +14,46 @@ namespace DayManager.Data.Repositories;
 /// </summary>
 public partial class ItemRepository
 {
+    /// <summary>
+    /// 改期后清掉这条记录的「到点提醒」状态（2026-12-23 P2-6 旧账）。
+    ///
+    /// 【为什么要清】到点提醒用两个键记进度（键格式与 BeforeReminderService 的 BeforeKey/DelayKey 一致）：
+    ///   proactive.before.{id:N} = "1"            → 这一次已经提醒过，不会再响；
+    ///   proactive.before.delay.{id:N} = 本地时间 → 「推后 10 分钟」的到点时刻。
+    /// 旧实现改期只动 StartAt / DueAt，键还留着：已经提醒过的日程改到以后，BeforeReminderRules
+    /// 看到 before="1" 直接返回 None，再也不会提醒；推后过的同理。
+    /// 所以只要「提醒所依赖的时刻」变了（StartAt 或 DueAt），就把这两个键一起清掉，让新时间重新走提醒。
+    ///
+    /// 【为什么放在仓储的写入口，而不是 AI / UI 各清一遍】
+    /// 改期有四个入口：界面保存与 AI update_item 落到 SaveScheduleAsync / SetDeadlineWithTimeAsync、
+    /// 到点没动走 RescheduleAsync、改截止走 SetDeadlineAsync。它们全在 ItemRepository.Edit.cs 里，
+    /// 键与日程字段又在同一个 DbContext、同一次 SaveChanges 里改，不会出现「日程改了、键没清」或相反。
+    ///
+    /// 【为什么只改结束时刻不清】提醒只看 StartAt（前 10 分钟 / 到点补偿 / 推后）：
+    /// 已经提醒过的条目只把结束时刻往后挪，不该让它在补偿窗口里再响一次。
+    /// 改 DueAt（截止日换天）也算改期：顺带清掉可能残留的旧键（例如以前是定时日程时留下的）。
+    /// </summary>
+    private static async Task ClearBeforeReminderStateAsync(AppDbContext db, Guid id, CancellationToken ct)
+    {
+        var suffix = id.ToString("N");
+        var beforeKey = PolicyKeys.ProactiveBeforePrefix + suffix;
+        var delayKey = PolicyKeys.ProactiveBeforePrefix + "delay." + suffix;
+
+        var stale = await db.PolicySettings
+            .Where(x => x.Key == beforeKey || x.Key == delayKey)
+            .ToListAsync(ct);
+
+        if (stale.Count > 0)
+        {
+            db.PolicySettings.RemoveRange(stale);
+        }
+    }
+
+    /// <summary>这一次日程写入有没有改到「提醒依赖的时刻」（StartAt / DueAt）。</summary>
+    private static bool ReminderTimingChanged(
+        DateTimeOffset? oldStart, DateTimeOffset? oldDue, DateTimeOffset? newStart, DateTimeOffset? newDue) =>
+        oldStart != newStart || oldDue != newDue;
+
     /// <summary>
     /// 改期：把一条记录挪到另一天（可以给具体几点，也可以只给日期）。
     ///
@@ -34,6 +75,9 @@ public partial class ItemRepository
             return null;
         }
 
+        var oldStart = item.StartAt;
+        var oldDue = item.DueAt;
+
         if (time is null)
         {
             // 只给日期：它是"那天要做完"，给一个截止时刻，不留具体开始时间。
@@ -48,6 +92,12 @@ public partial class ItemRepository
             item.StartAt = DateHelper.StartOfDay(day).Add(time.Value);
             item.DueAt = null;
             item.Shape = ItemShape.Timed;
+        }
+
+        // 改了提醒依赖的时刻（StartAt / DueAt）→ 清掉 before / delay 键，改期后仍会提醒。
+        if (ReminderTimingChanged(oldStart, oldDue, item.StartAt, item.DueAt))
+        {
+            await ClearBeforeReminderStateAsync(db, id, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -86,9 +136,17 @@ public partial class ItemRepository
             return null;
         }
 
+        var oldStart = item.StartAt;
+        var oldDue = item.DueAt;
+
         item.StartAt = null;
         item.DueAt = DateHelper.EndOfDay(deadline);
         item.Shape = ItemShape.DeadlineOnly;
+
+        if (ReminderTimingChanged(oldStart, oldDue, item.StartAt, item.DueAt))
+        {
+            await ClearBeforeReminderStateAsync(db, id, ct);
+        }
 
         await db.SaveChangesAsync(ct);
         return item;
@@ -119,6 +177,9 @@ public partial class ItemRepository
             return null;
         }
 
+        var oldStart = item.StartAt;
+        var oldDue = item.DueAt;
+
         item.StartAt = null;
         item.EndAt = null;
         item.DueAt = time is null
@@ -127,6 +188,11 @@ public partial class ItemRepository
         item.Shape = ItemShape.DeadlineOnly;
         item.CompletionMode = CompletionMode.Once;
         item.RRule = null;
+
+        if (ReminderTimingChanged(oldStart, oldDue, item.StartAt, item.DueAt))
+        {
+            await ClearBeforeReminderStateAsync(db, id, ct);
+        }
 
         await db.SaveChangesAsync(ct);
         return item;
@@ -274,6 +340,9 @@ public partial class ItemRepository
             return null;
         }
 
+        var oldStart = item.StartAt;
+        var oldDue = item.DueAt;
+
         DateTimeOffset? startAt = startTime is null
             ? null
             : DateHelper.StartOfDay(day).Add(startTime.Value);
@@ -306,6 +375,13 @@ public partial class ItemRepository
         {
             // 一次/每天：无时间 DueAt=当天 23:59；有时间 DueAt=null（靠 StartAt 定点）。
             item.DueAt = startAt is null ? DateHelper.EndOfDay(day) : null;
+        }
+
+        // 改了提醒依赖的时刻（StartAt / DueAt）→ 清掉 before / delay 键，改期后仍会提醒。
+        // 只改标题/备注不走这里；只改 EndAt、或原样重存（时刻没动）也不会误清。
+        if (ReminderTimingChanged(oldStart, oldDue, item.StartAt, item.DueAt))
+        {
+            await ClearBeforeReminderStateAsync(db, id, ct);
         }
 
         await db.SaveChangesAsync(ct);

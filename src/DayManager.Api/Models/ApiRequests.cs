@@ -125,6 +125,18 @@ public sealed class DistillRequest
     public AiOverride? Ai { get; set; }
 }
 
+/// <summary>
+/// 取 / 刷新「它现在眼里的你」摘要（2026-12-23 记忆轮）。
+/// 不带 force 时：条目签名没变就直接返回已存的；变了才调模型重算。
+/// </summary>
+public sealed class MemorySummaryRequest
+{
+    public AiOverride? Ai { get; set; }
+
+    /// <summary>true = 不管签名都重算（一般不用；测试 / 手动刷新）。</summary>
+    public bool? Force { get; set; }
+}
+
 /// <summary>整理长标题：把超长标题交给 AI 拆成「短标题 + 备注」。</summary>
 public sealed class TidyTitlesRequest
 {

@@ -172,7 +172,59 @@ public partial class ApiClient
         }
     }
 
-    /// <summary>手动触发一次记忆提炼（筛最近 N 天的对话）。冷启动、记忆为空时用。</summary>
+    /// <summary>
+    /// 让后端给一份最新的「它现在眼里的你」摘要（2026-12-23 记忆轮）。
+    ///
+    /// 【谁保证新鲜】后端：条目签名没变就直接回已存的那份；变了 / 还没有才调模型重算。
+    /// 客户端只负责问一句、把拿到的结果交给界面，不自己判断要不要重算。
+    ///
+    /// 【返回值的三种情况】
+    /// - 非空字符串：最新的摘要（后端已写进 PolicyKeys.AiMemorySummary，下次读缓存就是它）；
+    /// - ""：后端明确说现在没有摘要（比如一条记忆都没有 / 没配密钥且从未生成过）→ 界面把摘要区藏起来；
+    /// - null：这次没拿到（网络失败 / 非 2xx / 返回体不合法）→ 调用方保持当前显示，静默，不弹错。
+    /// </summary>
+    public async Task<string?> RefreshMemorySummaryAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, BuildUrl("/api/memories/summary"))
+            {
+                Content = JsonContent.Create(new { ai = AiPayload() }, options: JsonOpts)
+            };
+
+            if (!string.IsNullOrWhiteSpace(_settings.Token))
+            {
+                request.Headers.Add(TokenHeader, _settings.Token);
+            }
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(body);
+
+            return doc.RootElement.TryGetProperty("summary", out var node) && node.ValueKind == JsonValueKind.String
+                ? node.GetString() ?? string.Empty
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            // 摘要是锦上添花：拿不到就保留缓存里的那份，不打断我页的加载。
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 手动触发一次记忆提炼（筛最近 N 天的对话）。冷启动、记忆为空时用。
+    ///
+    /// 返回 true = 后端 2xx 且没有明确说失败（成功形如 `{ ok: true, added }`，含"昨天没对话 / 提炼出 0 条"）；
+    /// false = 连不上 / 非 2xx / 超时 / 2xx 但 body 里 `ok:false`。
+    /// 每日首次自动蒸馏（DailyMemoryService）只在 true 时记「今天已整理」；
+    /// 后端把「AI 调用失败 / 没配 key」映成 503/502，所以这个返回值就是"今天该不该记成功"的唯一判据。
+    /// </summary>
     public async Task<bool> DistillMemoriesAsync(int days = 7, CancellationToken cancellationToken = default)
     {
         try
@@ -186,7 +238,24 @@ public partial class ApiClient
             request.Content = JsonContent.Create(new { days, ai = AiPayload() }, options: JsonOpts);
 
             using var response = await _http.SendAsync(request, cancellationToken);
-            return response.IsSuccessStatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                // 2xx 且 ok 不是 false 才算成功（没有 ok 字段的旧响应也按 2xx 算成功）。
+                return !doc.RootElement.TryGetProperty("ok", out var okNode)
+                    || okNode.ValueKind != JsonValueKind.False;
+            }
+            catch (JsonException)
+            {
+                // 2xx 但 body 不是 JSON：按 HTTP 成功算（不因为解析不了就把一次已成功的请求判失败）。
+                return true;
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

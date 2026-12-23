@@ -159,6 +159,9 @@ namespace DayManager.Data.Migrations
                     b.Property<Guid?>("RelatedItemId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Subject")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");
 

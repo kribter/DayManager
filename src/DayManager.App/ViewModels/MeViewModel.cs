@@ -29,6 +29,7 @@ public partial class MeViewModel : ObservableObject
     //   本文件                    —— 状态、字段、构造
     //   MeViewModel.Load.cs       —— 装载（画像 / 变化 / 记忆 / 成就 / 规矩）
     //   MeViewModel.Commands.cs   —— 删除、改日期、凭证、停用规矩……
+    //   MeViewModel.Memory.cs     —— 记忆轮（2026-12-23）：摘要只读区、三主体分组与每块折叠
     // 分部类不改调用点，只是为了「改哪一块就开哪个文件」。
 
     /// <summary>
@@ -48,6 +49,12 @@ public partial class MeViewModel : ObservableObject
     private readonly AchievementAttachmentService _attachments;
     private readonly RuleRepository _ruleRepository;
     private readonly PolicyRepository _policy;
+
+    /// <summary>
+    /// 只用来刷新「它现在眼里的你」摘要（POST /api/memories/summary）。
+    /// 记忆条目本身仍直接读本地库；摘要要模型提炼，只有后端能算。
+    /// </summary>
+    private readonly ApiClient _api;
 
     /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
     private readonly DayClock _clock;
@@ -72,7 +79,8 @@ public partial class MeViewModel : ObservableObject
         AchievementAttachmentService attachments,
         RuleRepository ruleRepository,
         PolicyRepository policy,
-        DayClock clock)
+        DayClock clock,
+        ApiClient api)
     {
         _contexts = contexts;
         _profiles = profiles;
@@ -82,6 +90,7 @@ public partial class MeViewModel : ObservableObject
         _ruleRepository = ruleRepository;
         _policy = policy;
         _clock = clock;
+        _api = api;
     }
 
     /// <summary>
@@ -118,39 +127,12 @@ public partial class MeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsTrendCompared { get; set; }
 
-    /// <summary>AI 关于用户的记忆（语义条目）。可看、可删。</summary>
+    /// <summary>AI 关于用户的记忆（语义条目，三个主体都在这里，按时间倒序）。可看、可删。</summary>
     public ObservableCollection<AiMemory> Memories { get; } = new();
 
-    /// <summary>
-    /// 「记忆」卡实际显示的那几条。
-    ///
-    /// 【为什么另开一个集合，而不是给每条记忆加一个"隐藏"标记】
-    /// 折叠只是显示层的事，记忆本身没有"该不该显示"的语义。
-    /// 分成两份之后，展开/收起就是重建前 N 条，不需要碰数据也不需要通知每一项。
-    /// </summary>
-    public ObservableCollection<AiMemory> VisibleMemories { get; } = new();
-
-    /// <summary>
-    /// 「记忆」卡展开了没有。默认收起，只显示前五条。
-    ///
-    /// 【为什么默认前五条】
-    /// 这一块是"AI 记下的关于我的事"，条目只会越来越多（一天一条，半年一百多）。
-    /// 全部铺开的话，这一页会变成一面字墙，把「我是什么样」和规矩挤到看不见。
-    /// 五条足够让人确认"它确实记着东西"，想细看的再点一下。
-    /// </summary>
-    [ObservableProperty]
-    public partial bool IsMemoriesExpanded { get; set; }
-
-    /// <summary>记忆多于五条才需要那个"展开"按钮。</summary>
-    [ObservableProperty]
-    public partial bool HasMoreMemories { get; set; }
-
-    /// <summary>折叠按钮上的字。</summary>
-    public string MemoriesToggleText => IsMemoriesExpanded
-        ? "收起"
-        : $"展开全部（{Memories.Count}）";
-
-    partial void OnIsMemoriesExpandedChanged(bool value) => RebuildVisibleMemories();
+    // 【2026-12-23 记忆轮】原来「整卡统一折叠」的那几个成员已删除，由「每块各自折叠」取代：
+    // 见 MeViewModel.Memory.cs 的 MemoryGroups / MemoryGroup（每块默认 5 条 + 展开全部（N））。
+    // 这样「你」那 70 多条不会把「你们之间」「它自己的事」挤到看不见，也不用先展开「你」才能看别的块。
 
     /// <summary>「记忆」有没有内容。</summary>
     [ObservableProperty]

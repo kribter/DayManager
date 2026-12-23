@@ -209,9 +209,9 @@ internal static class Fix20261222AiGate
         // 未知 op：用户短句进 Detail，工具清单进 ModelDetail。
         var unknownPos = agentSrc.IndexOf("不认识这个操作「{op}」，这次没有执行。", StringComparison.Ordinal);
         var unknownTail = unknownPos < 0 ? string.Empty : agentSrc.Substring(unknownPos, Math.Min(700, agentSrc.Length - unknownPos));
-        Check("P1-F Agent 侧：未知 op 的 Detail 只有用户短句，17 个工具清单进 ModelDetail",
+        Check("P1-F Agent 侧：未知 op 的 Detail 只有用户短句，工具清单（注册表 KnownOpsForError）进 ModelDetail",
             unknownPos > 0
-            && unknownTail.Contains("$\"不认识这个操作「{op}」。可用的工具只有：query_items / recall_memory / query_goals / create_item / update_item / \""));
+            && unknownTail.Contains("$\"不认识这个操作「{op}」。可用的工具只有：{_registry.KnownOpsForError()}。\""));
     }
 
     private static string? FindSrcRoot()
@@ -668,7 +668,7 @@ internal static class Fix20261222AiGate
             var internalNames = new[]
             {
                 "query_items", "recall_memory", "query_goals", "create_item", "update_item", "set_status",
-                "undo_last", "save_memory", "delete_memory", "delete_item", "create_goal", "update_goal",
+                "undo_last", "save_memory", "update_memory", "delete_memory", "delete_item", "create_goal", "update_goal",
                 "set_goal_milestones", "set_goal_next_step", "schedule_next_step", "complete_next_step", "delete_goal"
             };
             var leak = internalNames.Where(n => o is not null && o.Detail.Contains(n, StringComparison.Ordinal)).ToList();

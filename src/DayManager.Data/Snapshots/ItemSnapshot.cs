@@ -49,6 +49,18 @@ public sealed record ItemSnapshot
     public Guid? ProjectId { get; init; }
     public int SortOrder { get; init; }
 
+    // 重复轴（2026-12-23 P2-6 旧账）：改重复规则 / 改排除日期后撤销必须能还原。
+    // 以前快照只记了形态/完成模式，没记这三样：
+    //   - 把「每天」改成「一次」再撤销 → RRule 丢了（CompletionMode 回来了，但规则没了）；
+    //   - 改 ExDates（排除某些天）再撤销 → 排除日期回不去；
+    //   - 每天链子实例的 RecurrenceParentId 丢失 → 实例和模板脱钩。
+    // 【注意】这三项加进快照会改变序列化出来的 JSON；旧日志里没有这三个键，
+    // 所以 ActionLogRepository 的冲突比较改成「按属性比较、旧日志缺的重复字段不参与」，
+    // 否则所有加字段之前写下的撤销批次都会被误判成「这之后又被改过」。
+    public string? RRule { get; init; }
+    public Guid? RecurrenceParentId { get; init; }
+    public string? ExDates { get; init; }
+
     /// <summary>被软删除了吗。撤销"删除"与撤销"修改"是两回事，必须分开记。</summary>
     public bool IsDeleted { get; init; }
 
@@ -107,6 +119,9 @@ public sealed record ItemSnapshot
         Priority = item.Priority,
         ProjectId = item.ProjectId,
         SortOrder = item.SortOrder,
+        RRule = item.RRule,
+        RecurrenceParentId = item.RecurrenceParentId,
+        ExDates = item.ExDates,
         IsDeleted = item.DeletedAt != null
     };
 
@@ -142,6 +157,9 @@ public sealed record ItemSnapshot
         item.Priority = Priority;
         item.ProjectId = ProjectId;
         item.SortOrder = SortOrder;
+        item.RRule = RRule;
+        item.RecurrenceParentId = RecurrenceParentId;
+        item.ExDates = ExDates;
 
         // StartedAt 只补不删：撤销不该抹掉"已经开始过"这个事实。
         if (StartedAt != null)

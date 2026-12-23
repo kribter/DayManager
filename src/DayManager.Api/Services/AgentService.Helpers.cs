@@ -8,6 +8,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Planning;
 using DayManager.Data.Repositories;
+using DayManager.Data.Snapshots;
 
 namespace DayManager.Api.Services;
 
@@ -37,6 +38,8 @@ public partial class AgentService
     private static bool IsUndoLast(AiAction a) => OpOf(a) == "undo_last";
 
     private static bool IsSaveMemory(AiAction a) => OpOf(a) == "save_memory";
+
+    private static bool IsUpdateMemory(AiAction a) => OpOf(a) == "update_memory";
 
     private static bool IsDeleteItem(AiAction a) => OpOf(a) == "delete_item";
 
@@ -92,8 +95,21 @@ public partial class AgentService
                 continue;
             }
 
-            List<Item> items;
+            // 先解析状态：skipped / abandoned 在界面清单里被藏着（GetDayListAsync 的 IsHiddenOn），
+            // 要按它们查必须改走「包含隐藏条目」的仓储查询（2026-12-23 P2-6 旧账）。
+            ItemStatus? wanted = null;
+            if (!string.IsNullOrWhiteSpace(q.Status))
+            {
+                wanted = ParseStatus(q.Status);
+                if (wanted is null)
+                {
+                    notes.Add($"status「{q.Status}」不认识，没有按状态筛（可用：pending / in_progress / done / skipped / abandoned）。");
+                }
+            }
 
+            var hiddenStatusQuery = wanted is ItemStatus.Skipped or ItemStatus.Abandoned;
+
+            // 范围上限：界面清单路径与隐藏状态查询共用同一段，提示与截断口径一致。
             if (endDay is not null)
             {
                 var span = endDay.Value.DayNumber - startDay.Value.DayNumber + 1;
@@ -102,7 +118,24 @@ public partial class AgentService
                     notes.Add($"查询范围 {span} 天超过 {DayQuery.MaxSpanDays} 天，只查了前 {DayQuery.MaxSpanDays} 天。");
                     endDay = startDay.Value.AddDays(DayQuery.MaxSpanDays - 1);
                 }
+            }
 
+            List<Item> items;
+
+            if (hiddenStatusQuery)
+            {
+                // 跳过 / 放弃：走「包含隐藏条目」的查询（按状态 + 日期窗口）。
+                // 只给关键词（没有显式日期）时跨全部日期搜；单日 / 范围都按日界窗口。
+                // 关键词仍在下面按原来的内存过滤（不区分大小写）。
+                var keywordOnly = !explicitDate && keyword.Length > 0;
+                items = await _items.GetItemsByStatusIncludingHiddenAsync(
+                    wanted!.Value,
+                    keywordOnly ? null : startDay.Value,
+                    keywordOnly ? null : (endDay ?? startDay.Value),
+                    dayStartHour, ct);
+            }
+            else if (endDay is not null)
+            {
                 // 按天走界面同一套查询，再把同一 id（逾期会在多天重复出现）去重。
                 items = new List<Item>();
                 var seen = new HashSet<Guid>();
@@ -135,17 +168,9 @@ public partial class AgentService
                     .ToList();
             }
 
-            if (!string.IsNullOrWhiteSpace(q.Status))
+            if (wanted is not null)
             {
-                var wanted = ParseStatus(q.Status);
-                if (wanted is null)
-                {
-                    notes.Add($"status「{q.Status}」不认识，没有按状态筛（可用：pending / in_progress / done / skipped / abandoned）。");
-                }
-                else
-                {
-                    items = items.Where(x => x.Status == wanted.Value).ToList();
-                }
+                items = items.Where(x => x.Status == wanted.Value).ToList();
             }
 
             string head;
@@ -218,34 +243,55 @@ public partial class AgentService
         return "- " + string.Join(" | ", parts);
     }
 
-    /// <summary>recall_memory：搜「它记的你」。只读；没有就明说没有。</summary>
+    /// <summary>
+    /// recall_memory：搜「记忆」（三本：你 / 它 / 你们）。只读；没有就明说没有。
+    ///
+    /// 【2026-12-23 记忆轮】
+    /// - 空关键词 = 全部（不再只回最新 30 条；最多列 200 条并注明）；
+    /// - 可按主体筛（subject = you / ai / we；不给 / all = 全部三本）；
+    /// - 每条都带 `[你]` / `[它]` / `[你们]` 标签，模型答「你记得我什么」时不会把「它自己的事」当成他的事实。
+    /// </summary>
     private async Task<string> RunRecallMemoriesAsync(IReadOnlyList<AiAction> recalls, CancellationToken ct)
     {
         var all = await _memories.GetAllAsync(ct);
         var lines = new List<string>();
+        const int maxRows = 200;
 
         foreach (var r in recalls)
         {
             var keyword = r.Keyword?.Trim() ?? string.Empty;
+            var subjectText = r.Subject?.Trim() ?? string.Empty;
+            var subject = MemorySubjectText.Parse(subjectText);
+            var wantsAll = subjectText.Length == 0
+                || subjectText.Equals("all", StringComparison.OrdinalIgnoreCase)
+                || subjectText is "全部" or "所有" or "三本";
+
+            if (subject is null && !wantsAll)
+            {
+                lines.Add($"- subject「{subjectText}」不认识，按全部三本查了（可用：you / ai / we / all）。");
+            }
+
+            var scoped = subject is null ? all : all.Where(m => m.Subject == subject.Value).ToList();
             var matched = keyword.Length == 0
-                ? all
-                : all.Where(m =>
+                ? scoped
+                : scoped.Where(m =>
                         m.Content.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                         || (m.Reason ?? string.Empty).Contains(keyword, StringComparison.OrdinalIgnoreCase))
                     .ToList();
 
-            var head = keyword.Length == 0 ? "全部记忆" : $"关键词「{keyword}」";
+            var scopeLabel = subject is null ? "全部三本" : "「" + subject.Value.ShortLabel() + "」那本";
+            var head = keyword.Length == 0 ? $"记忆（{scopeLabel}）" : $"关键词「{keyword}」（{scopeLabel}）";
             if (matched.Count == 0)
             {
                 lines.Add($"{head}：没有找到相关记忆。");
                 continue;
             }
 
-            lines.Add($"{head}，共 {matched.Count} 条：");
-            foreach (var m in matched.Take(30))
+            lines.Add($"{head}，共 {matched.Count} 条" + (matched.Count > maxRows ? $"（只列最近 {maxRows} 条）" : string.Empty) + "：");
+            foreach (var m in matched.Take(maxRows))
             {
                 var reason = (m.Reason ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
-                lines.Add($"- id={m.Id} | {m.Content}" + (reason.Length > 0 ? $"（出处：{reason}）" : string.Empty));
+                lines.Add($"- id={m.Id} | [{m.Subject.ShortLabel()}] {m.Content}" + (reason.Length > 0 ? $"（出处：{reason}）" : string.Empty));
             }
         }
 
@@ -268,18 +314,52 @@ public partial class AgentService
         return string.Join("\n", lines);
     }
 
-    // ==================== 记忆写入 ====================
+    // ==================== 记忆写入（2026-12-23 记忆轮：三主体 + 自己记 + 留痕可撤销） ====================
 
-    /// <summary>save_memory：用户明确说「记住…」时才写；带出处；同一内容不重复记；尊重「这条别记」。</summary>
-    private async Task<ActionOutcome> SaveMemoryAsync(AiAction a, string currentUserText, CancellationToken ct)
+    private const int MemoryContentMax = 500;
+
+    /// <summary>记忆日志 / 撤销列表用的一句话摘要（「记了一条记忆：…」）。</summary>
+    private static string MemorySummaryOf(string content, string prefix)
     {
-        var content = a.Content?.Trim() ?? string.Empty;
-        var source = a.Source?.Trim() ?? string.Empty;
+        var one = content.Replace("\r", " ").Replace("\n", " ").Trim();
+        return prefix + (one.Length <= 24 ? one : one[..24] + "…");
+    }
 
-        // 模型有时会把提示词里的「用户原话：」自己带进 source（E2E 实测出现过
-        // 「用户原话：用户原话：…」甚至只写「用户原话」四个字）。先剥掉前缀；
-        // 剥完仍没有真实原话时，用用户这一轮的原话兜底——那才是真出处。
-        foreach (var prefix in new[] { "用户原话：", "用户原话:", "用户原话" })
+    /// <summary>
+    /// 用户这句话是不是明确让他记（「记住…」「记一下」「记下来」）。
+    /// 「撤了不长回来」：被撤 / 被删过的同一条，只有用户明确要求重新记才允许再记；它自己顺手记的直接拒。
+    /// </summary>
+    private static bool ExplicitlyAskedToRemember(string? userText)
+    {
+        var t = userText ?? string.Empty;
+        foreach (var marker in new[]
+                 {
+                     "记住", "记一下", "记下", "记着", "别忘了", "别忘记", "记进", "记入",
+                     "写进记忆", "加进记忆", "加一条记忆", "记到记忆"
+                 })
+        {
+            if (t.Contains(marker, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>模型有时不抄原话、只写一个泛称当出处（「他的原话」「原话」「他说的话」）——这些不算出处，按空处理。</summary>
+    private static readonly HashSet<string> GenericSourceWords = new(StringComparer.Ordinal)
+    {
+        "原话", "他说的话", "他说", "对话", "聊天", "用户说", "用户说的话"
+    };
+
+    /// <summary>
+    /// 把「用户原话：」/「他的原话：」前缀剥掉（模型偶尔自己带进 source；E2E 实测出现过叠两层 / 只写四个字 /
+    /// 只写「他的原话」当出处——2026-12-23 真模型 E2E 就出现了后者）。剥完只剩泛称的一律算空，调用方用用户这轮原话兜底。
+    /// </summary>
+    private static string StripSourcePrefix(string source)
+    {
+        foreach (var prefix in new[] { "用户原话：", "用户原话:", "用户原话", "他的原话：", "他的原话:", "他的原话" })
         {
             if (source.StartsWith(prefix, StringComparison.Ordinal))
             {
@@ -288,10 +368,31 @@ public partial class AgentService
             }
         }
 
+        return GenericSourceWords.Contains(source.Trim()) ? string.Empty : source;
+    }
+
+    /// <summary>
+    /// save_memory：它自己记是默认（不再要求用户先说「记住…」）；带出处 + 主体；同一内容不重复记；尊重「这条别记」。
+    ///
+    /// 【2026-12-23】新建也写 ActionLog（TargetType=memories）→ 回复下「撤回」/ undo_last 能撤；
+    /// 撤 / 删后留墓碑，同一内容再说「记住…」才重新记（见 ExplicitlyAskedToRemember）。
+    /// </summary>
+    private async Task<(ActionOutcome Outcome, Guid? Batch)> SaveMemoryAsync(
+        AiAction a, string currentUserText, Guid? batchId, CancellationToken ct)
+    {
+        var content = a.Content?.Trim() ?? string.Empty;
+        var source = StripSourcePrefix(a.Source?.Trim() ?? string.Empty);
+        var subject = MemorySubjectText.Parse(a.Subject) ?? MemorySubject.You;
+
         if (content.Length == 0)
         {
-            return Fail(a, "没说要记什么，这条没有记。",
-                "save_memory 的 content 是空的，这条没有记。content 必填：把要记的内容放进 content 再发。");
+            return (Fail(a, "没说要记什么，这条没有记。",
+                "save_memory 的 content 是空的，这条没有记。content 必填：把要记的内容放进 content 再发。"), batchId);
+        }
+
+        if (content.Length > MemoryContentMax)
+        {
+            content = content[..MemoryContentMax];
         }
 
         if (source.Length == 0)
@@ -307,8 +408,8 @@ public partial class AgentService
         {
             // 旧文案「把 source 补上再发」是写给模型的内部指令，会原样显示在用户气泡里（评审 P1-4）。
             // 现在：Detail 给用户一句可读的；ModelDetail 保留原指令给模型 / 日志。
-            return Fail(a, "这条没有记：没认出是你哪句话说的。",
-                "记忆要带出处（用户原话 / 事件），这条没有记。把 source 补上再发。");
+            return (Fail(a, "这条没有记：没认出是你哪句话说的。",
+                "记忆要带出处（用户原话 / 事件），这条没有记。把 source 补上再发。"), batchId);
         }
 
         var exclusions = await _policy.GetMemoryExclusionsAsync(ct);
@@ -316,58 +417,168 @@ public partial class AgentService
                                 && (content.Contains(x.Trim(), StringComparison.OrdinalIgnoreCase)
                                     || string.Equals(content, x.Trim(), StringComparison.OrdinalIgnoreCase))))
         {
-            return Fail(a, "用户说过这类事别记，这条没有记。");
+            return (Fail(a, "用户说过这类事别记，这条没有记。"), batchId);
         }
 
         var all = await _memories.GetAllAsync(ct);
         var duplicate = all.FirstOrDefault(x => string.Equals(x.Content.Trim(), content, StringComparison.OrdinalIgnoreCase));
         if (duplicate is not null)
         {
-            return new ActionOutcome
+            return (new ActionOutcome
             {
                 Op = "save_memory",
                 Ok = true,
                 Id = duplicate.Id,
                 Title = content,
                 Detail = "这条之前已经记过，没有重复记。"
-            };
+            }, batchId);
         }
 
-        var created = await _memories.AddAsync(content, "用户原话：" + source, ct: ct);
-        return new ActionOutcome
+        // 「撤了 / 删了不长回来」：同一条已经躺在墓碑里时，它自己顺手记 → 拒；用户明确说「记住…」→ 算新的，可以记。
+        var allIncludingDeleted = await _memories.GetAllIncludingDeletedAsync(ct);
+        var tombstone = allIncludingDeleted.FirstOrDefault(x =>
+            x.DeletedAt != null && string.Equals(x.Content.Trim(), content, StringComparison.OrdinalIgnoreCase));
+        if (tombstone is not null && !ExplicitlyAskedToRemember(currentUserText))
+        {
+            return (Fail(a,
+                "这条之前被删过或撤回过，不会自己又记回来；你要真想留，就明确说一句「记住…」。",
+                "这条记忆以前被删 / 撤过（墓碑还在）。用户这一句没有明确要求重新记，不能自动记回来（撤了不长回来）。"
+                + "如果用户确实明确说「记住…」，再发一次 save_memory。"), batchId);
+        }
+
+        var reason = subject == MemorySubject.Ai ? source : "用户原话：" + source;
+        var created = await _memories.AddAsync(content, reason, subject: subject, ct: ct);
+
+        var after = MemorySnapshot.From(created);
+        var batch = await _logs.LogBatchAsync(
+            ActionActor.Ai,
+            new[] { new ActionLogRepository.ActionEntry(ActionType.Create, created.Id, null, JsonSerializer.Serialize(after, JsonOpts), "memories") },
+            MemorySummaryOf(content, "记了一条记忆："), ct, batchId);
+
+        return (new ActionOutcome
         {
             Op = "save_memory",
             Ok = true,
             Id = created.Id,
             Title = content,
             Detail = "已记下（出处：" + source + "）"
-        };
+        }, batch);
     }
 
-    /// <summary>delete_memory：已过高影响门（权限 + 两轮确认）；与「我」页删除同效（软删）。</summary>
-    private async Task<ActionOutcome> DeleteMemoryAsync(AiAction a, CancellationToken ct)
+    /// <summary>
+    /// update_memory：改一条已经记下的记忆（记错了 / 他纠正了）。日常写、留痕可撤。
+    /// 只改给了的字段：content 必填；source 不给 → 沿用原出处；subject 不给 → 沿用原主体。
+    /// </summary>
+    private async Task<(ActionOutcome Outcome, Guid? Batch)> UpdateMemoryAsync(
+        AiAction a, Guid? batchId, CancellationToken ct)
     {
         if (a.Id is null)
         {
-            return Fail(a, "没给是哪一条记忆。");
+            return (Fail(a, "没给要改哪一条记忆。", "update_memory 缺 id：先 recall_memory（或本轮系统附的「它记得的」）拿真实 id，再发 update_memory。"), batchId);
         }
 
-        var all = await _memories.GetAllAsync(ct);
-        var target = all.FirstOrDefault(x => x.Id == a.Id.Value);
+        var target = await _memories.GetByIdAsync(a.Id.Value, ct: ct);
         if (target is null)
         {
-            return Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。");
+            return (Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。"), batchId);
         }
 
+        var content = a.Content?.Trim() ?? string.Empty;
+        if (content.Length == 0)
+        {
+            return (Fail(a, "没说改成什么，这条记忆没有动。",
+                "update_memory 的 content 是空的，没有改。要改就把新的内容放进 content。"), batchId);
+        }
+
+        if (content.Length > MemoryContentMax)
+        {
+            content = content[..MemoryContentMax];
+        }
+
+        var before = MemorySnapshot.From(target);
+        var subject = MemorySubjectText.Parse(a.Subject) ?? target.Subject;
+        var source = StripSourcePrefix(a.Source?.Trim() ?? string.Empty);
+        var reason = source.Length > 0
+            ? (subject == MemorySubject.Ai ? source : "用户原话：" + source)
+            : target.Reason;
+
+        if (content == target.Content && subject == target.Subject && reason == target.Reason)
+        {
+            return (new ActionOutcome
+            {
+                Op = "update_memory",
+                Ok = true,
+                Id = target.Id,
+                Title = content,
+                Detail = "这条记忆本来就是这个样子，没有改。"
+            }, batchId);
+        }
+
+        var ok = await _memories.UpdateAsync(target.Id, content, reason, subject, ct);
+        if (!ok)
+        {
+            return (Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。"), batchId);
+        }
+
+        var after = before with { Content = content, Reason = reason, Subject = subject, IsDeleted = false };
+        var batch = await _logs.LogBatchAsync(
+            ActionActor.Ai,
+            new[]
+            {
+                new ActionLogRepository.ActionEntry(
+                    ActionType.Update, target.Id,
+                    JsonSerializer.Serialize(before, JsonOpts),
+                    JsonSerializer.Serialize(after, JsonOpts), "memories")
+            },
+            MemorySummaryOf(content, "改了一条记忆："), ct, batchId);
+
+        return (new ActionOutcome
+        {
+            Op = "update_memory",
+            Ok = true,
+            Id = target.Id,
+            Title = content,
+            Detail = "已改好这条记忆：" + content
+        }, batch);
+    }
+
+    /// <summary>delete_memory：已过高影响门（权限 + 两轮确认）；与「我」页删除同效（软删）；留痕可撤。</summary>
+    private async Task<(ActionOutcome Outcome, Guid? Batch)> DeleteMemoryAsync(AiAction a, Guid? batchId, CancellationToken ct)
+    {
+        if (a.Id is null)
+        {
+            return (Fail(a, "没给是哪一条记忆。"), batchId);
+        }
+
+        var target = await _memories.GetByIdAsync(a.Id.Value, ct: ct);
+        if (target is null)
+        {
+            return (Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。"), batchId);
+        }
+
+        var before = MemorySnapshot.From(target);
         await _memories.DeleteAsync(a.Id.Value, ct);
-        return new ActionOutcome
+        var after = before with { IsDeleted = true };
+
+        var batch = await _logs.LogBatchAsync(
+            ActionActor.Ai,
+            new[]
+            {
+                new ActionLogRepository.ActionEntry(
+                    ActionType.SoftDelete, target.Id,
+                    JsonSerializer.Serialize(before, JsonOpts),
+                    JsonSerializer.Serialize(after, JsonOpts), "memories")
+            },
+            MemorySummaryOf(target.Content, "删了一条记忆："), ct, batchId);
+
+        return (new ActionOutcome
         {
             Op = "delete_memory",
             Ok = true,
             Id = target.Id,
             Title = target.Content,
             Detail = "已删除这条记忆"
-        };
+        }, batch);
     }
 
     // ==================== 撤销 ====================
@@ -420,12 +631,14 @@ public partial class AgentService
         var statuses = actions.Count(x => OpOf(x) == "set_status");
         var deletes = actions.Count(x => OpOf(x) == "delete_item");
         var goals = actions.Count(IsGoalWrite);
+        var memories = actions.Count(x => OpOf(x) is "save_memory" or "update_memory" or "delete_memory");
 
         if (creates > 0) parts.Add($"新建 {creates} 条");
         if (updates > 0) parts.Add($"修改 {updates} 条");
         if (statuses > 0) parts.Add($"改状态 {statuses} 条");
         if (deletes > 0) parts.Add($"删除 {deletes} 条");
         if (goals > 0) parts.Add($"目标改动 {goals} 处");
+        if (memories > 0) parts.Add($"记忆 {memories} 条");
 
         return parts.Count > 0 ? string.Join("、", parts) : $"调整 {actions.Count} 条";
     }

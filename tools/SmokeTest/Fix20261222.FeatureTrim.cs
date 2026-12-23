@@ -74,15 +74,16 @@ internal static class Fix20261222FeatureTrim
                 && policySrc.Contains("public const string AiPersona = \"ai.persona\";")
                 && policySrc.Contains("AiHighImpactAllowed"));
 
-            // A3. FriendPrompt 新签名：Build(string? persona, DateOnly day, DateTimeOffset now, int dayStartHour)。
+            // A3. FriendPrompt 签名：2026-12-22 删 tone/understanding 两参后 4 参；2026-12-23 记忆轮加了可选摘要第 5 参（旧 4 参调用照旧可用）。
             var build = typeof(FriendPrompt).GetMethod("Build", BindingFlags.Public | BindingFlags.Static);
             var ps = build?.GetParameters() ?? Array.Empty<ParameterInfo>();
-            Check("FT-06 FriendPrompt.Build 新签名 = (string? persona, DateOnly day, DateTimeOffset now, int dayStartHour)，共 4 参",
-                build is not null && ps.Length == 4
+            Check("FT-06 FriendPrompt.Build 签名 = (persona, day, now, dayStartHour, memorySummary = null)：前 4 参不变，第 5 参可选记忆摘要",
+                build is not null && ps.Length == 5
                 && ps[0].ParameterType == typeof(string) && ps[0].Name == "persona"
                 && ps[1].ParameterType == typeof(DateOnly) && ps[1].Name == "day"
                 && ps[2].ParameterType == typeof(DateTimeOffset) && ps[2].Name == "now"
-                && ps[3].ParameterType == typeof(int) && ps[3].Name == "dayStartHour",
+                && ps[3].ParameterType == typeof(int) && ps[3].Name == "dayStartHour"
+                && ps[4].ParameterType == typeof(string) && ps[4].Name == "memorySummary" && ps[4].IsOptional,
                 string.Join(", ", ps.Select(p => $"{p.ParameterType.Name} {p.Name}")));
 
             var day = new DateOnly(2026, 12, 22);
@@ -116,26 +117,29 @@ internal static class Fix20261222FeatureTrim
                 && otherDay.Contains("【现在】2026-12-20") && !otherDay.Contains("现在 21:30")
                 && FriendPrompt.Build(null, day, now, 5).Contains("日界 5 点"));
 
-            Check("FT-11 BuildToolSchema 不变：仍含 17 个工具与 recall_memory",
+            Check("FT-11 BuildToolSchema（注册表生成）：18 个核心工具（含 update_memory 与 recall_memory）",
                 schema.Contains("- recall_memory：") && schema.Contains("- query_items：")
                 && schema.Contains("- query_goals：") && schema.Contains("- create_goal：")
-                && schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == 17,
+                && schema.Contains("- update_memory：") && schema.Contains("- save_memory：")
+                && schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == 18,
                 schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)).ToString());
 
             var friendSrc = Read(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
             Check("FT-12 FriendPrompt 源码：新签名无 tone/understanding 参数，无【语气】/【他对你的理解】注入，仍保留默认风格段",
-                friendSrc.Contains("Build(\n        string? persona,\n        DateOnly day,\n        DateTimeOffset now,\n        int dayStartHour)")
+                friendSrc.Contains("Build(\n        string? persona,\n        DateOnly day,\n        DateTimeOffset now,\n        int dayStartHour,\n        string? memorySummary = null)")
                 && !friendSrc.Contains("string tone") && !friendSrc.Contains("string? understanding")
                 && !friendSrc.Contains("【语气】") && !friendSrc.Contains("【他对你的理解")
                 && friendSrc.Contains("他没写人设：按默认风格来")
                 && friendSrc.Contains("AiTone.NormalizePersona(persona)"));
 
-            // A4. AgentPromptBuilder：只读人设 + 日界；调用新签名。
+            // A4. AgentPromptBuilder：读人设 + 日界 + 记忆摘要；schema 走注入的注册表。
             var pbSrc = Read(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-            Check("FT-13 AgentPromptBuilder 不再读语气/手写印象；调用 FriendPrompt.Build(persona, day, now, dayStartHour)",
+            Check("FT-13 AgentPromptBuilder 不再读语气/手写印象；调 FriendPrompt.Build(..., summary)；schema 走 ToolRegistry.BuildSchema",
                 pbSrc.Contains("GetRawAsync(PolicyKeys.AiPersona, ct)")
-                && pbSrc.Contains("FriendPrompt.Build(persona, day, now, dayStartHour)")
-                && pbSrc.Contains("FriendPrompt.BuildToolSchema()")
+                && pbSrc.Contains("FriendPrompt.Build(persona, day, now, dayStartHour, summary)")
+                && pbSrc.Contains("PolicyKeys.AiMemorySummary")
+                && pbSrc.Contains("_tools.BuildSchema()")
+                && !pbSrc.Contains("FriendPrompt.BuildToolSchema()")
                 && !pbSrc.Contains("AiTone") && !pbSrc.Contains("PolicyKeys.AiTone")
                 && !pbSrc.Contains("AiUnderstanding") && !pbSrc.Contains("PolicyKeys.AiUnderstanding")
                 && !pbSrc.Contains("ai.tone") && !pbSrc.Contains("ai.understanding"));
@@ -368,12 +372,17 @@ internal static class Fix20261222FeatureTrim
                 && meXaml.Contains("IsVisible=\"{Binding HasNoMemories}\"")
                 && meXaml.Contains("IsVisible=\"{Binding HasMemories}\""));
 
-            Check("FT-31 记忆「改」「删」入口保持原样（EditMemoryCommand / DeleteMemoryCommand / 折叠）",
+            Check("FT-31 记忆「改」「删」入口保持原样；2026-12-23 起三块各自折叠（MemoryGroups / ToggleText / HasMore / ToggleMemoryGroupCommand）+ 顶部只读摘要",
                 meXaml.Contains("Path=EditMemoryCommand") && meXaml.Contains("Path=DeleteMemoryCommand")
-                && meXaml.Contains("ToggleMemoriesCommand") && meXaml.Contains("MemoriesToggleText")
-                && meXaml.Contains("IsVisible=\"{Binding HasMoreMemories}\"")
-                && meXaml.Contains("BindableLayout.ItemsSource=\"{Binding VisibleMemories}\"")
-                && meXaml.Contains("ToolTipProperties.Text=\"{Binding Reason}\""));
+                && meXaml.Contains("BindableLayout.ItemsSource=\"{Binding MemoryGroups}\"")
+                && meXaml.Contains("x:DataType=\"vm:MemoryGroup\"")
+                && meXaml.Contains("Text=\"{Binding ToggleText}\"")
+                && meXaml.Contains("IsVisible=\"{Binding HasMore}\"")
+                && meXaml.Contains("Path=ToggleMemoryGroupCommand")
+                && meXaml.Contains("ToolTipProperties.Text=\"{Binding Reason}\"")
+                && !meXaml.Contains("VisibleMemories") && !meXaml.Contains("ToggleMemoriesCommand")
+                && meXaml.Contains("它现在眼里的你") && meXaml.Contains("Text=\"{Binding SummaryText}\"")
+                && meXaml.Contains("IsVisible=\"{Binding HasSummary}\""));
 
             Check("FT-32 MeViewModel.Commands 有 AddMemoryAsync + [RelayCommand]（生成 AddMemoryCommand）；prompt 标题/提示/按钮/200 字",
                 meCommands.Contains("[RelayCommand]")
@@ -385,12 +394,14 @@ internal static class Fix20261222FeatureTrim
                 && meCommands.Contains("private const int MemoryMaxLength = 200;")
                 && meCommands.Contains("placeholder: \"…\""));
 
-            Check("FT-33 AddMemoryAsync 口径：取消不存 / Trim / 空不存 / AddAsync(content, \"你自己写的\") / 刷新列表",
+            Check("FT-33 AddMemoryAsync 口径：先选主体（记在哪一块）/ 取消不存 / Trim / 空不存 / AddAsync(..., subject) / 刷新列表 + 摘要",
                 meCommands.Contains("if (raw is null)")
                 && meCommands.Contains("var content = raw.Trim();")
                 && meCommands.Contains("if (content.Length == 0)")
-                && meCommands.Contains("await _memories.AddAsync(content, \"你自己写的\");")
+                && meCommands.Contains("记在哪一块？")
+                && meCommands.Contains("await _memories.AddAsync(content, \"你自己写的\", subject: subject.Value);")
                 && meCommands.Contains("await LoadMemoriesAsync();")
+                && meCommands.Contains("RefreshMemorySummaryAsync")
                 && !meCommands.Contains("_actionLogs") && !meCommands.Contains("ActionLogRepository")
                 && !meCommands.Contains("LogBatchAsync") && !meCommands.Contains("LogAsync"));
 
@@ -403,13 +414,15 @@ internal static class Fix20261222FeatureTrim
                 && meCommands.Contains("private async Task EditMemoryAsync(AiMemory memory)")
                 && meCommands.Contains("private async Task DeleteMemoryAsync(AiMemory memory)"));
 
-            Check("FT-35 加载侧不变：GetRecentAsync(50) → 最新在最前；折叠默认 5 条；HasMemories/HasNoMemories 随加载更新",
-                meLoad.Contains("await _memories.GetRecentAsync(50);")
+            Check("FT-35 加载侧：GetAllAsync（展开全部能看到 72 条）→ 最新在前；每块折叠默认 5 条；摘要读缓存 + 后台刷新；HasMemories 随加载更新",
+                meLoad.Contains("await _memories.GetAllAsync();")
+                && !meLoad.Contains("await _memories.GetRecentAsync(50)")
                 && meLoad.Contains("HasMemories = Memories.Count > 0;")
                 && meLoad.Contains("HasNoMemories = !HasMemories;")
-                && meLoad.Contains("RebuildVisibleMemories();")
-                && meLoad.Contains("const int CollapsedCount = 5;")
-                && meLoad.Contains("Memories[i]"));
+                && meLoad.Contains("RebuildMemoryGroups();")
+                && meLoad.Contains("private const int CollapsedCount = 5;")
+                && meLoad.Contains("LoadSummaryFromCacheAsync()")
+                && meLoad.Contains("RefreshMemorySummaryAsync()"));
 
             Check("FT-36 MeViewModel 旧词清理（注释已改叫记忆）；不新加 ActionLog / AI 工具 / 新字段",
                 !meVm.Contains("它记的你") && !meLoad.Contains("它记的你")

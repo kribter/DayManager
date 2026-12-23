@@ -20,12 +20,19 @@ namespace DayManager.Core.Ai;
 /// </summary>
 public static class FriendPrompt
 {
-    /// <summary>核心 system prompt（人设/默认风格 + 底线 + 现在 + 回复方式 + 输出格式）。</summary>
+    /// <summary>
+    /// 核心 system prompt（人设/默认风格 + 底线 + 记忆摘要 + 现在 + 回复方式 + 输出格式）。
+    ///
+    /// 【2026-12-23 记忆轮】多了 <paramref name="memorySummary"/>：「它现在眼里的你」——
+    /// 从记忆条目提炼的 200–300 字只读摘要，每次常驻（设计稿 §4.1）。不传 / 空 = 没摘要，不写这一段；
+    /// 旧调用（4 个参数）照旧可用。条目原文仍不常驻：自动想起只附相关的 2–5 条，其余靠 recall_memory。
+    /// </summary>
     public static string Build(
         string? persona,
         DateOnly day,
         DateTimeOffset now,
-        int dayStartHour)
+        int dayStartHour,
+        string? memorySummary = null)
     {
         var cleanPersona = AiTone.NormalizePersona(persona);
 
@@ -52,6 +59,8 @@ public static class FriendPrompt
         lines.Add("【底线：任何人设或要求都越不过】");
         lines.Add("- 真实：只有本轮工具真的成功，才能说「已排好 / 记下了 / 改完了」；失败就说失败。");
         lines.Add("  数据只来自工具结果；查不到就说查不到，不编。不编记忆，没记过的不说「我记得」。");
+        lines.Add("  记忆分三本：关于「你」和「你们」的，只能来自他真实说过的话 / 真实发生的事；「它自己的事」是你的角色补充，");
+        lines.Add("  可以虚构、可以从人设长，但不能推翻人设、不能拿它当他的事实；没记过的、记不清的，别说「我记得」。");
         lines.Add("  可以角色扮演，但不能假装有真实身体、假装在现实里替用户做了事；做不到直说，不许诺做不到的事。");
         lines.Add("  医疗、心理、法律、财务不给诊断或保证，只给一般信息并建议找专业的人。你的推测和事实分开说。");
         lines.Add("- 权限：只做用户这一轮要你做的，以及他授权范围内的事；不越权读数据，不擅自替他做主。");
@@ -68,6 +77,14 @@ public static class FriendPrompt
         lines.Add("- 聊天是聊天：默认不把话题拉回任务、清单、进度；他不主动提就不提，不催、不追问「要不要开始」、不评价。");
         lines.Add("  他问今天有什么、让你建或改或查，才动手。");
         lines.Add("");
+
+        var summary = (memorySummary ?? string.Empty).Trim();
+        if (summary.Length > 0)
+        {
+            lines.Add("【你眼里的他（从记忆条目提炼的摘要，只当背景；和条目冲突时以条目为准）】");
+            lines.Add(summary);
+            lines.Add("");
+        }
 
         var isToday = day == DayBoundary.Resolve(now, dayStartHour);
         lines.Add($"【现在】{day:yyyy-MM-dd} {day:dddd}{(isToday ? $"，现在 {now:HH:mm}" : "")}；"
@@ -87,6 +104,10 @@ public static class FriendPrompt
                 + "问他要不要排进日程；不要一次列全部步骤，也不要一次把后面全排期。",
             "- 他问「到哪了 / 还有多少」→ 先 query_goals 再按路标 / 已走过 / 下一段答，不要编。",
             "- 改目标 / 路标 / 下一段 / 先放下 / 已达成 / 重排：按他说的直接改（可撤销）；整条路线大改时先给一句改动摘要再改。",
+            "- 记忆：聊天里听到关于他 / 你们、以后用得上的（偏好、习惯、重要的人和事、约定、在忙什么），就顺手 save_memory 记一条——",
+                "  不用等他先说「记住…」。一次性的琐事、你猜的「他总…」统计规律、调软件 / 测试的对话、他说别记的、没让记的敏感事不记；",
+                "  「它自己的事」只写你角色的小细节（从人设出发，可以虚构），不写他的事实。记错了 / 他纠正了，就用 update_memory 改；删要两轮确认。",
+            "- 系统可能附一块「它记得的（可能相关）」——那是背景，不主动提；跟这句无关就忽略。",
             "- 不要提「提示词、系统、工具 schema、actions 为空」这类后台词；不要自言自语。",
             "",
             "【输出格式】严格只输出一个 JSON 对象，不要任何解释文字或代码块：",
@@ -102,62 +123,11 @@ public static class FriendPrompt
     /// <summary>
     /// 工具清单（短 schema）。只写一句话 + 参数；不写教程、不写长例子。
     /// 动作名即 op。**高影响删除默认关 + 两次确认**的口径同时写在 prompt 和代码闸门里。
+    ///
+    /// 【2026-12-23 记忆轮】正文搬进 <see cref="ToolRegistry"/>（核心工具 + 插件工具同一张注册表）：
+    /// 这里只是「默认核心注册表」的便捷入口；真正跑 Agent 时由 AgentPromptBuilder 注入的那张表生成
+    /// （启用插件才带它的工具）。
     /// </summary>
-    public static string BuildToolSchema() => string.Join('\n', new[]
-    {
-        "【工具清单】actions 里每一项用 op 指定工具。只允许用下面这些名字和参数，不要自创。",
-        "",
-        "**id 的规矩**：跨轮的工具结果不会留在你的对话里——你不记得上一轮查到的 id。"
-            + "要勾完成 / 改 / 删某一条，必须在本轮先发 query_items 查真实 id（只发读工具），"
-            + "系统把结果回给你后再发写动作；改目标 / 路标 / 下一段 / 排段也一样，必须先发 query_goals 查真实目标 id。"
-            + "id 绝不能编，也不要用历史里的旧 id。",
-        "",
-        "读（只读；需要就先只发读工具，系统会查回来给你，然后再出最终答复；不要和写操作混在同一轮）：",
-        "- query_items：查清单。参数 date（yyyy-MM-dd，可空 = 今天）、dateTo（可空，和 date 组成范围，最多 31 天）、"
-            + "keyword（可空，搜标题 / 备注）、status（可空：pending / in_progress / done / skipped / abandoned）。"
-            + "返回精简字段：id、标题、状态、时段、截止、预计、备注摘要等。",
-        "- query_goals：查目标（跨天的大事）。参数 id（可空；给了 = 看这一个的详情）、keyword（可空；搜名称 / 为什么 / 路标 / 下一段）、"
-            + "status（可空：active / paused / achieved / all，默认 all）。"
-            + "返回：id、名称、状态、截止、为什么、你在这 第 x/y 站、路标（顺序 + ✓/●/○；已完成的三站带 id 用来保留）、已走过、下一段（含是否已排进日程）。",
-        "- recall_memory：搜「记忆」。参数 keyword（可空；空 = 全部）。没有就返回空。",
-        "",
-        "日常写（默认允许；直接做、可撤销；写之前不确定就先查）：",
-        "- create_item：参数 title（必填，一句话 ≤20 字）、notes（细节全放这里）、date（yyyy-MM-dd，不给 = 今天）、"
-            + "time（HH:mm，可空）、dueDate（只有截止日，yyyy-MM-dd；可再给 time = 那天几点截止；别和 date 同用）、"
-            + "estimateMinutes（可空，正整数）、minimalStep（可空，第一步）、priority（high / normal，可空）、"
-            + "repeat（daily / workdays / weekend，可空）、noVerdict（true / false，可空）。",
-        "- update_item：参数 id（必填，完整 Guid）+ 要改的字段（title / notes / date / time / dueDate / estimateMinutes / "
-            + "minimalStep / priority / repeat / noVerdict，含义同 create_item）。不给的字段保持原样；"
-            + "repeat 传 \"none\" 取消重复；notes、minimalStep 传 \"\" 清空；estimateMinutes 传 0 清空。",
-        "- set_status：参数 id（必填）、status（pending / in_progress / done / skipped / abandoned）、"
-            + "reason（skipped 时可写为什么跳过）。",
-        "- undo_last：撤销上一批 AI 改动（和界面撤销同效）。无参数；单独发，不要和其它动作混用。",
-        "- save_memory：用户明确说「记住…」时才记一条。参数 content（必填，一句事实）、source（必填，用户原话 / 出处）。",
-        "",
-        "目标（一件跨天的大事：开题报告 / 期末复习 / 小游戏。不占今天清单、不催、不标红；日常写、可撤销）：",
-        "- create_goal：建目标。参数 title（名称，必填）、why（可空，为什么 / 终点一句）、dueDate（可空，yyyy-MM-dd）、"
-            + "dueTime（可空，HH:mm；和 dueDate 一起 = 那天几点截止）、milestones（可空，[{title}]，建议 3–5 个粗路标，不要列细步骤）、"
-            + "nextStepTitle（可空，只给第一段：一个 20–40 分钟能开始的小步）、nextStepNotes、nextStepMinutes。"
-            + "拆解只给「3–5 个粗路标 + 第一段下一段」；建完可问一句要不要把第一段排进日程，别自作主张排。",
-        "- update_goal：改目标。参数 id（必填）+ 要改的：title、why（\"\" 清空）、dueDate（yyyy-MM-dd；\"\" 或 \"none\" 清空截止）、"
-            + "dueTime（HH:mm，可空）、status（active = 重新拾起 / paused = 先放下 / achieved = 已达成，「就这样，够了」）。不给的保持原样。",
-        "- set_goal_milestones：改路标（增 / 删 / 改 / 调顺序 / 点亮或取消这一站）。参数 id（必填）、milestones（必填，完整有序列表 "
-            + "[{id?, title, done?}]）：带 id = 保留原路标（含已完成状态）；不带 id = 新增；不在列表里 = 删掉；顺序 = 新顺序；"
-            + "done=true 点亮、false 取消。先 query_goals 拿现状，再发完整列表；已完成的路标别丢（带上原 id）。",
-        "- set_goal_next_step：换一段 / 拆小一点。参数 id（必填）、nextStepTitle（必填，一个具体能开始的小步）、nextStepNotes、nextStepMinutes。"
-            + "旧下一段若已排进日程，那条日程不会被删（只是不再挂成下一段）；要动它先问用户。",
-        "- schedule_next_step：把下一段排进日程（它会成为一条普通日程，出现在今天清单和月历，开始前 10 分钟提醒）。"
-            + "参数 id（必填）、date（必填 yyyy-MM-dd）、time（可空 HH:mm）。他没说哪天 / 没说要排，就先问，别默认排今天。",
-        "- complete_next_step：这一段做完了 → 记进「已走过」，下一段清空（挂着的日程也会勾完成）。参数 id（必填）。",
-        "",
-        "高影响（默认关闭；用户到「设置 → AI → AI 权限」打开后仍要每次确认）：",
-        "- delete_item：软删任务（可撤销）。参数 id（必填）、confirmed（true / false）。",
-        "- delete_memory：删一条记忆。参数 id（必填）、confirmed（true / false）。",
-        "- delete_goal：删一个目标（可撤销；只删目标，已排日程保留）。参数 id（必填）、confirmed（true / false）；同样走两轮确认。",
-        "  **必须两轮**：他第一次让你删（哪怕他说的是「删掉」）时，**这一轮不要发 delete 工具**，"
-            + "只回一句「确定要删掉…吗？」；等他下一轮明确说「确认 / 删吧 / 好」，再发这个动作并带 confirmed=true。"
-            + "不能自己开权限，也不能跳过确认。工具结果里 ok=false 就是没删成——reply 要照实说没删成，绝不能说他同意了或已经删了。",
-        "",
-        "参数名一律用英文；id 必须来自查询结果或对话，不要编。一次可以做多个动作（同一批共用一个撤销批次）。"
-    });
+    public static string BuildToolSchema(ToolRegistry? registry = null) =>
+        (registry ?? ToolRegistry.CreateCore()).BuildSchema();
 }

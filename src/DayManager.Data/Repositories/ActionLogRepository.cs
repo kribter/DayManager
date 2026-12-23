@@ -3,6 +3,7 @@ using DayManager.Core.Enums;
 using DayManager.Data.Snapshots;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace DayManager.Data.Repositories;
 
@@ -301,9 +302,15 @@ public class ActionLogRepository
             return await ApplyGoalUndoAsync(db, log, force, now, conflicts, ct);
         }
 
+        // 【2026-12-23 记忆轮】记忆（记 / 改 / 删）也进账、也能撤（2026-12-22 留痕与撤销设计稿）。
+        if (log.TargetType == "memories")
+        {
+            return await ApplyMemoryUndoAsync(db, log, force, now, conflicts, ct);
+        }
+
         if (log.TargetType != "items")
         {
-            // 只有 items / goals 支持真正撤销。其余类型静默跳过而不计入成功数，
+            // 只有 items / goals / memories（以及后续轮次的规则 / 成就）支持真正撤销。其余类型静默跳过而不计入成功数，
             // 是为了不在界面上假装"撤销成功"——那比不做更糟。
             return false;
         }
@@ -324,8 +331,7 @@ public class ActionLogRepository
         // 否则 Version、UpdatedAt 每次保存都变，会永远判定为冲突。
         if (!force && log.AfterJson != null)
         {
-            var current = JsonSerializer.Serialize(ItemSnapshot.From(item), JsonOptions);
-            if (current != log.AfterJson)
+            if (!MatchesRecordedAfter(item, log.AfterJson))
             {
                 conflicts.Add($"「{item.Title}」在这之后又被改过了，撤销会覆盖掉后来的改动。");
                 return false;
@@ -352,7 +358,24 @@ public class ActionLogRepository
                 return false;
             }
 
-            snapshot.ApplyTo(item);
+            // 【2026-12-23 P2-6】旧日志（补重复字段之前写的 BeforeJson 没有 RRule 键）：
+            // 当年快照里没记重复轴，反序列化会得到 null；直接 ApplyTo 会把记录现有的
+            // RRule / RecurrenceParentId / ExDates 覆盖成 null（旧行为是「不碰这三样」）。
+            // 所以旧日志撤销时先暂存这三样，ApplyTo 之后原样放回；新日志照常从快照还原。
+            if (HasRepeatFields(log.BeforeJson))
+            {
+                snapshot.ApplyTo(item);
+            }
+            else
+            {
+                var keepRRule = item.RRule;
+                var keepParent = item.RecurrenceParentId;
+                var keepExDates = item.ExDates;
+                snapshot.ApplyTo(item);
+                item.RRule = keepRRule;
+                item.RecurrenceParentId = keepParent;
+                item.ExDates = keepExDates;
+            }
 
             // 快照可能把记录恢复成"已删除"（IsDeleted=true 的墓碑）。ApplyTo 只写 DeletedAt，
             // 不知道计时器这回事、也拿不到 DbContext，所以要在调用点兜：
@@ -366,6 +389,83 @@ public class ActionLogRepository
 
         log.UndoneAt = now;
         return true;
+    }
+
+    /// <summary>
+    /// 冲突检测：条目现在的业务快照，是否仍等于日志里记的 after。
+    ///
+    /// 【为什么不是直接比 JSON 字符串（2026-12-23 P2-6）】
+    /// 给 ItemSnapshot 补重复字段（RRule / RecurrenceParentId / ExDates）之后，新快照序列化出的 JSON
+    /// 会多出这三个键；而加字段之前写下的旧日志里没有它们。继续按字符串比的话，
+    /// **所有旧撤销批次都会被误判成「这之后又被改过」**——用户点撤销只会得到冲突提示。
+    /// 这里改成按属性比较：旧日志缺这三个键 → 这三个字段不参与比较（当年没记，不能算冲突）；
+    /// 新日志三个键都在 → 全字段参与（改过重复规则/排除日期照样能检出冲突）。
+    /// 比较前把两边按属性名排序再逐属性序列化，所以属性顺序不同也不算冲突。
+    /// </summary>
+    private static bool MatchesRecordedAfter(Item item, string afterJson)
+    {
+        try
+        {
+            if (JsonNode.Parse(afterJson) is not JsonObject recorded)
+            {
+                return false;
+            }
+
+            var currentJson = JsonSerializer.Serialize(ItemSnapshot.From(item), JsonOptions);
+            if (JsonNode.Parse(currentJson) is not JsonObject current)
+            {
+                return false;
+            }
+
+            // 旧日志（补重复字段之前写的）：缺 RRule 键 → 当时没记重复轴，不拿它判冲突。
+            if (!recorded.ContainsKey(nameof(ItemSnapshot.RRule)))
+            {
+                foreach (var key in RepeatSnapshotFields)
+                {
+                    current.Remove(key);
+                }
+            }
+
+            return Canonical(recorded) == Canonical(current);
+        }
+        catch (JsonException)
+        {
+            // 日志读不出来 = 没法确认「现在还是当时那样」→ 按冲突处理，不贸然覆盖。
+            return false;
+        }
+    }
+
+    /// <summary>ItemSnapshot 里 2026-12-23 才补上的重复轴字段（旧日志没有这三个键）。</summary>
+    private static readonly string[] RepeatSnapshotFields =
+    {
+        nameof(ItemSnapshot.RRule),
+        nameof(ItemSnapshot.RecurrenceParentId),
+        nameof(ItemSnapshot.ExDates)
+    };
+
+    /// <summary>这段快照 JSON 里有没有 2026-12-23 才补上的重复轴字段（用来识别旧日志）。</summary>
+    private static bool HasRepeatFields(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json) is JsonObject obj && obj.ContainsKey(nameof(ItemSnapshot.RRule));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>把 JSON 对象变成与属性顺序无关的规范串，用来做逐属性相等比较。</summary>
+    private static string Canonical(JsonObject obj)
+    {
+        var parts = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var pair in obj)
+        {
+            parts[pair.Key] = pair.Value?.ToJsonString();
+        }
+
+        return string.Join("\n", parts.Select(p => p.Key + "=" + (p.Value ?? "null")));
     }
 
     /// <summary>
@@ -425,6 +525,68 @@ public class ActionLogRepository
             }
 
             snapshot.ApplyTo(project);
+        }
+
+        log.UndoneAt = now;
+        return true;
+    }
+
+    /// <summary>
+    /// 撤销一条记忆日志。语义和 items / goals 对齐：
+    ///   BeforeJson == null   → 这条是 AI 新建的，撤销 = 软删（留墓碑；「撤了不长回来」靠墓碑 + 排除表）；
+    ///   BeforeJson != null   → 改 / 删，把改前快照写回去（删的撤销 = IsDeleted=false → 清墓碑救回来）；
+    ///   当前样子 != AfterJson → 这之后又被改过 → 默认报冲突、不覆盖。
+    ///
+    /// 注意：这里直接改 DbContext 里的实体，不走 MemoryRepository（同一个事务、一次 SaveChanges）。
+    /// 摘要 / 自动想起都是派生结果：记忆集合一变，签名就变 → 下次取摘要自动重算；软删条目自然不再被想起。
+    /// </summary>
+    private static async Task<bool> ApplyMemoryUndoAsync(
+        AppDbContext db,
+        ActionLog log,
+        bool force,
+        DateTimeOffset now,
+        List<string> conflicts,
+        CancellationToken ct)
+    {
+        // 软删的记忆也要能找出来：撤销「删除」就是清墓碑把它救回来。
+        var memory = await db.AiMemories
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == log.TargetId, ct);
+
+        if (memory is null)
+        {
+            conflicts.Add("有一条记忆找不到了（可能已被彻底删除），这条没撤成。");
+            return false;
+        }
+
+        var label = memory.Content.Length <= 20 ? memory.Content : memory.Content[..20] + "…";
+
+        // 冲突检测：现在的样子，和操作刚做完时还一样吗？
+        if (!force && log.AfterJson != null)
+        {
+            var current = JsonSerializer.Serialize(MemorySnapshot.From(memory), JsonOptions);
+            if (current != log.AfterJson)
+            {
+                conflicts.Add($"记忆「{label}」在这之后又被改过了，撤销会覆盖掉后来的改动。");
+                return false;
+            }
+        }
+
+        if (log.BeforeJson is null)
+        {
+            // 没有"之前" → 这条是 AI 新建的，撤销就是把它软删掉（留墓碑）。
+            memory.DeletedAt ??= DateTimeOffset.Now;
+        }
+        else
+        {
+            var snapshot = JsonSerializer.Deserialize<MemorySnapshot>(log.BeforeJson, JsonOptions);
+            if (snapshot is null)
+            {
+                conflicts.Add($"记忆「{label}」的历史记录读不出来，没法撤销。");
+                return false;
+            }
+
+            snapshot.ApplyTo(memory);
         }
 
         log.UndoneAt = now;

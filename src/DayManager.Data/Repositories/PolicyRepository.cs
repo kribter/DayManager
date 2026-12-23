@@ -154,6 +154,21 @@ public static class PolicyKeys
     /// </summary>
     public const string MemoryExclusions = "memory.exclusions";
 
+    /// <summary>
+    /// 「它现在眼里的你」：从记忆条目提炼的 200–300 字摘要（2026-12 记忆系统）。
+    /// 常驻 system prompt；我页只读展示。和条目冲突时以条目为准。
+    /// </summary>
+    public const string AiMemorySummary = "ai.memory.summary";
+
+    /// <summary>生成上面那段摘要时，条目集合的签名（内容变了签名就变 → 重算；不拿旧摘要滚雪球）。</summary>
+    public const string AiMemorySummarySignature = "ai.memory.summary.sig";
+
+    /// <summary>
+    /// 上次自动做记忆整理（蒸馏）的日期（yyyy-MM-dd，日界当天）。
+    /// 每天第一次打开 App 时看它：不是今天才跑一次，避免每次开 App 都花一次模型调用。
+    /// </summary>
+    public const string AiMemoryLastDistillDay = "ai.memory.last_distill_day";
+
     /// <summary>拼出某个应用的赦免键。</summary>
     public static string SnoozeFor(string appId)
     {

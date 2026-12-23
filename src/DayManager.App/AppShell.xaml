@@ -14,6 +14,8 @@
 
       【2026-12-20 第二刀：默认 4 个标签 日程 / 目标 / 对话 / 我】
       顺序按设计稿：日程 → 目标 → 对话 → 我；打开默认落在「日程」（Shell 取第一个可见 FlyoutItem）。
+      【2026-12-23 记忆轮：加「插件」独立入口】排在「我」后面、设置齿轮上面（同一级，不塞设置也不塞「我」）；
+      页面先占位（PluginsPage 只有空态）。默认打开的仍是「日程」。
       设置不再是标签，而是侧栏底部的一枚齿轮（仍切到 SettingsItem，不占标签位）。
       大任务 / 时间两项继续收起（FlyoutItem IsVisible=False，页面、路由、数据都保留）。
       当前项蓝色高亮、顶格。默认 TabBar 渲染在顶部、默认 Flyout 列表样式不可控，
@@ -61,6 +63,14 @@
                     </Border.GestureRecognizers>
                     <Label x:Name="NavMeText" Text="我" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
                 </Border>
+
+                <!-- 2026-12-23 记忆轮：插件独立入口，排在「我」后、设置齿轮上（设计总览 §2.6 / 插件预留设计 §2）。 -->
+                <Border x:Name="NavPlugins" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavPlugins" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="NavPluginsText" Text="插件" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                </Border>
             </VerticalStackLayout>
 
             <!-- 设置 = 侧栏底部的齿轮，不占标签位（2026-12-20 第二刀） -->
@@ -85,7 +95,7 @@
         </Grid>
     </Shell.FlyoutContent>
 
-    <!-- 默认 4 个标签：日程 / 目标 / 对话 / 我（顺序 = 侧栏顺序；第一个可见项 = 打开默认页「日程」） -->
+    <!-- 默认 4 个标签：日程 / 目标 / 对话 / 我，加「插件」独立入口（顺序 = 侧栏顺序；第一个可见项 = 打开默认页「日程」） -->
     <FlyoutItem x:Name="ScheduleItem" Title="日程" Route="MainPage">
         <ShellContent ContentTemplate="{DataTemplate local:MainPage}" />
     </FlyoutItem>
@@ -109,6 +119,11 @@
 
     <FlyoutItem x:Name="MeItem" Title="我" Route="MePage">
         <ShellContent ContentTemplate="{DataTemplate local:MePage}" />
+    </FlyoutItem>
+
+    <!-- 2026-12-23 记忆轮：插件页占位（标题「插件」；只读空态；页面在 PluginsPage.xaml）。 -->
+    <FlyoutItem x:Name="PluginsItem" Title="插件" Route="PluginsPage">
+        <ShellContent ContentTemplate="{DataTemplate local:PluginsPage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="SettingsItem" Title="设置" Route="SettingsPage">

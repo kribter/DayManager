@@ -40,6 +40,66 @@ public partial class ItemRepository
     }
 
     /// <summary>
+    /// 按状态查一段日期里的记录，**包含界面上被藏起来的**（跳过 / 放弃）——2026-12-23 P2-6 旧账。
+    ///
+    /// 【为什么不能复用 GetDayListAsync】
+    /// 界面清单的口径是「用户此刻能看到什么」：放弃的永远藏起来（IsHiddenOn），当天跳过的那天藏起来。
+    /// 所以 query_items 按 status=skipped / abandoned 去筛 GetDayList 的结果，几乎永远是空。
+    /// AI 要回答「我昨天跳过了什么 / 哪些事我放弃了」，得能看见这些被藏起来的记录。
+    ///
+    /// 【日期怎么算「属于这一天」】
+    /// 任一时间字段落在这个范围就算：StartAt（定时）、DueAt（定日/截止）、SkippedAt（哪天跳的）、
+    /// AbandonedAt（哪天放弃的）。一条「排在这天、但昨天就跳过了」的记录，按排期日查得到、
+    /// 按跳过日也查得到；没有开始/截止时间的零散事被放弃时，靠 AbandonedAt 也能查到。
+    /// 范围与界面同一套日界：[startDay 的日界时刻, endDay 次日的日界时刻)，见 DayBoundary.RangeOf。
+    ///
+    /// 软删的（DeletedAt 非空）由全局查询过滤器挡掉，和界面一样不出现。
+    /// 关键词不在这里筛：调用方（RunQueryItemsAsync）拿到候选后沿用原来的内存过滤（不区分大小写）。
+    /// 两个日期都为 null = 不限日期（关键词跨全部日期搜用）。
+    /// </summary>
+    public async Task<List<Item>> GetItemsByStatusIncludingHiddenAsync(
+        ItemStatus status,
+        DateOnly? startDay,
+        DateOnly? endDay,
+        int dayStartHour = DayBoundary.DefaultStartHour,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var query = db.Items.Where(x => x.Status == status);
+
+        if (startDay is not null || endDay is not null)
+        {
+            var first = startDay ?? endDay!.Value;
+            var last = endDay ?? startDay!.Value;
+            if (last < first)
+            {
+                return new List<Item>();
+            }
+
+            var hour = DayBoundary.ClampSetting(dayStartHour);
+            var start = DayBoundary.RangeOf(first, hour).Start;
+            var end = DayBoundary.RangeOf(last, hour).End;
+
+            query = query.Where(x =>
+                (x.StartAt != null && x.StartAt >= start && x.StartAt < end)
+                || (x.DueAt != null && x.DueAt >= start && x.DueAt < end)
+                || (x.SkippedAt != null && x.SkippedAt >= start && x.SkippedAt < end)
+                || (x.AbandonedAt != null && x.AbandonedAt >= start && x.AbandonedAt < end));
+        }
+
+        var items = await query.ToListAsync(ct);
+
+        // 排序在内存里做：没有日期窗口（关键词跨全部日期搜）时按创建时间倒序（和 SearchAsync 一致）；
+        // 有窗口时按「这条自己的时刻」正序，同一时刻再按人工排序号。
+        return startDay is null && endDay is null
+            ? items.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.SortOrder).ToList()
+            : items.OrderBy(x => x.StartAt ?? x.DueAt ?? x.SkippedAt ?? x.AbandonedAt ?? x.CreatedAt)
+                .ThenBy(x => x.SortOrder)
+                .ToList();
+    }
+
+    /// <summary>
     /// 改「最小启动步骤」——两分钟能做完的第一步。
     ///
     /// 【为什么值得单独开一个方法，而不是让调用方自己改字段】

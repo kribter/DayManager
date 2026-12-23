@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 using DayManager.App.Services;
+using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 
@@ -19,20 +20,21 @@ public partial class MeViewModel
     /// </summary>
     private const int MemoryMaxLength = 200;
 
-    [RelayCommand]
-    private void ToggleMemories() => IsMemoriesExpanded = !IsMemoriesExpanded;
-
     /// <summary>
     /// 自己添一条记忆（2026-12-22 修稳单 §4：独立的手写印象块并进记忆后，
     /// 记忆成了唯一记「关于你」的地方，用户可以直接写一条）。
     ///
     /// 【口径】
-    /// - 弹框标题「添一条记忆」，提示给一句例子；按钮 保存 / 取消；最长 200 字。
+    /// - 2026-12-23 记忆轮：先 ActionSheet 问「记在哪一块」（三个主体选项由 GroupTitle 拼出，
+    ///   分别是「你」「你们」「它」那三块；加「取消」），再弹「添一条记忆」；按钮 保存 / 取消；最长 200 字。
+    ///   选项文案用 MemorySubjectText.GroupTitle 拼，和卡片里三块小标题同一个出处。
+    /// - 提示语按选中的块给一句例子（「你」那块沿用原来的句子；「你们 / 它」换成对应的例子，
+    ///   否则选了「它自己的事」还让人"记一句关于你的事实"会很别扭）。
     /// - 取消 → 不保存；Trim 后为空 → 不保存。
-    /// - 落库走 _memories.AddAsync(content, "你自己写的")：不新加字段、界面不标来源；
+    /// - 落库走 _memories.AddAsync(content, "你自己写的", subject: 选的主体)：不新加字段、界面不标来源；
     ///   不写 ActionLog、不新增 AI 工具；recall_memory 的 GetAllAsync 数据源自然能搜到。
-    /// - 保存后重新 LoadMemoriesAsync()：最新在最上面，折叠默认 5 条时刚添的也可见；
-    ///   HasMemories / HasNoMemories 随加载更新。
+    /// - 保存后重新 LoadMemoriesAsync()（GetAllAsync）：最新在最上面，所选那块折叠时也看得见；
+    ///   然后后台刷新摘要（不 await：不让一次模型调用锁住「＋ 添一条」按钮）。
     /// </summary>
     [RelayCommand]
     private async Task AddMemoryAsync()
@@ -44,9 +46,34 @@ public partial class MeViewModel
             return;
         }
 
+        // 先问记在哪一块。下面三个选项用 GroupTitle 拼，保证和卡片里三块小标题逐字一致。
+        var youOption = $"{MemorySubject.You.GroupTitle()}（关于你）";
+        var weOption = MemorySubject.We.GroupTitle();
+        var aiOption = $"{MemorySubject.Ai.GroupTitle()}（关于它自己）";
+
+        var picked = await page.DisplayActionSheetAsync(
+            "记在哪一块？", "取消", null, youOption, weOption, aiOption);
+
+        // 取消 / 点了空白处 / 认不出的返回：都不保存。
+        MemorySubject? subject = picked == youOption ? MemorySubject.You
+            : picked == weOption ? MemorySubject.We
+            : picked == aiOption ? MemorySubject.Ai
+            : null;
+        if (subject is null)
+        {
+            return;
+        }
+
+        var hint = subject.Value switch
+        {
+            MemorySubject.We => "记一件你们之间的事。比如：我们约好周五晚上一起看电影。",
+            MemorySubject.Ai => "记一件它自己的小事。比如：它喜欢下雨天。",
+            _ => "记一句关于你的事实。比如：我是夜猫子，晚上效率高。"
+        };
+
         var raw = await page.DisplayPromptAsync(
             "添一条记忆",
-            "记一句关于你的事实。比如：我是夜猫子，晚上效率高。",
+            hint,
             accept: "保存",
             cancel: "取消",
             placeholder: "…",
@@ -64,8 +91,9 @@ public partial class MeViewModel
             return;
         }
 
-        await _memories.AddAsync(content, "你自己写的");
+        await _memories.AddAsync(content, "你自己写的", subject: subject.Value);
         await LoadMemoriesAsync();
+        _ = RefreshMemorySummaryAsync();
     }
 
     /// <summary>
@@ -105,10 +133,12 @@ public partial class MeViewModel
             case "只删这条":
                 await _memories.DeleteAsync(memory.Id);
                 RemoveMemoryFromList(memory);
+                _ = RefreshMemorySummaryAsync();
                 break;
 
             case "以后别再记这类":
                 await DismissMemoryAsync(memory);
+                _ = RefreshMemorySummaryAsync();
                 break;
         }
     }
@@ -136,7 +166,7 @@ public partial class MeViewModel
         Memories.Remove(memory);
         HasMemories = Memories.Count > 0;
         HasNoMemories = !HasMemories;
-        RebuildVisibleMemories();
+        RebuildMemoryGroups();
     }
 
     /// <summary>改一条记忆（用户纠正：这条记得不对，改成对的）。</summary>
@@ -168,8 +198,10 @@ public partial class MeViewModel
             return;
         }
 
+        // 只改内容（reason 沿用）：不传 subject → 保持原来的主体不变。
         await _memories.UpdateAsync(memory.Id, newContent, memory.Reason);
         await LoadMemoriesAsync();
+        _ = RefreshMemorySummaryAsync();
     }
 
     // ==================== 成就 ====================

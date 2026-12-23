@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="DayManager.App.PluginsPage"
+             Title="插件">
+
+    <!--
+      ============================================================
+      插件页（2026-12-23 记忆轮 · 先占位；设计稿 2026-12-22 插件接口-预留设计 §2 / 设计总览 §2.6）。
+
+      【为什么现在只有一页空态】
+      插件框架（运行时 / 安装 / 权限 / 工具注册）这轮还不做；但侧栏入口和页面先占住，
+      以后真做的时候是往里填内容，不是再改一次导航。
+
+      【为什么一个按钮都不放】
+      还没有安装流程。摆一个点不动的「＋」按钮，比没有按钮更让人以为坏了——所以这里不放任何按钮。
+      下面两行空态把"以后这里会有什么"说清楚就够：能做什么、要什么权限、开没开。
+
+      【页头】标题「插件」交给 Shell 的标题栏（和「我」「设置」一致）。
+      ============================================================
+    -->
+    <ScrollView>
+        <VerticalStackLayout Padding="14" Spacing="12">
+            <Border Style="{StaticResource CardStyle}" Padding="16,14">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="插件"
+                           Style="{StaticResource CardTitle}" />
+
+                    <Label Text="给它的手和眼睛。"
+                           Style="{StaticResource Caption}" />
+
+                    <BoxView HeightRequest="1"
+                             Color="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                    <!-- 空态两句（设计稿原文）：第一句说现在没有，第二句说以后这里会放什么。 -->
+                    <Label Text="还没有插件。"
+                           FontSize="14" />
+                    <Label Text="以后这里会放每个插件：它能做什么、要什么权限、开没开。"
+                           Style="{StaticResource Caption}"
+                           FontSize="12"
+                           LineBreakMode="WordWrap" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
