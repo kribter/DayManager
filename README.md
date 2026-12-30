@@ -2,7 +2,7 @@
 
 DayManager 是一个以 Windows 为主的个人日程与专注管理应用，使用 .NET 10 和 .NET MAUI 构建。它整合了本地任务规划、项目跟踪、专注与应用使用时长统计，以及能够读取和更新计划的 AI 助手。
 
-桌面端是当前的主要形态；仓库同时声明了 Android 目标，但 Android 目前只到“能编译、能装、能看”的 M0 空壳阶段，移动布局、通知和连接都还没做。
+桌面端是当前的主要形态；仓库同时声明了 Android 目标，目前能编译（移动端同步与界面在 `wip/m1-m2-20261218` 分支暂停，未合入）。
 
 ## 项目组成
 
@@ -47,7 +47,7 @@ dotnet build src\DayManager.App\DayManager.App.csproj -f net10.0-android
 - **AI 对话流程与工具**：`src/DayManager.Api/Modules/Chat/`（`AgentService*`、`AgentPromptBuilder.cs`、`AiProxy.cs`、`DocumentTextService.cs`）；日程工具 `Modules/Schedule/ItemTools*`、`TitleTidyService.cs`；目标工具 `Modules/Goals/GoalTools.cs`。
 - **业务规则**：`src/DayManager.Core/Modules/<模块>/`；共享领域模型 `Entities/` + `Enums.cs`，跨模块纯工具 `Common/`（`DayClock` / `DayBoundary` / `DurationText` / `CurrentUsageSnapshot`）。
 - **数据持久化**：`src/DayManager.Data/AppDbContext.cs`、`Modules/<模块>/`（仓储 + 快照）、`Migrations/`；跨模块的撤销账本 `Common/ActionLogRepository.cs`；备份 `Infrastructure/DatabaseBackupService.cs`。
-- **源码目录地图（模块 → 文件）+ 重排说明**：`docx/代码/2026-12-30-源码按模块重排.md`（本地记录，不入库）。
+- **代码地图（模块 → 文件、改 X 去哪、旧路径换算）+ 实现记录**：`docx/代码/代码地图.md`、`docx/代码/2026-12-31-实现记录.md`（本地记录，不入库）。
 - 设计、交接与验收记录：`docx/` 下根目录的正式文档和 `docx/README.md`。
 
 ## 本地数据与配置
