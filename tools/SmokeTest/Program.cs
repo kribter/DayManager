@@ -6578,13 +6578,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         tracker86.Contains("EntertainmentApps.Classify"));
 
     var usageRepo86 = Read86(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
+    var usageReport86 = Read86(Path.Combine("DayManager.Core", "Modules", "Time", "UsageReport.cs"));
     Check("汇总：规则里的「其他」（Neutral）不再被名单翻回来",
         usageRepo86.Contains("marked == AppKind.Entertainment"));
     Check("汇总：没规则仍按会话快照（历史不追溯）",
         usageRepo86.Contains("return recordedAsFun;"));
 
     Check("分类/排行/标记读同一份归类（快照兜底 app.IsEntertainment 在 UsageReport.ResolveKind，不再各自问名单）",
-        usageRepo86.Contains("app.IsEntertainment") && usageRepo86.Contains("ResolveKind"));
+        usageReport86.Contains("app.IsEntertainment") && usageReport86.Contains("ResolveKind"));
 
     var vm86 = Read86(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
     Check("应用归类三选一命令：SetAppWorkAsync / SetAppEntertainmentAsync / SetAppOtherAsync；旧的「不算 / 跟随名单」命令已删",
@@ -6669,7 +6670,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         timeXaml86.Contains("CloseAppRulesCommand") && timeXaml86.Contains("<BoxView Color=\"#66000000\">"));
 
     Check("分类三段（工作/娱乐/其他）合计 = 总时长：Math.Min(entertainment 上限在 UsageReport.SplitCategories；旧 TimeViewModel.Donut.cs 已删",
-        usageRepo86.Contains("Math.Min(entertainment")
+        usageReport86.Contains("Math.Min(entertainment")
         && src86 is not null && !File.Exists(Path.Combine(src86, "DayManager.App", "Modules", "Time", "TimeViewModel.Donut.cs")));
 
     Check("折叠着加新任务会自动展开今日待办",
@@ -6842,7 +6843,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var timeXaml87 = Read87(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
     var timeVm87 = Read87(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
-    var usageRepo87 = Read87(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
+    var usageRepo87 = Read87(Path.Combine("DayManager.Core", "Modules", "Time", "UsageReport.cs"));
     Check("时间页大数字有说明了（tooltip 里说清什么叫「有记录的时间」）",
         timeXaml87.Contains("有记录的时间"));
     Check("娱乐不再单列（在分类里）：旧「看看娱乐时长」开关 / EntertainmentToggleText / IsEntertainmentShown 已删，归类入口改叫「应用归类」",
@@ -7738,7 +7739,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var time92 = Read92(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
     var timeVm92 = Read92(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
     var timeHelps92 = Read92(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.Helpers.cs"));
-    var usage92 = Read92(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
+    var usage92 = Read92(Path.Combine("DayManager.Core", "Modules", "Time", "UsageReport.cs"));
 
     Check("时间页：页头交给 Shell；只剩今天 / 这周两档 + 总时长 / 分类 / 应用排行；旧「按小时 / 标记 / 跟随 / 默认」、四档翻页、环图、趋势、画像都已去掉",
         !time92.Contains("Shell.NavBarIsVisible") && time92.Contains("Title=\"时间\"")

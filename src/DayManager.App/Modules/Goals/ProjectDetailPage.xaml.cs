@@ -23,7 +23,7 @@ public partial class ProjectDetailPage : ContentPage
         InitializeComponent();
         BindingContext = viewModel;
 
-        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
         Services.ShellPageFrame.Fit(this);
     }
 

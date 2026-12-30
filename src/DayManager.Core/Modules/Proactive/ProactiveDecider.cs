@@ -263,6 +263,23 @@ public static class ProactiveDecider
             : DefaultEveningStart;
     }
 
+    /// <summary>
+    /// 把晚间时间收进 [20:00, 日界前一分钟]（设置页读取历史值或切换日界时用）。
+    /// </summary>
+    public static TimeOnly ClampEvening(TimeOnly value, int dayStartHour)
+    {
+        var hour = DayBoundary.ClampSetting(dayStartHour);
+
+        int Offset(TimeOnly t) => ((t.Hour * 60 + t.Minute) - hour * 60 + 24 * 60) % (24 * 60);
+
+        var earliest = Offset(EveningEarliest);
+        var latest = Offset(EveningLatestFor(hour));
+        var current = Offset(value);
+
+        var clamped = current < earliest ? earliest : current > latest ? latest : current;
+        return MinuteOfDay((hour * 60 + clamped) % (24 * 60));
+    }
+
     private static TimeOnly MinuteOfDay(int minutes) => new(minutes / 60, minutes % 60);
 
     /// <summary>

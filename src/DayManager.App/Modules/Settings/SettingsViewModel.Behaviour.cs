@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.Messages;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Drawables;
 using DayManager.App.Services;
 using DayManager.Core.Ai;
 using DayManager.Core.Enums;
@@ -180,21 +179,8 @@ public partial class SettingsViewModel
     /// 【为什么用"离日界多少分钟"的偏移来比】区间跨午夜（20:00–24:00 + 00:00–日界），
     /// 直接比大小会让 00:30 永远"小于 23:59"。
     /// </summary>
-    private static TimeOnly ClampEvening(TimeOnly value, int dayStartHour)
-    {
-        var hour = DayBoundary.ClampSetting(dayStartHour);
-
-        int Offset(TimeOnly t) => ((t.Hour * 60 + t.Minute) - hour * 60 + 24 * 60) % (24 * 60);
-
-        var earliest = Offset(ProactiveDecider.EveningEarliest);
-        var latest = Offset(ProactiveDecider.EveningLatestFor(hour));
-        var current = Offset(value);
-
-        var clamped = current < earliest ? earliest : current > latest ? latest : current;
-        var minuteOfDay = (hour * 60 + clamped) % (24 * 60);
-
-        return new TimeOnly(minuteOfDay / 60, minuteOfDay % 60);
-    }
+    private static TimeOnly ClampEvening(TimeOnly value, int dayStartHour) =>
+        ProactiveDecider.ClampEvening(value, dayStartHour);
 
     private void AddEveningOption(TimeOnly value, string current)
     {

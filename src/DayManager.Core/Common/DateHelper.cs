@@ -15,7 +15,7 @@ namespace DayManager.Data;
 /// 所有时间入库前都会转成 UTC 毫秒，数据库里存的是绝对时刻。
 /// 这里只负责把"本地的一天"翻译成一个正确的瞬间。
 /// </summary>
-internal static class DateHelper
+public static class DateHelper
 {
     /// <summary>这一天的零点（带本地时区偏移）。</summary>
     public static DateTimeOffset StartOfDay(DateOnly day)

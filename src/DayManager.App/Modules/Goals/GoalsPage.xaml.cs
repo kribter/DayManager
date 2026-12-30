@@ -1,4 +1,4 @@
-using DayManager.App.ViewModels;
+﻿using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -19,7 +19,7 @@ public partial class GoalsPage : ContentPage
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
 
-        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
         Services.ShellPageFrame.Fit(this);
     }
 

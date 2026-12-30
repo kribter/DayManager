@@ -1,4 +1,4 @@
-using DayManager.App.ViewModels;
+﻿using DayManager.App.ViewModels;
 
 namespace DayManager.App;
 
@@ -29,7 +29,7 @@ public partial class MainPage : ContentPage
         _viewModel = viewModel;
         BindingContext = _viewModel;
 
-        // 侧边栏占位补偿：见 Services/ShellPageFrame.cs
+        // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
         Services.ShellPageFrame.Fit(this);
     }
 

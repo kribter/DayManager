@@ -142,6 +142,7 @@ internal static class Fix20261223TimePage
         var timeVmAll = ReadFamily(src, Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
         var timeVmMain = X(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
         var usageRepo = X(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
+        var usageReport = X(Path.Combine("DayManager.Core", "Modules", "Time", "UsageReport.cs"));
         var mauiProgram = X(Path.Combine("DayManager.App", "MauiProgram.cs"));
 
         bool Ordered(string text, params string[] markers)
@@ -288,25 +289,25 @@ internal static class Fix20261223TimePage
             && usageRepo.Contains("public async Task<UsageRange> GetRangeAsync(DateTimeOffset from, DateTimeOffset toExclusive")
             && usageRepo.Contains("GetRangeCoreAsync(")
             && usageRepo.Contains("includeNaturalDaySlices: true") && usageRepo.Contains("includeNaturalDaySlices: false")
-            && usageRepo.Contains("public static class UsageReport")
-            && usageRepo.Contains("public static UsageCategorySplit SplitCategories(")
-            && usageRepo.Contains("Math.Min(entertainment, Math.Max(0, range.AccountedSeconds - work))")
-            && usageRepo.Contains("return app.IsEntertainment ? AppKind.Entertainment : AppKind.Neutral;")
-            && usageRepo.Contains("public static IReadOnlyList<AppRankRow> BuildRanking(")
-            && usageRepo.Contains("$\"其余 {rest.Count} 个应用 · {FormatDuration(restSeconds)}\"")
-            && usageRepo.Contains("public static string BuildTaskTimeNote(UsageRange range)")
-            && usageRepo.Contains("range.WorkSeconds <= 0 || range.WorkSeconds == range.AccountedSeconds")
-            && usageRepo.Contains("ShortAppThresholdSeconds = 60")
-            && usageRepo.Contains("a.Seconds >= ShortAppThresholdSeconds")
-            && usageRepo.Contains("TopAppCount = 5")
-            && usageRepo.Contains("topCount = TopAppCount"),
+            && usageReport.Contains("public static class UsageReport")
+            && usageReport.Contains("public static UsageCategorySplit SplitCategories(")
+            && usageReport.Contains("Math.Min(entertainment, Math.Max(0, range.AccountedSeconds - work))")
+            && usageReport.Contains("return app.IsEntertainment ? AppKind.Entertainment : AppKind.Neutral;")
+            && usageReport.Contains("public static IReadOnlyList<AppRankRow> BuildRanking(")
+            && usageReport.Contains("$\"其余 {rest.Count} 个应用 · {FormatDuration(restSeconds)}\"")
+            && usageReport.Contains("public static string BuildTaskTimeNote(UsageRange range)")
+            && usageReport.Contains("range.WorkSeconds <= 0 || range.WorkSeconds == range.AccountedSeconds")
+            && usageReport.Contains("ShortAppThresholdSeconds = 60")
+            && usageReport.Contains("a.Seconds >= ShortAppThresholdSeconds")
+            && usageReport.Contains("TopAppCount = 5")
+            && usageReport.Contains("topCount = TopAppCount"),
             "数据层重载 / 纯函数口径缺失");
 
         System.Text.RegularExpressions.Match spanEnum;
         try
         {
             spanEnum = System.Text.RegularExpressions.Regex.Match(
-                usageRepo, @"enum UsageSpan\s*\{\s*Today,\s*Week\s*\}");
+                usageReport, @"enum UsageSpan\s*\{\s*Today,\s*Week\s*\}");
         }
         catch
         {

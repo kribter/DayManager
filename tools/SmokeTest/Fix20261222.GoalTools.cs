@@ -39,7 +39,17 @@ internal static class Fix20261222GoalTools
     private static async Task RunAsync(Action<string, bool, string?> check)
     {
         var src = FindSrc();
-        string ReadSrc(string rel) => src is null ? "" : File.ReadAllText(Path.Combine(src, rel));
+        string ReadSrc(string rel)
+        {
+            if (src is null) return "";
+            var full = Path.Combine(src, rel);
+            var dir = Path.GetDirectoryName(full);
+            if (dir is null || !Directory.Exists(dir)) return "";
+            var stem = Path.GetFileNameWithoutExtension(full);
+            var ext = Path.GetExtension(full);
+            var files = Directory.GetFiles(dir, stem + "*" + ext).OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+            return string.Join(Environment.NewLine, files.Select(File.ReadAllText));
+        }
 
         // 临时库：优先放仓库 scratch/fix-goaltools/_tmp（本包写域；沙箱里子进程不一定写得进系统 Temp）；
         // 找不到仓库时退回系统临时目录。只建自己的临时库，绝不碰真库。
