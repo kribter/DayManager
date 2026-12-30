@@ -55,7 +55,7 @@ internal static class Fix20261222FeatureTrim
                 && !AiTone.NormalizePersona("甲\r\n乙")!.Contains('\r')
                 && AiTone.NormalizePersona(new string('字', AiTone.MaxPersonaLength + 200))!.Length == AiTone.MaxPersonaLength);
 
-            var toneSrc = Read(Path.Combine("DayManager.Core", "Ai", "AiTone.cs"));
+            var toneSrc = Read(Path.Combine("DayManager.Core", "Modules", "Settings", "AiTone.cs"));
             Check("FT-03 AiTone.cs 不再有旧语气常量/说明串（ai.tone / StyleLines / FeedbackLines）",
                 !toneSrc.Contains("ai.tone") && !toneSrc.Contains("StyleLines") && !toneSrc.Contains("FeedbackLines")
                 && !toneSrc.Contains("Reserved") && !toneSrc.Contains("Warm") && !toneSrc.Contains("Direct"));
@@ -67,7 +67,7 @@ internal static class Fix20261222FeatureTrim
                 && typeof(PolicyKeys).GetField("AiPersona") is not null
                 && PolicyKeys.AiPersona == "ai.persona");
 
-            var policySrc = Read(Path.Combine("DayManager.Data", "Repositories", "PolicyRepository.cs"));
+            var policySrc = Read(Path.Combine("DayManager.Data", "Modules", "Settings", "PolicyRepository.cs"));
             Check("FT-05 PolicyRepository 源码无 AiTone / AiUnderstanding（旧行留库不读）",
                 !policySrc.Contains("AiTone") && !policySrc.Contains("AiUnderstanding")
                 && !policySrc.Contains("\"ai.tone\"") && !policySrc.Contains("\"ai.understanding\"")
@@ -124,7 +124,7 @@ internal static class Fix20261222FeatureTrim
                 && schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == 18,
                 schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)).ToString());
 
-            var friendSrc = Read(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
+            var friendSrc = Read(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
             Check("FT-12 FriendPrompt 源码：新签名无 tone/understanding 参数，无【语气】/【他对你的理解】注入，仍保留默认风格段",
                 friendSrc.Contains("Build(\n        string? persona,\n        DateOnly day,\n        DateTimeOffset now,\n        int dayStartHour,\n        string? memorySummary = null)")
                 && !friendSrc.Contains("string tone") && !friendSrc.Contains("string? understanding")
@@ -133,7 +133,7 @@ internal static class Fix20261222FeatureTrim
                 && friendSrc.Contains("AiTone.NormalizePersona(persona)"));
 
             // A4. AgentPromptBuilder：读人设 + 日界 + 记忆摘要；schema 走注入的注册表。
-            var pbSrc = Read(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+            var pbSrc = Read(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
             Check("FT-13 AgentPromptBuilder 不再读语气/手写印象；调 FriendPrompt.Build(..., summary)；schema 走 ToolRegistry.BuildSchema",
                 pbSrc.Contains("GetRawAsync(PolicyKeys.AiPersona, ct)")
                 && pbSrc.Contains("FriendPrompt.Build(persona, day, now, dayStartHour, summary)")
@@ -147,9 +147,9 @@ internal static class Fix20261222FeatureTrim
             // A5. ProactiveService（已收起，但必须编译且不碰旧语气/理解）。
             var proactiveFiles = src is null
                 ? Array.Empty<string>()
-                : Directory.GetFiles(Path.Combine(src, "DayManager.Api", "Services"), "ProactiveService*.cs");
+                : Directory.GetFiles(Path.Combine(src, "DayManager.Api", "Modules", "Proactive"), "ProactiveService*.cs");
             var proactiveJoined = string.Join("\n", proactiveFiles.Select(File.ReadAllText));
-            var proactiveHelpers = Read(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+            var proactiveHelpers = Read(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"));
             Check("FT-14 ProactiveService*.cs 不再碰 AiTone / ai.tone / AiUnderstanding；人设与底线段保留",
                 proactiveJoined.Length > 0
                 && !proactiveJoined.Contains("AiTone") && !proactiveJoined.Contains("PolicyKeys.AiTone")
@@ -161,10 +161,10 @@ internal static class Fix20261222FeatureTrim
                 && proactiveHelpers.Contains("不许挖苦"));
 
             // A6. 设置页 / ViewModel：三选与旧读写全删，人设与头像保留。
-            var settingsXaml = Read(Path.Combine("DayManager.App", "SettingsPage.xaml"));
-            var settingsVm = Read(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
-            var settingsProfile = Read(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Profile.cs"));
-            var settingsCs = Read(Path.Combine("DayManager.App", "SettingsPage.xaml.cs"));
+            var settingsXaml = Read(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
+            var settingsVm = Read(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs"));
+            var settingsProfile = Read(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Profile.cs"));
+            var settingsCs = Read(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml.cs"));
 
             Check("FT-15 SettingsPage.xaml 无语气三选 / ToneHint / IsTone* / RadioButton；保留人设 Editor、字数、头像、即时生效",
                 !settingsXaml.Contains("IsToneReserved") && !settingsXaml.Contains("IsToneWarm")
@@ -215,9 +215,9 @@ internal static class Fix20261222FeatureTrim
         {
             Check("FT-20 搜索死代码三个文件已删（WebSearchService / SearchOptions / SearchResults）",
                 src is not null
-                && !File.Exists(SrcPath(Path.Combine("DayManager.Api", "Services", "WebSearchService.cs")))
-                && !File.Exists(SrcPath(Path.Combine("DayManager.Api", "Options", "SearchOptions.cs")))
-                && !File.Exists(SrcPath(Path.Combine("DayManager.Core", "Ai", "SearchResults.cs"))));
+            && !File.Exists(SrcPath(Path.Combine("DayManager.Api", "Modules", "Chat", "WebSearchService.cs")))
+            && !File.Exists(SrcPath(Path.Combine("DayManager.Api", "Options", "SearchOptions.cs")))
+            && !File.Exists(SrcPath(Path.Combine("DayManager.Core", "Modules", "Chat", "SearchResults.cs"))));
 
             var apiProgram = Read(Path.Combine("DayManager.Api", "Program.cs"));
             Check("FT-21 Api Program.cs 不再注册 WebSearchService / SearchOptions；AI 配置与提示词构建仍注册",
@@ -280,7 +280,7 @@ internal static class Fix20261222FeatureTrim
                 && typeof(DayManager.Api.Models.AiOverride).GetProperty("BaseUrl") is not null
                 && typeof(DayManager.Api.Models.AiOverride).GetProperty("Model") is not null);
 
-            var aiSettings = Read(Path.Combine("DayManager.App", "Services", "AiSettings.cs"));
+            var aiSettings = Read(Path.Combine("DayManager.App", "Modules", "Settings", "AiSettings.cs"));
             Check("FT-24 AiSettings 无 SearchApiKey / HasSearchKey / ai.searchKey；聊天密钥 / 地址 / 模型读写保留",
                 !aiSettings.Contains("SearchApiKey") && !aiSettings.Contains("HasSearchKey")
                 && !aiSettings.Contains("KeySearchKey") && !aiSettings.Contains("ai.searchKey")
@@ -288,7 +288,7 @@ internal static class Fix20261222FeatureTrim
                 && aiSettings.Contains("HasKey") && aiSettings.Contains("DefaultBaseUrl") && aiSettings.Contains("DefaultModel")
                 && aiSettings.Contains("public static AiSettings Load()") && aiSettings.Contains("public void Save()"));
 
-            var apiClient = Read(Path.Combine("DayManager.App", "Services", "ApiClient.cs"));
+            var apiClient = Read(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs"));
             Check("FT-25 ApiClient 请求 payload 不再放 searchApiKey；apiKey / baseUrl / model 仍在",
                 !apiClient.Contains("SearchApiKey") && !apiClient.Contains("searchApiKey") && !apiClient.Contains("SearchKey")
                 && apiClient.Contains("apiKey = _ai.ApiKey")
@@ -346,10 +346,10 @@ internal static class Fix20261222FeatureTrim
 
         // ==================== C. 记忆卡：标题「记忆」+ 常显「＋ 添一条」 ====================
         {
-            var meXaml = Read(Path.Combine("DayManager.App", "MePage.xaml"));
-            var meCommands = Read(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"));
-            var meLoad = Read(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
-            var meVm = Read(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs"));
+            var meXaml = Read(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
+            var meCommands = Read(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"));
+            var meLoad = Read(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
+            var meVm = Read(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs"));
 
             Check("FT-28 MePage 记忆卡：标题「记忆」、说明保留、旧标题「它记的你」已删",
                 meXaml.Contains("Text=\"记忆\"")

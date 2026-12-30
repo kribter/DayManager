@@ -690,7 +690,7 @@ internal static class Fix20261223OldDebts
             // 补：CanFocus 旧判据放行「Skipped 且非今天跳过」的 10′，而 EnsureCounting 对 Skipped 一律不复活；
             // 用户主动点 10′ 视为「我现在就要做」→ 回读确认确实是 Skipped 才回退 ToggleStartPauseAsync 开表，
             // Done / Abandoned / 找不到仍 return null 不开轮。今天跳过的 CanFocus=false，走不到这里。
-            var focusSvc = Src(Path.Combine("DayManager.App", "Services", "FocusSessionService.cs"));
+            var focusSvc = Src(Path.Combine("DayManager.App", "Modules", "Timer", "FocusSessionService.cs"));
             C("12-23 D1 FocusSessionService.StartAsync 恢复开表：主路径 _items.EnsureCountingAsync(id)（待办→进行中+开表；暂停→继续）；仅回读确认 Status==Skipped（昨天跳过今天回来的 10′）才回退 ToggleStartPauseAsync 开表，Done/Abandoned/找不到仍 return null 不开轮；不再 MarkInProgressOnlyAsync / SetStatusAsync",
                 focusSvc.Contains("var updated = await _items.EnsureCountingAsync(id);")
                 && focusSvc.Contains("if (updated is null)")
@@ -702,7 +702,7 @@ internal static class Fix20261223OldDebts
                 null);
 
             // ---- D2 FocusSession.EndAsync：没在计时就别 ToggleStartPause（否则会反向开表） ----
-            var focus = Src(Path.Combine("DayManager.App", "Services", "FocusSession.cs"));
+            var focus = Src(Path.Combine("DayManager.App", "Modules", "Timer", "FocusSession.cs"));
             var endIdx = focus.IndexOf("public async Task EndAsync()", StringComparison.Ordinal);
             var endBlock = endIdx >= 0 ? focus.Substring(endIdx, Math.Min(900, focus.Length - endIdx)) : string.Empty;
             C("D2 FocusSession.EndAsync 增加守卫：只有 Status=InProgress 且 RunningSince 非空才 ToggleStartPauseAsync（不再无条件调用导致反向开表）",
@@ -722,9 +722,9 @@ internal static class Fix20261223OldDebts
                 null);
 
             // ---- D4 旧词「它记的你」注释清零（3 个文件 4 行）；时间页重写后旧「记忆/做成的搬去我页」注释一并清掉 ----
-            var helpersRaw = Raw(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+            var helpersRaw = Raw(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
             var mauiRaw = Raw(Path.Combine("DayManager.App", "MauiProgram.cs"));
-            var timeRaw = Raw(Path.Combine("DayManager.App", "TimePage.xaml"));
+            var timeRaw = Raw(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
             C("D4 旧词清零：AgentService.Helpers / MauiProgram / TimePage 不再含「它记的你」，recall_memory 注释改为搜「记忆」；时间页重写后旧「记忆/做成的搬到『我』页」注释已清、改为新时间账（应用排行）",
                 helpersRaw.Length > 0 && mauiRaw.Length > 0 && timeRaw.Length > 0
                 && !helpersRaw.Contains("它记的你") && !mauiRaw.Contains("它记的你") && !timeRaw.Contains("它记的你")
@@ -736,8 +736,8 @@ internal static class Fix20261223OldDebts
                 $"helpers={helpersRaw.Contains("它记的你")}; maui={mauiRaw.Contains("它记的你")}; time={timeRaw.Contains("它记的你")}");
 
             // ---- D5 关键接线：提醒键清理在四个仓储写入口；AgentService 隐藏状态走新查询 ----
-            var editSrc = Src(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Edit.cs"));
-            var brSrc = Src(Path.Combine("DayManager.App", "Services", "BeforeReminderService.cs"));
+            var editSrc = Src(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Edit.cs"));
+            var brSrc = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "BeforeReminderService.cs"));
             C("D5 改期清键接线：ItemRepository.Edit 的 RescheduleAsync / SetDeadlineAsync / SetDeadlineWithTimeAsync / SaveScheduleAsync 都调 ClearBeforeReminderStateAsync（4 处调用），键格式与 BeforeReminderService 一致",
                 Regex.Matches(editSrc, @"await ClearBeforeReminderStateAsync\(db, id, ct\);").Count == 4
                 && editSrc.Contains("PolicyKeys.ProactiveBeforePrefix + suffix")
@@ -748,8 +748,8 @@ internal static class Fix20261223OldDebts
                 && brSrc.Contains("private const string DelayKeyPrefix = \"delay.\";"),
                 $"calls={Regex.Matches(editSrc, @"await ClearBeforeReminderStateAsync\(db, id, ct\);").Count}");
 
-            var helpersSrc = Src(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
-            var miscSrc = Src(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Misc.cs"));
+            var helpersSrc = Src(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
+            var miscSrc = Src(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Misc.cs"));
             C("D5 query_items 隐藏状态接线：AgentService.Helpers 识别 Skipped/Abandoned 后调 GetItemsByStatusIncludingHiddenAsync（单日/范围/关键词）；仓储方法在 ItemRepository.Misc",
                 helpersSrc.Contains("var hiddenStatusQuery = wanted is ItemStatus.Skipped or ItemStatus.Abandoned;")
                 && helpersSrc.Contains("items = await _items.GetItemsByStatusIncludingHiddenAsync(")
@@ -758,8 +758,8 @@ internal static class Fix20261223OldDebts
                 && miscSrc.Contains("public async Task<List<Item>> GetItemsByStatusIncludingHiddenAsync("),
                 null);
 
-            var snapSrc = Src(Path.Combine("DayManager.Data", "Snapshots", "ItemSnapshot.cs"));
-            var logSrc = Src(Path.Combine("DayManager.Data", "Repositories", "ActionLogRepository.cs"));
+            var snapSrc = Src(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemSnapshot.cs"));
+            var logSrc = Src(Path.Combine("DayManager.Data", "Common", "ActionLogRepository.cs"));
             C("D5 快照/撤销接线：ItemSnapshot 三字段 From+ApplyTo 各写一遍；ActionLogRepository 用 MatchesRecordedAfter 做属性比较并对旧日志跳过重复字段",
                 Regex.Matches(snapSrc, @"\bRRule = ").Count == 2
                 && Regex.Matches(snapSrc, @"\bRecurrenceParentId = ").Count == 2

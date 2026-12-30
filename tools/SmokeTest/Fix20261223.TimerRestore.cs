@@ -501,13 +501,13 @@ internal static class Fix20261223TimerRestore
 
             check("T-18 找到 src 根（App / Api / Data / Core 源码可读）",
                 srcRoot is not null
-                && File.Exists(Path.Combine(srcRoot, "DayManager.App", "MainPage.xaml"))
+                && File.Exists(Path.Combine(srcRoot, "DayManager.App", "Modules", "Schedule", "MainPage.xaml"))
                 && File.Exists(Path.Combine(srcRoot, "DayManager.Api", "Program.Endpoints.Items.cs")),
                 srcRoot);
 
             // ---- ItemViewModel ----
-            var ivm = Src(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
-            var skin = Src(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
+            var ivm = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
+            var skin = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"));
             check("T-19 ItemViewModel.IsCounting 恢复旧式：Status == InProgress && RunningSince != null；不再是恒 false",
                 Regex.IsMatch(ivm, @"public bool IsCounting =>\s*_item\.Status == ItemStatus\.InProgress && _item\.RunningSince is not null;")
                 && !Regex.IsMatch(ivm, @"IsCounting\s*=>\s*false")
@@ -528,13 +528,13 @@ internal static class Fix20261223TimerRestore
 
             check("T-22 没把「未排」带回来：ItemViewModel.Skin 里 IsUnscheduled 仍恒 false；MainViewModel.Load 里 HasUnplaced/IsOverloaded 仍被压回 false、EnsureDayLoadAsync 仍 no-op",
                 skin.Contains("IsUnscheduled = false;")
-                && Src(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs")).Contains("public Task EnsureDayLoadAsync() => Task.CompletedTask;")
-                && Regex.IsMatch(Src(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs")),
+                && Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs")).Contains("public Task EnsureDayLoadAsync() => Task.CompletedTask;")
+                && Regex.IsMatch(Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs")),
                     @"HasUnplaced = false;\s*UnplacedText = string\.Empty;\s*IsOverloaded = false;\s*OverloadText = string\.Empty;"),
                 null);
 
             // ---- MainPage.xaml ----
-            var mainXaml = Xaml(Path.Combine("DayManager.App", "MainPage.xaml"));
+            var mainXaml = Xaml(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
             var tapPattern = @"<TapGestureRecognizer Command=""\{Binding Source=\{RelativeSource AncestorType=\{x:Type vm:MainViewModel\}\}, Path=ToggleStartPauseCommand\}""\s+CommandParameter=""\{Binding \.\}"" />\s*<PanGestureRecognizer PanUpdated=""OnCardPanUpdated"" />";
             check("T-23 MainPage.xaml：今天/常驻卡片（ItemRowTemplate）恢复 TapGestureRecognizer → ToggleStartPauseCommand，排在 PanGestureRecognizer 之前（旧版位置）",
                 Regex.IsMatch(Region(mainXaml, "<DataTemplate x:Key=\"ItemRowTemplate\"", "<DataTemplate x:Key=\"CalendarEntryTemplate\""), tapPattern),
@@ -567,17 +567,17 @@ internal static class Fix20261223TimerRestore
                 && Regex.Matches(mainXaml, "IsVisible=\"False\"").Count >= 5,
                 $"falseCount={Regex.Matches(mainXaml, "IsVisible=\"False\"").Count}");
 
-            var mainCs = Src(Path.Combine("DayManager.App", "MainPage.xaml.cs"));
+            var mainCs = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
             check("T-28 MainPage.xaml.cs 没恢复 EnsureDayLoadAsync / 容量首问；OnAppearing 仍只 LoadCommand",
                 !mainCs.Contains("EnsureDayLoadAsync")
                 && mainCs.Contains("await _viewModel.LoadCommand.ExecuteAsync(null);"),
                 null);
 
             // ---- MainViewModel ----
-            var mvFocus = Src(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"));
-            var mvPaging = Src(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
-            var mvMain = Src(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-            var mvMissed = Src(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Missed.cs"));
+            var mvFocus = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Focus.cs"));
+            var mvPaging = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
+            var mvMain = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+            var mvMissed = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Missed.cs"));
 
             check("T-29 MainViewModel：FocusSessions 恢复 _focus?.Sessions ?? _noFocusSessions；StartFocusAsync 恢复真实现（_focus.StartAsync → item.Update + UpdateSummary），不再 Task.CompletedTask",
                 mvFocus.Contains("public ObservableCollection<FocusSession> FocusSessions => _focus?.Sessions ?? _noFocusSessions;")
@@ -638,7 +638,7 @@ internal static class Fix20261223TimerRestore
             Console.WriteLine("  --- T-F：FocusSession / 通知 / 菜单 / 到点提醒 / 忘停 ---");
 
             // ---- FocusSessionService ----
-            var fss = Src(Path.Combine("DayManager.App", "Services", "FocusSessionService.cs"));
+            var fss = Src(Path.Combine("DayManager.App", "Modules", "Timer", "FocusSessionService.cs"));
             var fssStart = Region(fss, "public async Task<Item?> StartAsync", "public async Task EndAsync");
             var fssEnsureIdx = fssStart.IndexOf("var updated = await _items.EnsureCountingAsync(id);", StringComparison.Ordinal);
             var fssFallbackGetIdx = fssStart.IndexOf("var current = await _items.GetByIdAsync(id);", StringComparison.Ordinal);
@@ -713,20 +713,20 @@ internal static class Fix20261223TimerRestore
             check("T-51 行为（Done / Abandoned）：EnsureCountingAsync 返回 null；回退的 ToggleStartPauseAsync 也原样返回不开表（仍非 InProgress、无 RunningSince、0 段）→ StartAsync 的后置检查（Status != InProgress）会 return null，不开轮",
                 sk51Ok, string.Join("; ", sk51Results));
 
-            var ensureRegion = Region(Src(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Timer.cs")),
+            var ensureRegion = Region(Src(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Timer.cs")),
                 "public async Task<Item?> EnsureCountingAsync", "public async Task<Item?> ToggleStartPauseAsync");
             check("T-52 源码：EnsureCountingAsync 本身未改（仍只放行 Pending/InProgress，Skipped/Done/Abandoned → null）；Skipped 回退只加在 FocusSessionService.StartAsync——菜单 / 日程前提醒 / AI set_status / /status 都不走 ToggleStartPauseAsync、仍不复活 Skipped",
                 ensureRegion.Contains("if (item.Status is not (ItemStatus.Pending or ItemStatus.InProgress))")
                 && ensureRegion.Contains("return null;")
                 && ensureRegion.Contains("if (item.Status == ItemStatus.InProgress && item.RunningSince is not null)")
-                && !Src(Path.Combine("DayManager.App", "Services", "ItemActionService.cs")).Contains("ToggleStartPauseAsync")
-                && !Src(Path.Combine("DayManager.App", "Services", "BeforeReminderService.cs")).Contains("ToggleStartPauseAsync")
-                && !Src(Path.Combine("DayManager.Api", "Services", "ItemTools.Handlers.cs")).Contains("ToggleStartPauseAsync")
+                && !Src(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemActionService.cs")).Contains("ToggleStartPauseAsync")
+                && !Src(Path.Combine("DayManager.App", "Modules", "Schedule", "BeforeReminderService.cs")).Contains("ToggleStartPauseAsync")
+                && !Src(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Handlers.cs")).Contains("ToggleStartPauseAsync")
                 && !Src(Path.Combine("DayManager.Api", "Program.Endpoints.Items.cs")).Contains("ToggleStartPauseAsync"),
                 null);
 
             // ---- FocusSession.Finish ----
-            var fs = Src(Path.Combine("DayManager.App", "Services", "FocusSession.cs"));
+            var fs = Src(Path.Combine("DayManager.App", "Modules", "Timer", "FocusSession.cs"));
             var fsFinish = Region(fs, "private void Finish()", "private void OnNotifierInvoked");
             var pIdx = fsFinish.IndexOf("PromptText = _drafts.Take(DraftKey(), Array.Empty<Item>())", StringComparison.Ordinal);
             var showIdx = fsFinish.IndexOf("_notifier.Show(NoticeId, \"10 分钟到了\", PromptText, NoticeKind.FocusDone);", StringComparison.Ordinal);
@@ -791,7 +791,7 @@ internal static class Fix20261223TimerRestore
                 null);
 
             // ---- ItemActionService ----
-            var actions = Src(Path.Combine("DayManager.App", "Services", "ItemActionService.cs"));
+            var actions = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemActionService.cs"));
             var actionsCtor = Region(actions, "public ItemActionService(", "public async Task ShowMenuAsync");
             var actionsSwitch = Region(actions, "case MenuStartCounting:", "case \"标记完成\":");
             var actionsChoices = Region(actions, "private static List<string> BuildChoices", "private async Task<bool> MakeDailyAsync");
@@ -821,7 +821,7 @@ internal static class Fix20261223TimerRestore
                 null);
 
             // ---- BeforeReminderService ----
-            var br = Src(Path.Combine("DayManager.App", "Services", "BeforeReminderService.cs"));
+            var br = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "BeforeReminderService.cs"));
             var brStart = Region(br, "case NoticeAction.Start:", "case NoticeAction.Delay:");
             check("T-41 日程前提醒「开始」= 开始计时：走 _items.EnsureCountingAsync(itemId)（不再 MarkInProgressOnly）；仍写 before=1、主线程发 ItemsChangedMessage；不复活 Done/Skipped/Abandoned 由仓储返回 null 保证",
                 brStart.Contains("await _items.EnsureCountingAsync(itemId);")
@@ -858,7 +858,7 @@ internal static class Fix20261223TimerRestore
                 null);
 
             // ---- RunawayTimerGuard ----
-            var guard = Src(Path.Combine("DayManager.App", "Services", "RunawayTimerGuard.cs"));
+            var guard = Src(Path.Combine("DayManager.App", "Modules", "Timer", "RunawayTimerGuard.cs"));
             var guardCtor = Region(guard, "public RunawayTimerGuard(", "public void Start()");
             var guardAuto = Region(guard, "case RunawayAction.AutoStop:", "case RunawayAction.Reset:");
             var guardAsk = Region(guard, "case RunawayAction.Ask:", "private void UpdateStatusHint");
@@ -880,8 +880,8 @@ internal static class Fix20261223TimerRestore
                 null);
 
             // ---- IItemStore / LocalItemStore ----
-            var storeIface = Src(Path.Combine("DayManager.App", "Services", "Data", "IItemStore.cs"));
-            var storeImpl = Src(Path.Combine("DayManager.App", "Services", "Data", "LocalItemStore.cs"));
+            var storeIface = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "IItemStore.cs"));
+            var storeImpl = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "LocalItemStore.cs"));
             check("T-45 IItemStore / LocalItemStore：新增 EnsureCountingAsync 声明并转发仓储；MarkInProgressOnlyAsync 保留（旧口径不删，但计时入口不再用）",
                 storeIface.Contains("Task<Item?> EnsureCountingAsync(Guid id, CancellationToken ct = default);")
                 && storeIface.Contains("Task<Item?> MarkInProgressOnlyAsync(Guid id, CancellationToken ct = default);")
@@ -893,7 +893,7 @@ internal static class Fix20261223TimerRestore
             // E. API 源码断言（ItemTools.Handlers / Program.Endpoints.Items）
             // =====================================================================================
             Console.WriteLine("  --- T-G：API 接线 ---");
-            var handlers = Src(Path.Combine("DayManager.Api", "Services", "ItemTools.Handlers.cs"));
+            var handlers = Src(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Handlers.cs"));
             var inProgIdx = handlers.IndexOf("if (status.Value == ItemStatus.InProgress)", StringComparison.Ordinal);
             var countIdx = handlers.IndexOf("var counted = await _items.EnsureCountingAsync(action.Id.Value, ct);", StringComparison.Ordinal);
             var setIdx = handlers.IndexOf("var updated = await _items.SetStatusAsync(action.Id.Value, status.Value, action.Reason, ct);", StringComparison.Ordinal);

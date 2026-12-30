@@ -137,11 +137,11 @@ internal static class Fix20261223TimePage
 
         var shellXaml = X(Path.Combine("DayManager.App", "AppShell.xaml"));
         var shellCs = X(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
-        var timeXaml = X(Path.Combine("DayManager.App", "TimePage.xaml"));
-        var timeCs = X(Path.Combine("DayManager.App", "TimePage.xaml.cs"));
-        var timeVmAll = ReadFamily(src, Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
-        var timeVmMain = X(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
-        var usageRepo = X(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+        var timeXaml = X(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
+        var timeCs = X(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml.cs"));
+        var timeVmAll = ReadFamily(src, Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
+        var timeVmMain = X(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
+        var usageRepo = X(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
         var mauiProgram = X(Path.Combine("DayManager.App", "MauiProgram.cs"));
 
         bool Ordered(string text, params string[] markers)
@@ -314,15 +314,15 @@ internal static class Fix20261223TimePage
         }
 
         C("A-10 旧文件与旧枚举清理：TimeViewModel.Donut.cs 已删；UsageSpan 只剩 Today/Week（Data 一份，VM 家族不再自声明/不含 Month/Year）；MauiProgram 仍注册 Transient TimeViewModel 且保留 StartUsageTracking 接线（未被本轮改坏）",
-            !File.Exists(Path.Combine(src, "DayManager.App", "ViewModels", "TimeViewModel.Donut.cs"))
-            && File.Exists(Path.Combine(src, "DayManager.App", "ViewModels", "TimeViewModel.Load.cs"))
-            && File.Exists(Path.Combine(src, "DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"))
+            !File.Exists(Path.Combine(src, "DayManager.App", "Modules", "Time", "TimeViewModel.Donut.cs"))
+            && File.Exists(Path.Combine(src, "DayManager.App", "Modules", "Time", "TimeViewModel.Load.cs"))
+            && File.Exists(Path.Combine(src, "DayManager.App", "Modules", "Time", "TimeViewModel.Helpers.cs"))
             && spanEnum.Success
             && !timeVmAll.Contains("enum UsageSpan")
             && !timeVmAll.Contains("Month =") && !timeVmAll.Contains("Year =")
             && mauiProgram.Contains("AddTransient<TimeViewModel>()")
             && mauiProgram.Contains("StartUsageTracking(app.Services)"),
-            $"donutExists={File.Exists(Path.Combine(src, "DayManager.App", "ViewModels", "TimeViewModel.Donut.cs"))} spanEnum={spanEnum.Success}");
+            $"donutExists={File.Exists(Path.Combine(src, "DayManager.App", "Modules", "Time", "TimeViewModel.Donut.cs"))} spanEnum={spanEnum.Success}");
 
         C("A-11 绑定接线：分类/排行/浮层三个集合 + 总时长/副行/其中任务计时（HasTaskTimeNote）/空态/其他说明/卡片显隐；排行行绑 RankText、HasDuration、HasBadge、HasBar、RowHeight；浮层行绑 IsOther；其他行只在 HasOther 时出现",
             timeXaml.Contains("ItemsSource=\"{Binding Categories}\"")

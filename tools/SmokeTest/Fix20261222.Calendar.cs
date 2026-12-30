@@ -441,11 +441,11 @@ internal static class Fix20261222Calendar
             return File.ReadAllText(Path.Combine(new[] { root }.Concat(parts).ToArray()));
         }
 
-        var calVm = Read("DayManager.App", "ViewModels", "MainViewModel.Calendar.cs");
-        var calModels = Read("DayManager.App", "ViewModels", "CalendarViewModels.cs");
-        var mainXaml = Read("DayManager.App", "MainPage.xaml");
-        var agenda = Read("DayManager.Core", "Planning", "CalendarAgenda.cs");
-        var repoCal = Read("DayManager.Data", "Repositories", "ItemRepository.Calendar.cs");
+        var calVm = Read("DayManager.App", "Modules", "Schedule", "MainViewModel.Calendar.cs");
+        var calModels = Read("DayManager.App", "Modules", "Schedule", "CalendarViewModels.cs");
+        var mainXaml = Read("DayManager.App", "Modules", "Schedule", "MainPage.xaml");
+        var agenda = Read("DayManager.Core", "Modules", "Schedule", "CalendarAgenda.cs");
+        var repoCal = Read("DayManager.Data", "Modules", "Schedule", "ItemRepository.Calendar.cs");
 
         check("Calendar VM 接线：取数带 _clock.StartHour；归格 DayBoundary.Resolve(moment, dayStartHour)、目标 DDL 用 DayBoundary.Resolve(deadline, dayStartHour)；不再 LocalDayOf/自然日",
             calVm.Contains("var dayStartHour = _clock.StartHour;", StringComparison.Ordinal)

@@ -1681,11 +1681,11 @@ Console.WriteLine("=== 22. AI 主动开口：什么时候该说话 ===");
         typeof(AiTone).GetField("MaxPersonaLength", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static) is not null
         && typeof(AiTone).GetMethod("NormalizePersona", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static) is not null);
 
-    var settingsVmTone = SrcTone(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
-    var settingsXamlTone = SrcTone(Path.Combine("DayManager.App", "SettingsPage.xaml"));
-    var promptBuilderTone = SrcTone(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friendPromptTone = SrcTone(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
-    var proactiveTone = SrcTone(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    var settingsVmTone = SrcTone(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs"));
+    var settingsXamlTone = SrcTone(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
+    var promptBuilderTone = SrcTone(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friendPromptTone = SrcTone(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
+    var proactiveTone = SrcTone(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"));
     Check("设置里没有语气三选 / ToneHint / IsTone*；SettingsViewModel 不再读写 ai.tone",
         !settingsXamlTone.Contains("IsToneReserved") && !settingsXamlTone.Contains("IsToneWarm")
         && !settingsXamlTone.Contains("IsToneDirect") && !settingsXamlTone.Contains("ToneHint")
@@ -1697,7 +1697,7 @@ Console.WriteLine("=== 22. AI 主动开口：什么时候该说话 ===");
         && !proactiveTone.Contains("AiTone") && !proactiveTone.Contains("PolicyKeys.AiTone")
         && friendPromptTone.Contains("他没写人设：按默认风格来"));
     Check("PolicyKeys 不再有 AiTone；源码没有把 ai.tone 当读写的键（库里的旧行保留不读）",
-        !SrcTone(Path.Combine("DayManager.Data", "Repositories", "PolicyRepository.cs")).Contains("AiTone")
+        !SrcTone(Path.Combine("DayManager.Data", "Modules", "Settings", "PolicyRepository.cs")).Contains("AiTone")
         && !settingsVmTone.Contains("ai.tone") && !promptBuilderTone.Contains("ai.tone"));
 }
 
@@ -2160,7 +2160,7 @@ Console.WriteLine("=== 28. 自动重发（重试不能产生第二条消息 / �
 
 {
     var srcRoot = FindSrcRoot();
-    var vmCode = srcRoot is null ? "" : ReadSource(srcRoot, Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.cs"));
+    var vmCode = srcRoot is null ? "" : ReadSource(srcRoot, Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.cs"));
 
     Check("找得到 ChatViewModel.cs", !string.IsNullOrEmpty(vmCode));
 
@@ -2257,11 +2257,11 @@ Console.WriteLine("=== 29. 时间观念：历史带时间标注 + 时间坐标�
     var srcRoot = FindSrcRoot();
     string Read(string rel) => srcRoot is null ? "" : ReadSource(srcRoot, rel);
 
-    var agentCode = Read(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
-    var proactiveCode = Read(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
-    var vmCode = Read(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.cs"));
-    var apiClientCode = Read(Path.Combine("DayManager.App", "Services", "ApiClient.cs"));
-    var proxyCode = Read(Path.Combine("DayManager.Api", "Services", "AiProxy.cs"));
+    var agentCode = Read(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
+    var proactiveCode = Read(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
+    var vmCode = Read(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.cs"));
+    var apiClientCode = Read(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs"));
+    var proxyCode = Read(Path.Combine("DayManager.Api", "Modules", "Chat", "AiProxy.cs"));
 
     Check("聊天链路逐条打了时间标注", agentCode.Contains("ChatTime.Mark"));
     Check("聊天链路插了时间坐标", agentCode.Contains("ChatTime.Coordinate"));
@@ -2371,22 +2371,22 @@ Console.WriteLine("=== 30. 视野：过去 7 天回顾 + AI 按需 query（治�
     var srcRoot30 = FindSrcRoot();
     string Read30(string rel) => srcRoot30 is null ? "" : ReadSource(srcRoot30, rel);
 
-    var agent30 = Read30(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read30(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var tools30 = Read30(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
+    var agent30 = Read30(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read30(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var tools30 = Read30(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
     var models30 = Read30(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
-    var repo30 = Read30(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.cs"));
-    var proactive30 = Read30(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
-    var proxy30 = Read30(Path.Combine("DayManager.Api", "Services", "AiProxy.cs"));
-    var dayQueryFile = srcRoot30 is null ? "" : Path.Combine(srcRoot30, "DayManager.Core", "Ai", "DayQuery.cs");
+    var repo30 = Read30(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.cs"));
+    var proactive30 = Read30(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
+    var proxy30 = Read30(Path.Combine("DayManager.Api", "Modules", "Chat", "AiProxy.cs"));
+    var dayQueryFile = srcRoot30 is null ? "" : Path.Combine(srcRoot30, "DayManager.Core", "Modules", "Chat", "DayQuery.cs");
 
     Check("Core 里有 DayQuery 纯函数", File.Exists(dayQueryFile));
     Check("query 的解析放 Core、不在 Api 里重写", File.Exists(dayQueryFile)
         && File.ReadAllText(dayQueryFile).Contains("MaxSpanDays"));
 
     // 2026-12-23 记忆轮：工具 schema 从 FriendPrompt 搬进 ToolRegistry（同一张注册表）；两处源码合起来看。
-    var friend30 = Read30(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"))
-        + Read30(Path.Combine("DayManager.Core", "Ai", "ToolRegistry.cs"));
+    var friend30 = Read30(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
+        + Read30(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
     Check("聊天链路不再常驻注入过去几天回顾（要看自己调 query_items）", !agent30.Contains("GetDayReviewAsync"));
     Check("回顾取数走仓储、口径只有一份（回看能力仍在，只是不常驻）", repo30.Contains("GetDayReviewAsync"));
     Check("聊天链路有「查完再答」的循环（MaxToolRounds = 3 + 读工具回喂）", agent30.Contains("MaxToolRounds = 3")
@@ -2500,12 +2500,12 @@ Console.WriteLine("=== 31. 翻更早历史 + 按天分组的日期条 ===");
     var src31 = FindSrcRoot();
     string Read31(string rel) => src31 is null ? "" : ReadSource(src31, rel);
 
-    var time31 = Read31(Path.Combine("DayManager.Core", "Ai", "ChatTime.cs"));
-    var repo31 = Read31(Path.Combine("DayManager.Data", "Repositories", "ChatRepository.cs"));
-    var vm31 = Read31(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.cs"))
-        + Read31(Path.Combine("DayManager.App", "ViewModels", "ChatBubble.cs"));
-    var page31 = Read31(Path.Combine("DayManager.App", "ChatPage.xaml"));
-    var code31 = Read31(Path.Combine("DayManager.App", "ChatPage.xaml.cs"));
+    var time31 = Read31(Path.Combine("DayManager.Core", "Modules", "Chat", "ChatTime.cs"));
+    var repo31 = Read31(Path.Combine("DayManager.Data", "Modules", "Chat", "ChatRepository.cs"));
+    var vm31 = Read31(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.cs"))
+        + Read31(Path.Combine("DayManager.App", "Modules", "Chat", "ChatBubble.cs"));
+    var page31 = Read31(Path.Combine("DayManager.App", "Modules", "Chat", "ChatPage.xaml"));
+    var code31 = Read31(Path.Combine("DayManager.App", "Modules", "Chat", "ChatPage.xaml.cs"));
 
     Check("Core 里有日期条纯函数", time31.Contains("public static string DayDivider"));
     Check("Core 里有按本地切天的函数", time31.Contains("public static DateOnly LocalDay"));
@@ -2672,16 +2672,16 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
     var src32 = FindSrcRoot();
     string Read32(string rel) => src32 is null ? "" : ReadSource(src32, rel);
 
-    var presence32 = Read32(Path.Combine("DayManager.Core", "Planning", "ItemPresence.cs"));
-    var repo32Src = Read32(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.cs"));
+    var presence32 = Read32(Path.Combine("DayManager.Core", "Modules", "Schedule", "ItemPresence.cs"));
+    var repo32Src = Read32(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.cs"));
     var models32 = Read32(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
-    var tools32 = Read32(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
-    var agent32 = Read32(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read32(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var mainVm32 = Read32(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-    var itemVm32 = Read32(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
-    var page32 = Read32(Path.Combine("DayManager.App", "MainPage.xaml"));
-    var proactive32 = Read32(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    var tools32 = Read32(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
+    var agent32 = Read32(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read32(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var mainVm32 = Read32(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var itemVm32 = Read32(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
+    var page32 = Read32(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
+    var proactive32 = Read32(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
 
     Check("Core 里有常驻判定纯函数", presence32.Contains("public static bool IsFloatingDeadline"));
     Check("Core 里有剩余天数文案纯函数", presence32.Contains("public static string DeadlineLine"));
@@ -2694,8 +2694,8 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
     Check("动作模型把 dueDate 和 date 分开了", models32.Contains("DueDate") && models32.Contains("public string? Date"));
     Check("执行器分流到 AddDeadlineAsync", tools32.Contains("_items.AddDeadlineAsync"));
     Check("执行器对解析不了的截止日明确报错，不猜成今天", tools32.Contains("截止日「"));
-    var friend32 = Read32(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"))
-        + Read32(Path.Combine("DayManager.Core", "Ai", "ToolRegistry.cs"));
+    var friend32 = Read32(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
+        + Read32(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
     Check("聊天链路不再常驻注入常驻期限项（GetFloatingDeadlinesAsync 已从 AgentService 摘掉）",
         !agent32.Contains("GetFloatingDeadlinesAsync"));
     Check("提示词不再解释常驻项（截止日行为仍由 query_items 返回 / 仓储口径兜底）",
@@ -2856,18 +2856,18 @@ Console.WriteLine("=== 33. 三根轴：形态 / 容器 / 完成方式 / 判成�
     var src33 = FindSrcRoot();
     string Read33(string rel) => src33 is null ? "" : ReadSource(src33, rel);
     var enums33 = Read33(Path.Combine("DayManager.Core", "Enums.cs"));
-    var axes33 = Read33(Path.Combine("DayManager.Core", "Planning", "ItemAxes.cs"));
+    var axes33 = Read33(Path.Combine("DayManager.Core", "Modules", "Schedule", "ItemAxes.cs"));
     var item33 = Read33(Path.Combine("DayManager.Core", "Entities", "Item.cs"));
-    var repoSrc33 = Read33(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.cs"));
-    var projSrc33 = Read33(Path.Combine("DayManager.Data", "Repositories", "ProjectRepository.cs"));
+    var repoSrc33 = Read33(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.cs"));
+    var projSrc33 = Read33(Path.Combine("DayManager.Data", "Modules", "Goals", "ProjectRepository.cs"));
     var ctx33 = Read33(Path.Combine("DayManager.Data", "AppDbContext.cs"));
     var models33 = Read33(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
-    var toolsSrc33 = Read33(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
-    var agentSrc33 = Read33(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read33(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var picker33 = Read33(Path.Combine("DayManager.Core", "Intervention", "NudgeTargetPicker.cs"));
-    var itemVmSrc33 = Read33(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
-    var proactiveSrc33 = Read33(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    var toolsSrc33 = Read33(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
+    var agentSrc33 = Read33(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read33(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var picker33 = Read33(Path.Combine("DayManager.Core", "Modules", "Proactive", "NudgeTargetPicker.cs"));
+    var itemVmSrc33 = Read33(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
+    var proactiveSrc33 = Read33(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
     var migrations33 = src33 is null ? "" : string.Join("\n",
         Directory.GetFiles(Path.Combine(src33, "DayManager.Data", "Migrations"), "*AddTaskAxes.cs")
             .Select(File.ReadAllText));
@@ -2919,7 +2919,7 @@ Console.WriteLine("=== 33. 三根轴：形态 / 容器 / 完成方式 / 判成�
         !migrations33.Contains("VerdictMode = 1")
         && !migrations33.Contains("CompletionMode = 1"));
     Check("ItemSnapshot 覆盖三根轴与层级",
-        Read33(Path.Combine("DayManager.Data", "Snapshots", "ItemSnapshot.cs"))
+        Read33(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemSnapshot.cs"))
             .Contains("public ItemShape Shape"));
     Check("范围守约：主动开口链路没被顺手改掉",
         !proactiveSrc33.Contains("GetFloatingDeadlinesAsync"));
@@ -2933,13 +2933,13 @@ Console.WriteLine("=== 34. AI 能建「每次各算 / 不判成败」：只补�
     var src34 = FindSrcRoot();
     string Read34(string rel) => src34 is null ? "" : ReadSource(src34, rel);
     var models34 = Read34(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
-    var tools34 = Read34(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
-    var agent34 = Read34(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read34(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend34 = Read34(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"))
-        + Read34(Path.Combine("DayManager.Core", "Ai", "ToolRegistry.cs"));
-    var mainVm34 = Read34(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-    var page34 = Read34(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var tools34 = Read34(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
+    var agent34 = Read34(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read34(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend34 = Read34(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
+        + Read34(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
+    var mainVm34 = Read34(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var page34 = Read34(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
 
     Check("AiAction 加 repeatsDaily / noVerdict 两个可选布尔",
         models34.Contains("public bool? RepeatsDaily")
@@ -3012,9 +3012,9 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
 {
     var src35 = FindSrcRoot();
     string Read35(string rel) => src35 is null ? "" : ReadSource(src35, rel);
-    var vm35 = Read35(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-    var page35 = Read35(Path.Combine("DayManager.App", "MainPage.xaml"));
-    var tools35 = Read35(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
+    var vm35 = Read35(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var page35 = Read35(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
+    var tools35 = Read35(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
     var models35 = Read35(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
     var prog35 = Read35(Path.Combine("DayManager.Api", "Program.cs"));
 
@@ -3133,17 +3133,17 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 {
     var src36 = FindSrcRoot();
     string Read36(string rel) => src36 is null ? "" : ReadSource(src36, rel);
-    var tree36 = Read36(Path.Combine("DayManager.Core", "Planning", "ProjectTree.cs"));
-    var axes36 = Read36(Path.Combine("DayManager.Core", "Planning", "ItemAxes.cs"));
+    var tree36 = Read36(Path.Combine("DayManager.Core", "Modules", "Goals", "ProjectTree.cs"));
+    var axes36 = Read36(Path.Combine("DayManager.Core", "Modules", "Schedule", "ItemAxes.cs"));
     var enums36 = Read36(Path.Combine("DayManager.Core", "Enums.cs"));
     var itemSrc36 = Read36(Path.Combine("DayManager.Core", "Entities", "Item.cs"));
-    var repoSrc36 = Read36(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.cs"));
-    var projVm36 = Read36(Path.Combine("DayManager.App", "ViewModels", "ProjectDetailViewModel.cs"));
-    var itemVm36 = Read36(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
-    var page36 = Read36(Path.Combine("DayManager.App", "ProjectDetailPage.xaml"));
-    var agent36 = Read36(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read36(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var proactive36 = Read36(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    var repoSrc36 = Read36(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.cs"));
+    var projVm36 = Read36(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectDetailViewModel.cs"));
+    var itemVm36 = Read36(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
+    var page36 = Read36(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectDetailPage.xaml"));
+    var agent36 = Read36(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read36(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var proactive36 = Read36(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
 
     // ① 收：容器判据归一到一个答案、停止写空转取值；枚举与列不物理删，兼容历史。
     Check("容器判据归一：IsContainer 只读 CompletionMode，不再有两个答案",
@@ -3313,11 +3313,11 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 {
     var src37 = FindSrcRoot();
     string Read37(string rel) => src37 is null ? "" : ReadSource(src37, rel);
-    var agent37 = Read37(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read37(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    var agent37 = Read37(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read37(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     var prog37 = Read37(Path.Combine("DayManager.Api", "Program.cs"));
-    var repo37 = Read37(Path.Combine("DayManager.Data", "Repositories", "ProjectRepository.cs"));
-    var proactive37 = Read37(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    var repo37 = Read37(Path.Combine("DayManager.Data", "Modules", "Goals", "ProjectRepository.cs"));
+    var proactive37 = Read37(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
 
     // ① 2026-12-19「朋友核心第一刀」：大任务/项目视野整段收起。
     //    AgentService 不再注入 ProjectRepository、不再拼【大任务】；项目聚合仓储还在，供大任务页与测试用。
@@ -3410,10 +3410,10 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 {
     var src38 = FindSrcRoot();
     string Read38(string rel) => src38 is null ? "" : ReadSource(src38, rel);
-    var agent38 = Read38(Path.Combine("DayManager.Api", "Services", "AgentService.cs"))
-        + Read38(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var tools38 = Read38(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
-    var proactive38 = Read38(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    var agent38 = Read38(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"))
+        + Read38(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var tools38 = Read38(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
+    var proactive38 = Read38(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
 
     Check("不再有靠后的【视野校正】system（项目视野已整体收起）",
         !agent38.Contains("【视野校正】")
@@ -3510,7 +3510,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("Unanchored（真实库 0 条）同样不给词",
         ItemLabels.ShapeLabel(unanchored39) is null);
 
-    var vm39 = Read39(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
+    var vm39 = Read39(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
     Check("副标题第一段就是形态词，判定走 Core 不另写一遍",
         vm39.Contains("ItemLabels.ShapeLabel(_item)")
         && vm39.IndexOf("ItemLabels.ShapeLabel(_item)", StringComparison.Ordinal)
@@ -3524,18 +3524,18 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         vm39.Contains("ItemPresence.DeadlineShortLine")
         && vm39.Contains(": ItemPresence.DeadlineLine"));
 
-    var pd39 = Read39(Path.Combine("DayManager.App", "ViewModels", "ProjectDetailViewModel.cs"));
+    var pd39 = Read39(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectDetailViewModel.cs"));
     Check("大任务详情页关掉形态词（层级靠缩进表达）",
         pd39.Contains("HideShapeLabel()"));
     Check("详情页加子任务不再被兜底塞成「今天到期」",
         pd39.Contains("keepNoDueAt: true"));
 
-    var repo39 = Read39(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.cs"));
+    var repo39 = Read39(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.cs"));
     Check("清单查询：属于大任务又没定日期的条目，不进今天（防下次再加又冒出来）",
         repo39.Contains("&& x.ProjectId == null")
         && repo39.Contains("&& x.ParentTaskId == null"));
 
-    var presence39 = Read39(Path.Combine("DayManager.Core", "Planning", "ItemPresence.cs"));
+    var presence39 = Read39(Path.Combine("DayManager.Core", "Modules", "Schedule", "ItemPresence.cs"));
     Check("AI 那条整句仍带「截止」，没被界面的短句连累",
         presence39.Contains("DeadlineShortLine(dueAt, today) + \" 截止\""));
 }
@@ -3547,9 +3547,9 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 {
     var src40 = FindSrcRoot();
     string Read40(string rel) => src40 is null ? "" : ReadSource(src40, rel);
-    var mainVm40 = Read40(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-    var page40 = Read40(Path.Combine("DayManager.App", "MainPage.xaml"));
-    var itemVm40 = Read40(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
+    var mainVm40 = Read40(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var page40 = Read40(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
+    var itemVm40 = Read40(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
 
     Check("做完的事有独立集合，不和未完成的混在一张清单里",
         mainVm40.Contains("ObservableCollection<ItemViewModel> DoneItems")
@@ -3729,8 +3729,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     // ④ 界面结构：两件事要靠扫描守住
     var src42 = FindSrcRoot();
     string Read42(string rel) => src42 is null ? "" : ReadSource(src42, rel);
-    var vm42 = Read42(Path.Combine("DayManager.App", "ViewModels", "ProjectsViewModel.cs"));
-    var page42 = Read42(Path.Combine("DayManager.App", "ProjectsPage.xaml"));
+    var vm42 = Read42(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectsViewModel.cs"));
+    var page42 = Read42(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectsPage.xaml"));
 
     Check("归档分成两堆，靠进度判断而不是加状态字段",
         vm42.Contains("ArchivedDone") && vm42.Contains("ArchivedShelved")
@@ -3768,7 +3768,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         !await projects42.DeleteIfEmptyAsync(half42.Id));
 
     Check("删项目时把软删留下的残壳一起物理清掉，不留孤儿行",
-        Read42(Path.Combine("DayManager.Data", "Repositories", "ProjectRepository.cs"))
+        Read42(Path.Combine("DayManager.Data", "Modules", "Goals", "ProjectRepository.cs"))
             .Contains("ExecuteDeleteAsync"));
 
     Check("归档行只在空项目上给「删除」，其余只有「恢复」",
@@ -3832,9 +3832,9 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 {
     var src43 = FindSrcRoot();
     var prompt43 = src43 is null ? "" : File.ReadAllText(
-        Path.Combine(src43, "DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+        Path.Combine(src43, "DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     var friend43 = src43 is null ? "" : File.ReadAllText(
-        Path.Combine(src43, "DayManager.Core", "Ai", "FriendPrompt.cs"));
+        Path.Combine(src43, "DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
 
     Check("提示词里有「尊重停止」底线（拒绝/岔开/沉默 → 就停）",
         friend43.Contains("尊重停止") && friend43.Contains("用户拒绝、岔开、沉默、说不想聊 → 就停"));
@@ -3861,7 +3861,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
 {
     var src44 = FindSrcRoot();
     var proactive44 = src44 is null ? "" : File.ReadAllText(
-        Path.Combine(src44, "DayManager.Api", "Services", "ProactiveService.cs"));
+        Path.Combine(src44, "DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
 
     Check("主动开口落库前有防复读的闸", proactive44.Contains("saidBefore"));
     Check("闸拦的是 AI 说过的话（只看 assistant 角色）",
@@ -3879,11 +3879,11 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     string Read45(string rel) => src45 is null ? "" : ReadSource(src45, rel);
 
     var entity45 = Read45(Path.Combine("DayManager.Core", "Entities", "AiMemory.cs"));
-    var repo45 = Read45(Path.Combine("DayManager.Data", "Repositories", "MemoryRepository.cs"));
-    var svc45 = Read45(Path.Combine("DayManager.Api", "Services", "MemoryService.cs"));
-    var prompt45 = Read45(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var proactive45 = Read45(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
-    var helper45 = Read45(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    var repo45 = Read45(Path.Combine("DayManager.Data", "Modules", "Memory", "MemoryRepository.cs"));
+    var svc45 = Read45(Path.Combine("DayManager.Api", "Modules", "Memory", "MemoryService.cs"));
+    var prompt45 = Read45(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var proactive45 = Read45(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
+    var helper45 = Read45(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
 
     Check("记忆实体有「内容 + 理由」两个字段", entity45.Contains("Content") && entity45.Contains("Reason"));
     Check("记忆仓储支持软删", repo45.Contains("DeleteAsync"));
@@ -4047,19 +4047,19 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var src48 = FindSrcRoot();
     string Read48(string rel) => src48 is null ? "" : ReadSource(src48, rel);
     string Text48(string rel) => src48 is null ? "" : File.ReadAllText(Path.Combine(src48, rel));
-    var friend48 = Read48(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
+    var friend48 = Read48(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
     var apiProgram48 = Text48(Path.Combine("DayManager.Api", "Program.cs"));
-    var settingsXaml48 = Text48(Path.Combine("DayManager.App", "SettingsPage.xaml"));
-    var settingsVm48 = Text48(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
-    var apiSettings48 = Text48(Path.Combine("DayManager.App", "Services", "AiSettings.cs"));
-    var apiClient48 = Text48(Path.Combine("DayManager.App", "Services", "ApiClient.cs"));
+    var settingsXaml48 = Text48(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
+    var settingsVm48 = Text48(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs"));
+    var apiSettings48 = Text48(Path.Combine("DayManager.App", "Modules", "Settings", "AiSettings.cs"));
+    var apiClient48 = Text48(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs"));
     var chatReq48 = Text48(Path.Combine("DayManager.Api", "Models", "ChatRequest.cs"));
 
     Check("联网搜索死代码三个文件已删（WebSearchService / SearchOptions / SearchResults）",
         src48 is not null
-        && !File.Exists(Path.Combine(src48, "DayManager.Api", "Services", "WebSearchService.cs"))
+        && !File.Exists(Path.Combine(src48, "DayManager.Api", "Modules", "Chat", "WebSearchService.cs"))
         && !File.Exists(Path.Combine(src48, "DayManager.Api", "Options", "SearchOptions.cs"))
-        && !File.Exists(Path.Combine(src48, "DayManager.Core", "Ai", "SearchResults.cs")));
+        && !File.Exists(Path.Combine(src48, "DayManager.Core", "Modules", "Chat", "SearchResults.cs")));
     Check("Api Program.cs 不再注册 WebSearchService / 不 Configure SearchOptions",
         !apiProgram48.Contains("WebSearchService") && !apiProgram48.Contains("SearchOptions"));
     Check("设置页没有「联网搜索密钥」输入框（SearchKeyInput / 联网搜索密钥 / 选填，不填就不上网查 都不在）",
@@ -4070,31 +4070,31 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         && !apiSettings48.Contains("SearchApiKey") && !apiSettings48.Contains("ai.searchKey")
         && !settingsVm48.Contains("SearchApiKey"));
     Check("提示词 / 工具 schema 不再讲联网搜索（search 已收起）",
-        !Read48(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs")).Contains("联网查真实信息")
+        !Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs")).Contains("联网查真实信息")
         && !friend48.Contains("search") && !friend48.Contains("联网搜索"));
     Check("appsettings.json 与 Local.example 不再有 Search 段（appsettings.Local.json 用户文件不动）",
         !Text48(Path.Combine("DayManager.Api", "appsettings.json")).Contains("\"Search\"")
         && !Text48(Path.Combine("DayManager.Api", "appsettings.Local.example.json")).Contains("\"Search\""));
 
     Check("AgentService 不再有 weather 只读动作",
-        !Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("RunWeathersAsync"));
+        !Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs")).Contains("RunWeathersAsync"));
     Check("天气走 Open-Meteo 结构化数据，不是网页搜索",
-        Read48(Path.Combine("DayManager.Api", "Services", "WeatherService.cs")).Contains("open-meteo.com"));
+        Read48(Path.Combine("DayManager.Api", "Modules", "Proactive", "WeatherService.cs")).Contains("open-meteo.com"));
     Check("AgentService 不再有 usage 只读动作",
-        !Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("RunUsagesAsync"));
+        !Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs")).Contains("RunUsagesAsync"));
     Check("使用时长不再常驻、也不再是 AI 工具（/usage 收起）",
         !friend48.Contains("usage") && !friend48.Contains("使用时长")
-        && !Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("平时不塞进上下文"));
+        && !Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs")).Contains("平时不塞进上下文"));
     Check("周日晚上有「本周 vs 上周」回顾",
-        Read48(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs")).Contains("BuildWeeklyTextAsync"));
+        Read48(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs")).Contains("BuildWeeklyTextAsync"));
 
     Check("坏 JSON 不再原样甩给用户，走 ReplySalvage 兜底",
-        Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("ReplySalvage.Salvage"));
+        Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs")).Contains("ReplySalvage.Salvage"));
     Check("坏 JSON 先让它重写一次再兜底",
-        Read48(Path.Combine("DayManager.Api", "Services", "AgentService.cs")).Contains("重新输出一次"));
+        Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs")).Contains("重新输出一次"));
 
     // 承诺落账：说「我记下了」要真建提醒，随口提的事要静默记下来。
-    var prompt48b = Read48(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    var prompt48b = Read48(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     // 2026-12-03 换形态：自由承诺账关闭，只留「用户委托」。
     // 反过来守：旧的"说了就必须落一条"必须消失，新的准入规则必须在。
     Check("提示词里不再有「委托」准入规则（promise / 委托已收起）",
@@ -4128,9 +4128,9 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var src49 = FindSrcRoot();
     string Read49(string rel) => src49 is null ? "" : ReadSource(src49, rel);
     string Text49(string rel) => src49 is null ? "" : File.ReadAllText(Path.Combine(src49, rel));
-    var agent49 = Read49(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
-    var client49 = Text49(Path.Combine("DayManager.App", "Services", "AiSettings.cs"));
-    var api49 = Text49(Path.Combine("DayManager.App", "Services", "ApiClient.cs"));
+    var agent49 = Read49(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
+    var client49 = Text49(Path.Combine("DayManager.App", "Modules", "Settings", "AiSettings.cs"));
+    var api49 = Text49(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs"));
     var model49 = Text49(Path.Combine("DayManager.Api", "Models", "ChatRequest.cs"));
 
     Check("请求模型没有 SearchApiKey；客户端不再发 searchApiKey；本机设置没有 ai.searchKey",
@@ -4139,8 +4139,8 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("AgentService 不再调用搜索（RunSearchesAsync / SearchApiKey 都没有）",
         !agent49.Contains("RunSearchesAsync") && !agent49.Contains("SearchApiKey"));
     Check("设置页 / 设置 VM / 聊天请求 / AiSettings 里都不再有 search key 的入口",
-        !Read49(Path.Combine("DayManager.App", "SettingsPage.xaml")).Contains("SearchKey")
-        && !Read49(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs")).Contains("SearchKey")
+        !Read49(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml")).Contains("SearchKey")
+        && !Read49(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs")).Contains("SearchKey")
         && !model49.Contains("SearchApiKey") && !client49.Contains("SearchApiKey"));
 }
 
@@ -4222,9 +4222,9 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     // 注释里会讲这些坑，断言前先剥掉，否则讲解本身把断言喂饱了（11-02 缺字形那次的教训）。
     string Code50(string rel) => Regex.Replace(Read50(rel), @"//[^\n]*", "");
 
-    var itemVm50 = Code50(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
-    var mainVm50 = Code50(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-    var axes50 = Code50(Path.Combine("DayManager.Core", "Planning", "ItemAxes.cs"));
+    var itemVm50 = Code50(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
+    var mainVm50 = Code50(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var axes50 = Code50(Path.Combine("DayManager.Core", "Modules", "Schedule", "ItemAxes.cs"));
 
     Check("界面逾期天数只读 Core 判据，不再自己拿系统今天减日期",
         itemVm50.Contains("ItemAxes.OverdueDays(_item, today)")
@@ -4540,36 +4540,36 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var src56 = FindSrcRoot();
     string Read56(string rel) => src56 is null ? "" : ReadSource(src56, rel);
 
-    var pb56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend56 = Read56(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
+    var pb56 = Read56(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend56 = Read56(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
     Check("提示词不再有「已到点的委托」段（promise / 委托收起）",
         !pb56.Contains("【他委托你的事（已到点）】") && !pb56.Contains("cancel_promise")
         && !friend56.Contains("cancel_promise"));
     Check("提示词不再声明委托不是任务", !pb56.Contains("委托不是任务") && !friend56.Contains("委托"));
 
-    var as56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var as56 = Read56(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     Check("AgentService 不再有 IsPromise 判断", !as56.Contains("IsPromise"));
     Check("AgentService 不再写委托（AddDelegationAsync / ParseDelegationDue 已摘掉；PromiseRepository 保留）",
         !as56.Contains("AddDelegationAsync") && !as56.Contains("ParseDelegationDue")
-        && File.Exists(Path.Combine(src56!, "DayManager.Data", "Repositories", "PromiseRepository.cs")));
+        && File.Exists(Path.Combine(src56!, "DayManager.Data", "Modules", "Proactive", "PromiseRepository.cs")));
     Check("读的轮数上限 = 3（MaxToolRounds），旧的 2 轮查询已换",
         as56.Contains("MaxToolRounds = 3") && !as56.Contains("MaxQueryRounds"));
     Check("提示词不再有「他此刻在干什么」段", !pb56.Contains("他此刻在干什么"));
 
     // 兑现由 AI 自己判：他说"办好了"就该销账，否则同一件事永远挂在账上。
-    var ash56 = Read56(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    var ash56 = Read56(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
     Check("不再有 IsFulfillPromise 判断（委托已收起）", !ash56.Contains("IsFulfillPromise"));
     // 销账改由系统做（发出去就标 Done），不再依赖模型自觉：
     // 提示词里不该再出现 fulfill_promise，仓库里必须真有"系统结账"的实现。
     Check("提示词不再给 fulfill_promise 工具（销账不由模型负责）", !pb56.Contains("fulfill_promise"));
 
-    var ur56 = Read56(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    var ur56 = Read56(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
     Check("UsageRepository 有 GetCurrentAsync", ur56.Contains("GetCurrentAsync"));
 
-    var pr56 = Read56(Path.Combine("DayManager.Data", "Repositories", "PolicyRepository.cs"));
-    var settingsVm56 = Read56(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
-    var settingsProf56 = Read56(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Profile.cs"));
-    var settingsXaml56 = Read56(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var pr56 = Read56(Path.Combine("DayManager.Data", "Modules", "Settings", "PolicyRepository.cs"));
+    var settingsVm56 = Read56(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs"));
+    var settingsProf56 = Read56(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Profile.cs"));
+    var settingsXaml56 = Read56(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
     // 【2026-12-22 修稳单 §4】「AI 对你的理解」独立卡删掉并进「记忆」：PolicyKeys 无 AiUnderstanding；
     // 设置页 / VM / 提示词都不再读或注入它；库里的空行留着不读。
     Check("「AI 对你的理解」已删：PolicyKeys 无 AiUnderstanding；设置页/VM/提示词都不再读或注入",
@@ -4579,7 +4579,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
         && !friend56.Contains("【他对你的理解"));
     Check("设置页不再有「AI 对你的理解」编辑框 / 失焦保存（OnUnderstandingUnfocused 已删）",
         !settingsXaml56.Contains("OnUnderstandingUnfocused")
-        && !Read56(Path.Combine("DayManager.App", "SettingsPage.xaml.cs")).Contains("OnUnderstandingUnfocused")
+        && !Read56(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml.cs")).Contains("OnUnderstandingUnfocused")
         && !settingsProf56.Contains("QueueUnderstandingSave"));
 }
 
@@ -4614,7 +4614,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var src58 = FindSrcRoot();
     string Read58(string rel) => src58 is null ? "" : ReadSource(src58, rel);
 
-    var doc58 = Read58(Path.Combine("DayManager.Api", "Services", "DocumentTextService.cs"));
+    var doc58 = Read58(Path.Combine("DayManager.Api", "Modules", "Chat", "DocumentTextService.cs"));
     Check("DocumentTextService 有 Extract 方法", doc58.Contains("public static string Extract"));
     Check("docx 解析抓 w:t 标签", doc58.Contains("<w:t"));
     Check("pdf 解析抓 Tj/TJ 操作符", doc58.Contains("\"Tj\""));
@@ -4622,7 +4622,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     var prog58 = Read58(Path.Combine("DayManager.Api", "Program.cs"));
     Check("有 /api/documents/extract-text 端点", prog58.Contains("/api/documents/extract-text"));
 
-    var proact58 = Read58(Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"));
+    var proact58 = Read58(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"));
     Check("主动开口也翻账（ProactiveService 查到期承诺）",
         proact58.Contains("GetDueAsync") && proact58.Contains("BuildPromiseText"));
 }
@@ -4640,7 +4640,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var colorsXaml59 = src59 is null ? "" : File.ReadAllText(
         Path.Combine(src59, "DayManager.App", "Resources", "Styles", "Colors.xaml"));
     var appColors59 = src59 is null ? "" : File.ReadAllText(
-        Path.Combine(src59, "DayManager.App", "Services", "AppColors.cs"));
+        Path.Combine(src59, "DayManager.App", "UI", "AppColors.cs"));
 
     var definedKeys = new HashSet<string>(StringComparer.Ordinal);
     foreach (Match m in Regex.Matches(colorsXaml59, "x:Key=\"([^\"]+)\""))
@@ -4785,7 +4785,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src60 = FindSrcRoot();
     string Read60(string rel) => src60 is null ? "" : ReadSource(src60, rel);
 
-    var guard60 = Read60(Path.Combine("DayManager.App", "Services", "RunawayTimerGuard.cs"));
+    var guard60 = Read60(Path.Combine("DayManager.App", "Modules", "Timer", "RunawayTimerGuard.cs"));
     Check("忘停保护每轮都查所有还在走表的条目", guard60.Contains("GetRunningAsync"));
     Check("忘停保护问过之后会替他停表（AutoPauseAsync）", guard60.Contains("AutoPauseAsync"));
     Check("忘停通知能认出是哪一条（Tag 前缀带 id）",
@@ -4801,7 +4801,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("忘停保护恢复启动：CreateMauiApp 调 StartRunawayGuard(app.Services)（类/注册/方法都在）",
         maui60.Contains("RunawayTimerGuard") && maui60.Contains("StartRunawayGuard(app.Services)"));
 
-    var skin60 = Read60(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
+    var skin60 = Read60(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"));
     Check("卡片恢复写超时自动停 / 已进行 / 累计（计时接回；副标题重新走表）",
         skin60.Contains("超时自动停在 {autoStopped:HH:mm}")
         && skin60.Contains("已进行 {elapsed} 分钟")
@@ -4934,7 +4934,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("导出服务在容器里注册了", maui62.Contains("DataExportService"));
 
     var settingsXaml62 = src62 is null ? "" : File.ReadAllText(
-        Path.Combine(src62, "DayManager.App", "SettingsPage.xaml"));
+        Path.Combine(src62, "DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
     Check("设置页有「导出为 CSV」入口", settingsXaml62.Contains("导出为 CSV"));
     Check("设置页有「立刻备份一份」入口", settingsXaml62.Contains("立刻备份一份"));
 
@@ -5039,11 +5039,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("启动时收拾上次遗留的计时", maui63.Contains("SettleStaleTimers")
         && maui63.Contains("SettleStaleRunningAsync"));
 
-    var usage63 = Read63(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    var usage63 = Read63(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
     Check("有'最后一次设备活动'这个判据", usage63.Contains("GetLastActivityAtAsync"));
 
     // ---- 计时中的任务要"明显"：落在任务栏和托盘上 ----
-    var guard63 = Read63(Path.Combine("DayManager.App", "Services", "RunawayTimerGuard.cs"));
+    var guard63 = Read63(Path.Combine("DayManager.App", "Modules", "Timer", "RunawayTimerGuard.cs"));
     Check("守卫把'正在做什么'送到托盘/窗口标题", guard63.Contains("SetStatusHint"));
 
     var tray63 = Read63(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsTray.cs"));
@@ -5116,18 +5116,18 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src64 = FindSrcRoot();
     string Read64(string rel) => src64 is null ? "" : ReadSource(src64, rel);
 
-    var prompt64 = Read64(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    var prompt64 = Read64(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     Check("提示词不再读委托（GetDueAsync / GetPendingAsync 都已从提示词摘掉）",
         !prompt64.Contains("GetDueAsync") && !prompt64.Contains("GetPendingAsync"));
 
     var chatXaml64 = src64 is null ? "" : File.ReadAllText(
-        Path.Combine(src64!, "DayManager.App", "ChatPage.xaml"));
+        Path.Combine(src64!, "DayManager.App", "Modules", "Chat", "ChatPage.xaml"));
     Check("浮层标题改成「委托」", chatXaml64.Contains("Text=\"委托\""));
     Check("入口在 0 条时隐藏", chatXaml64.Contains("IsVisible=\"{Binding HasDelegations}\""));
     Check("每条的按钮是「不用了」而不是「删」",
         chatXaml64.Contains("不用了") && !chatXaml64.Contains("Text=\"删\""));
 
-    var chatVm64 = Read64(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Promises.cs"));
+    var chatVm64 = Read64(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.Promises.cs"));
     Check("「不用了」走作废（CancelAsync）而不是软删", chatVm64.Contains("CancelAsync"));
 }
 
@@ -5198,13 +5198,13 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src65 = FindSrcRoot();
     string Read65(string rel) => src65 is null ? "" : ReadSource(src65, rel);
 
-    var nudge65 = Read65(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    var nudge65 = Read65(Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs"));
     Check("发出去之后由系统把委托标 Done（不依赖模型自觉）",
         nudge65.Contains("ProactiveKind.FollowUp") && nudge65.Contains("MarkDoneAsync"));
     Check("每天只做一次过期结算（按日界，日界读设置）",
         nudge65.Contains("ExpireOverdueAsync") && nudge65.Contains("_clock.Resolve(now)"));
 
-    var prompt65 = Read65(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    var prompt65 = Read65(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"));
     Check("提示词有「委托到点」这一支", prompt65.Contains("他委托你到点问的事"));
     Check("提示词要求「一句话、不引申」", prompt65.Contains("不要引申"));
 }
@@ -5304,10 +5304,10 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read66(string rel) => src66 is null ? "" : ReadSource(src66, rel);
 
     Check("日完成率走 ItemAxes（不再在查询里另写一套）",
-        Read66(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.DayList.cs"))
+        Read66(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.DayList.cs"))
             .Contains("CountsInDailyRate"));
     Check("树里容器那句「1/3 件完成」走同一个判断",
-        Read66(Path.Combine("DayManager.Core", "Planning", "ProjectTree.cs"))
+        Read66(Path.Combine("DayManager.Core", "Modules", "Goals", "ProjectTree.cs"))
             .Contains("CountsInProjectProgress"));
 }
 
@@ -5364,7 +5364,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // ---- 界面：只在「每天」旁边多两个预设 ----
     var src67 = FindSrcRoot();
     var edit67 = src67 is null ? "" : File.ReadAllText(
-        Path.Combine(src67, "DayManager.App", "ItemEditPage.xaml.cs"));
+        Path.Combine(src67, "DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml.cs"));
     Check("编辑页多了 工作日 / 周末 两个选项",
         edit67.Contains("\"工作日\"") && edit67.Contains("\"周末\""));
     Check("保存时把预设映射成 RRule", edit67.Contains("RepeatRule.Workdays") && edit67.Contains("RepeatRule.Weekend"));
@@ -5378,7 +5378,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         Path.Combine(src68, rel));
 
     // ---- B1：深色是"实验性开关"，不是三选一里偷偷放开 ----
-    var appearance68 = Read68(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Appearance.cs"));
+    var appearance68 = Read68(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Appearance.cs"));
     Check("深色开关真的会切主题（Dark / Light）",
         appearance68.Contains("OnIsExperimentalDarkChanged")
         && appearance68.Contains("ThemeService.Dark")
@@ -5386,24 +5386,24 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("加载时按当前主题回显开关",
         appearance68.Contains("IsExperimentalDark = mode == ThemeService.Dark"));
 
-    var settingsXaml68 = Read68(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var settingsXaml68 = Read68(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
     Check("设置页标了「实验性」并给了开关",
         settingsXaml68.Contains("实验性") && settingsXaml68.Contains("IsExperimentalDark"));
     Check("设置页不再写「深色模式暂未支持」",
         !settingsXaml68.Contains("深色模式暂未支持"));
 
     // ---- B3：分栏可拖、比例记住 ----
-    var mainXaml68 = Read68(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var mainXaml68 = Read68(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     Check("两栏宽度跟着绑定值走", mainXaml68.Contains("Width=\"{Binding LeftColumnWidth}\""));
     Check("分隔条上有拖动手势", mainXaml68.Contains("PanGestureRecognizer"));
 
-    var mainVm68 = Read68(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
+    var mainVm68 = Read68(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
     Check("拖动比例被收进 0.2–0.8（不让一栏被拖没）",
         mainVm68.Contains("Math.Clamp(ratio, 0.2, 0.8)"));
     Check("比例存进 Preferences（重启恢复）",
         mainVm68.Contains("Preferences.Default.Set(SplitRatioKey"));
 
-    var mainPage68 = Read68(Path.Combine("DayManager.App", "MainPage.xaml.cs"));
+    var mainPage68 = Read68(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
     Check("松手时保存比例", mainPage68.Contains("SaveSplitRatio"));
 }
 
@@ -5473,13 +5473,13 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src69 = FindSrcRoot();
     string Read69(string rel) => src69 is null ? "" : ReadSource(src69, rel);
 
-    var agent69 = Read69(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agent69 = Read69(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     Check("AI 不再有 record_growth 分支 / 成就写入（成就已收起；AchievementRepository 保留）",
         !agent69.Contains("IsRecordGrowth") && !agent69.Contains("_achievements")
-        && File.Exists(Path.Combine(src69!, "DayManager.Data", "Repositories", "AchievementRepository.cs")));
+        && File.Exists(Path.Combine(src69!, "DayManager.Data", "Modules", "Achievements", "AchievementRepository.cs")));
 
-    var prompt69 = Read69(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend69 = Read69(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
+    var prompt69 = Read69(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend69 = Read69(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
     Check("提示词不再给 record_growth 工具", !prompt69.Contains("record_growth") && !friend69.Contains("record_growth"));
     Check("提示词不再写成就触发规则（只有报喜/明确要求才记）", !prompt69.Contains("触发只有两种"));
     Check("提示词不再写「普通勾完成不记」", !prompt69.Contains("普通勾完成不记"));
@@ -5487,23 +5487,23 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         !prompt69.Contains("他做成的") && !friend69.Contains("他做成的"));
 
     // 蒸馏不得碰成就：MemoryService 里不该出现 Achievement 的任何写操作。
-    var memo69 = Read69(Path.Combine("DayManager.Api", "Services", "MemoryService.cs"));
+    var memo69 = Read69(Path.Combine("DayManager.Api", "Modules", "Memory", "MemoryService.cs"));
     Check("记忆蒸馏完全不碰成就（两张表互不干扰）", !memo69.Contains("Achievement"));
 
     // 【2026-12-04 定稿 2.5】展柜和记忆搬到新的「我」页，时间页只留时间账。
     var meXaml69 = src69 is null ? "" : File.ReadAllText(
-        Path.Combine(src69, "DayManager.App", "MePage.xaml"));
+        Path.Combine(src69, "DayManager.App", "Modules", "Memory", "MePage.xaml"));
     Check("「我」页有「做成的」一栏", meXaml69.Contains("做成的"));
     // 2026-12-22 修稳单 §4：记忆卡标题统一改叫「记忆」（旧名「它记的你」已全部清掉）。
     Check("「我」页记忆卡标题是「记忆」", meXaml69.Contains("Text=\"记忆\"") && !meXaml69.Contains("它记的你"));
 
     var timeXaml69 = src69 is null ? "" : File.ReadAllText(
-        Path.Combine(src69, "DayManager.App", "TimePage.xaml"));
+        Path.Combine(src69, "DayManager.App", "Modules", "Time", "TimePage.xaml"));
     Check("时间页已不再显示成就/记忆（定稿：时间页只留时间账）",
         !timeXaml69.Contains("Text=\"做成的\"") && !timeXaml69.Contains("Text=\"它记的你\""));
 
     var detailXaml69 = src69 is null ? "" : File.ReadAllText(
-        Path.Combine(src69, "DayManager.App", "ProjectDetailPage.xaml"));
+        Path.Combine(src69, "DayManager.App", "Modules", "Goals", "ProjectDetailPage.xaml"));
     Check("大任务详情有「收获」折叠区", detailXaml69.Contains("Text=\"收获\""));
 }
 
@@ -5566,23 +5566,23 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     try { File.Delete(dbFile70); } catch { }
 
     // ---- ③ 主题聚合 + ④ 接线（凭证按钮、改时间、候选浮层）----
-    var timeVm70 = Read70(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    var timeVm70 = Read70(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
     Check("展柜按主题聚合，没主题的归到「其它」",
         timeVm70.Contains("RebuildAchievementRows") && timeVm70.Contains("\"其它\""));
     Check("只有一个主题时不写小标题（避免纯噪音）", timeVm70.Contains("groups.Count() > 1"));
-    var meCmd70 = Read70(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"));
+    var meCmd70 = Read70(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"));
     Check("删成就时顺手清本地凭证文件", meCmd70.Contains("TryDelete"));
 
-    var timeXaml70 = Read70(Path.Combine("DayManager.App", "MePage.xaml"));
+    var timeXaml70 = Read70(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
     Check("「我」页有「凭证」「看图」「改日期」入口",
         timeXaml70.Contains("凭证") && timeXaml70.Contains("看图") && timeXaml70.Contains("改日期"));
     Check("有凭证的成就显示缩略图", timeXaml70.Contains("ReceiptPath"));
 
-    var attach70 = Read70(Path.Combine("DayManager.App", "Services", "AchievementAttachmentService.cs"));
+    var attach70 = Read70(Path.Combine("DayManager.App", "Modules", "Achievements", "AchievementAttachmentService.cs"));
     Check("凭证原图是复制进本地目录（不是只存他选的路径）",
         attach70.Contains("File.Create(target)") && attach70.Contains("achievements"));
 
-    var mainVm70 = Read70(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Achievement.cs"));
+    var mainVm70 = Read70(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Achievement.cs"));
     Check("勾完成时给可改的候选（记下来 / 改一下 / 不用）",
         mainVm70.Contains("OfferAchievement") && mainVm70.Contains("EditAchievementCandidateAsync"));
 }
@@ -5598,18 +5598,18 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var models71 = Read71(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
     Check("AiAction 有 notes 字段", models71.Contains("public string? Notes"));
 
-    var create71 = Read71(Path.Combine("DayManager.Api", "Services", "ItemTools.Create.cs"));
+    var create71 = Read71(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Create.cs"));
     Check("create 把 notes 落进库", create71.Contains("entity.Notes = notes"));
 
-    var update71 = Read71(Path.Combine("DayManager.Api", "Services", "ItemTools.Update.cs"));
+    var update71 = Read71(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Update.cs"));
     Check("update_item 也能顺带补备注（UpdateDetailsAsync + action.Notes）",
         update71.Contains("UpdateDetailsAsync") && update71.Contains("action.Notes"));
 
     // ---- ② 提示词：标题 ≤20 字、细节进备注、清单带备注摘要 ----
-    var prompt71 = Read71(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend71 = Read71(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"))
-        + Read71(Path.Combine("DayManager.Core", "Ai", "ToolRegistry.cs"));
-    var helper71 = Read71(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    var prompt71 = Read71(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend71 = Read71(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
+        + Read71(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
+    var helper71 = Read71(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
     Check("工具 schema 要求标题一句话 ≤20 字", friend71.Contains("title（必填，一句话 ≤20 字）"));
     Check("工具 schema 要求材料/链接/步骤进 notes", friend71.Contains("notes（细节全放这里）"));
     Check("query_items 拼清单时带备注摘要（模型读得到已有备注）",
@@ -5617,7 +5617,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     // ---- ③ 卡片标题单行截断（第二道保险） ----
     var mainXaml71 = src71 is null ? "" : File.ReadAllText(
-        Path.Combine(src71, "DayManager.App", "MainPage.xaml"));
+        Path.Combine(src71, "DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     Check("卡片标题单行截断", mainXaml71.Contains("MaxLines=\"1\""));
 
     // ---- ④ 真库：备注写得进去、读得出来 ----
@@ -5660,7 +5660,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         notifier72.Contains("\"开始\"") && notifier72.Contains("推后 10 分钟"));
     Check("点击能区分 start / delay", notifier72.Contains("\"start\"") && notifier72.Contains("\"delay\""));
 
-    var nudge72 = Read72(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    var nudge72 = Read72(Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs"));
     Check("标题里放信息（HH:mm + 任务名），不放场合名",
         nudge72.Contains("$\"{when} {what}\""));
     Check("tag 带上那条的 id（按钮才知道是哪一条）",
@@ -5699,7 +5699,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("点击参数 later5 / later10 / later30 都能解析",
         notifier73.Contains("\"later5\"") && notifier73.Contains("\"later10\"") && notifier73.Contains("\"later30\""));
 
-    var svc73 = Read73(Path.Combine("DayManager.App", "Services", "InterventionService.cs"));
+    var svc73 = Read73(Path.Combine("DayManager.App", "Modules", "Proactive", "InterventionService.cs"));
     Check("服务端把「等会儿」换算成冷却期提前结束",
         svc73.Contains("minutes - cooldown"));
     Check("整日赦免仍然可用（Snooze 逻辑没被替换）",
@@ -5782,14 +5782,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src74 = FindSrcRoot();
     string Read74(string rel) => src74 is null ? "" : ReadSource(src74, rel);
 
-    var agent74 = Read74(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agent74 = Read74(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     Check("AgentService 不再写委托事件型（PromiseTriggerKind 已摘掉；客户端 nudge 类保留）",
         !agent74.Contains("PromiseTriggerKind.ItemDone"));
 
-    var prompt74 = Read74(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    var prompt74 = Read74(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     Check("提示词不再教「等我做完 X」怎么落（promise 已收起）", !prompt74.Contains("等我做完"));
 
-    var nudge74 = Read74(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    var nudge74 = Read74(Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs"));
     Check("客户端按触发任务是否完成来判断到点", nudge74.Contains("ItemStatus.Done"));
     Check("一直不做有兜底：过了日期也问一次", nudge74.Contains("dueAt < dayStart"));
 }
@@ -5800,7 +5800,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read75(string rel) => src75 is null ? "" : ReadSource(src75, rel);
 
     // ---- 起身提醒 ----
-    var standup75 = Read75(Path.Combine("DayManager.App", "Services", "StandupReminderService.cs"));
+    var standup75 = Read75(Path.Combine("DayManager.App", "Modules", "Proactive", "StandupReminderService.cs"));
     Check("起身提醒是独立服务（不塞进干预引擎）", standup75.Contains("class StandupReminderService"));
     Check("默认关：读策略时的默认值是 false", standup75.Contains("StandupEnabled, false"));
     Check("按「连续前台时长」判断，不是今天累计",
@@ -5811,7 +5811,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("起身通知两个按钮：起来走走 / 再坐 30 分钟",
         notifier75.Contains("起来走走") && notifier75.Contains("再坐 30 分钟"));
 
-    var settings75 = Read75(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var settings75 = Read75(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
     Check("设置页有起身提醒开关与阈值", settings75.Contains("起身提醒") && settings75.Contains("120 分钟"));
 
     // 连续时长算法：连着的一段 vs 中间离开过
@@ -5876,12 +5876,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     try { File.Delete(dbFile75); } catch { }
 
-    var skin75 = Read75(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
+    var skin75 = Read75(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"));
     Check("卡片上会显示「推进到：…」", skin75.Contains("推进到："));
-    var focus75 = Read75(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"));
+    var focus75 = Read75(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Focus.cs"));
     Check("10 分钟收尾时问他一句「停在哪」（可跳过）",
         focus75.Contains("停在哪") && focus75.Contains("SetProgressNoteAsync"));
-    var prompt75 = Read75(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    var prompt75 = Read75(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     Check("模型不再常驻看到推进（不注入清单；推进仍在界面/数据层）",
         !prompt75.Contains("推进到：") && skin75.Contains("推进到："));
 }
@@ -5945,14 +5945,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src76 = FindSrcRoot();
     string Read76(string rel) => src76 is null ? "" : ReadSource(src76, rel);
 
-    var vm76 = Read76(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"));
+    var vm76 = Read76(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"));
     Check("第一次问一次「一天大概几小时能做事」", vm76.Contains("一天大概有几小时能做事"));
     Check("超载时给的是选项（改期 / 改预计），不是自动改数据",
         vm76.Contains("ResolveOverloadCommand") || vm76.Contains("ResolveOverloadAsync"));
     Check("「现在排」直接打开没排时段的那一条", vm76.Contains("PlaceUnplacedAsync"));
 
     var mainXaml76 = src76 is null ? "" : File.ReadAllText(
-        Path.Combine(src76, "DayManager.App", "MainPage.xaml"));
+        Path.Combine(src76, "DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     Check("日程页有「还有 N 件没排时段」的提示带", mainXaml76.Contains("UnplacedText"));
     Check("日程页有超载提示带", mainXaml76.Contains("OverloadText"));
 }
@@ -6034,16 +6034,16 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // ⑤ 接线：AI 工具 / 排程拦截 / 开口前过滤 / 「我」页列表
     var src77 = FindSrcRoot();
     string Read77(string rel) => src77 is null ? "" : ReadSource(src77, rel);
-    var agent77 = Read77(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agent77 = Read77(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
 
     Check("AI 不再有 add_rule 工具（规矩收起；RuleRepository / 规则执行仍保留）",
         !agent77.Contains("IsAddRule") && !agent77.Contains("\"add_rule\"")
-        && File.Exists(Path.Combine(src77!, "DayManager.Data", "Repositories", "RuleRepository.cs")));
+        && File.Exists(Path.Combine(src77!, "DayManager.Data", "Modules", "Proactive", "RuleRepository.cs")));
     Check("排程不再走规矩拦截（BlockingRuleFor 已从 AgentService 摘掉；RuleFilter 保留）",
         !agent77.Contains("BlockingRuleFor"));
-    Check("开口判定之前按对象豁免过滤", Read77(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs")).Contains("IsObjectExempt"));
+    Check("开口判定之前按对象豁免过滤", Read77(Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs")).Contains("IsObjectExempt"));
     Check("「我」页能看、能停用、能删",
-        Read77(Path.Combine("DayManager.App", "MePage.xaml")).Contains("我设过的规矩"));
+        Read77(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml")).Contains("我设过的规矩"));
 }
 
 // ===== 第 78 节：两个线上 bug 的回归守卫（2026-12-04 晚）
@@ -6054,7 +6054,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src78 = FindSrcRoot();
     string Read78(string rel) => src78 is null ? "" : ReadSource(src78, rel);
 
-    var settingsVm78 = Read78(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Behaviour.cs"));
+    var settingsVm78 = Read78(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Behaviour.cs"));
     // 晚间时间改成 TimePicker 之后不再走 CommandParameter；现在两个"档位/chip"命令仍收 string：
     // 起身阈值 60/90/120、日界 0–6。
     Check("档位类命令收 string 参数（XAML 的 CommandParameter 永远是字符串）",
@@ -6073,8 +6073,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 // ===== 第 79 节：时间页彻底瘦身（变化 / 依据也搬去「我」页）=====
 {
     var src79 = FindSrcRoot();
-    var meXaml79 = src79 is null ? "" : File.ReadAllText(Path.Combine(src79, "DayManager.App", "MePage.xaml"));
-    var timeXaml79 = src79 is null ? "" : File.ReadAllText(Path.Combine(src79, "DayManager.App", "TimePage.xaml"));
+    var meXaml79 = src79 is null ? "" : File.ReadAllText(Path.Combine(src79, "DayManager.App", "Modules", "Memory", "MePage.xaml"));
+    var timeXaml79 = src79 is null ? "" : File.ReadAllText(Path.Combine(src79, "DayManager.App", "Modules", "Time", "TimePage.xaml"));
 
     Check("「我」页有「我是什么样」（画像 + 变化）", meXaml79.Contains("我是什么样"));
     Check("「我」页有画像行与变化行", meXaml79.Contains("ProfileRows") && meXaml79.Contains("TrendRows"));
@@ -6086,7 +6086,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         timeXaml79.Contains("今天") && timeXaml79.Contains("这周")
         && timeXaml79.Contains("分类") && timeXaml79.Contains("应用排行"));
 
-    var vm79 = src79 is null ? "" : ReadSource(src79, Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    var vm79 = src79 is null ? "" : ReadSource(src79, Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
     var load79At = vm79.IndexOf("private async Task LoadMePageAsync()", StringComparison.Ordinal);
     var load79Body = load79At < 0 ? "" : vm79.Substring(load79At, Math.Min(400, vm79.Length - load79At));
     Check("「我」页刷新只加载记忆，不再顺手算画像/变化（已收起）",
@@ -6118,7 +6118,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && notifier80.Contains("AppNotificationButton(\"别再提\")"));
     Check("点击参数 open 能被识别", notifier80.Contains("\"open\" => NoticeAction.Open"));
 
-    var nudge80 = Read80(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
+    var nudge80 = Read80(Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs"));
     Check("主动开口默认走 Proactive，不再默认 Intervention",
         nudge80.Contains("var noticeKind = NoticeKind.Proactive"));
     Check("只有「日程前」这一种才换成 UpcomingTask",
@@ -6127,11 +6127,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         nudge80.Contains("OpenChatAsync") && nudge80.Contains("x.Route == \"ChatPage\""));
 
     // 排版只能真机看，但要能立刻触发：不必等到晚上。
-    var svc80 = Read80(Path.Combine("DayManager.App", "Services", "InterventionService.cs"));
+    var svc80 = Read80(Path.Combine("DayManager.App", "Modules", "Proactive", "InterventionService.cs"));
     Check("有「主动开口」样式的测试通知（用 Proactive 类型）",
         svc80.Contains("SendProactiveTestNotice") && svc80.Contains("NoticeKind.Proactive"));
 
-    var settings80 = Read80(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var settings80 = Read80(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
     Check("设置页有这两个测试入口",
         settings80.Contains("SendTestNoticeCommand")
         && settings80.Contains("SendProactiveTestNoticeCommand"));
@@ -6145,23 +6145,23 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src81 = FindSrcRoot();
     string Read81(string rel) => src81 is null ? "" : ReadSource(src81, rel);
 
-    var meVm81 = Read81(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    var meVm81 = Read81(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
     Check("「我」页的装载在自己家的 ViewModel 里",
         meVm81.Contains("partial class MeViewModel") && meVm81.Contains("LoadMePageAsync"));
     Check("「我」页刷新只加载记忆，不再连画像/变化一起刷（已收起）",
         meVm81.Contains("LoadMemoriesAsync") && !meVm81.Contains("LoadProfileAsync(force: true)"));
 
-    var mePage81 = Read81(Path.Combine("DayManager.App", "MePage.xaml"));
+    var mePage81 = Read81(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
     Check("「我」页绑定的是 MeViewModel，不再借时间页的",
         mePage81.Contains("x:DataType=\"vm:MeViewModel\"") && !mePage81.Contains("vm:TimeViewModel"));
 
-    var meCode81 = Read81(Path.Combine("DayManager.App", "MePage.xaml.cs"));
+    var meCode81 = Read81(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml.cs"));
     Check("「我」页的构造参数也换成了 MeViewModel",
         meCode81.Contains("public MePage(MeViewModel viewModel)") && meCode81.Contains("MeViewModel vm"));
 
     // 时间页那边：装载与状态里都不该再有「我」页的东西。
-    var timeLoad81 = Read81(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Load.cs"));
-    var timeMain81 = Read81(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    var timeLoad81 = Read81(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.Load.cs"));
+    var timeMain81 = Read81(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
     var timeAll81 = timeLoad81 + timeMain81;
 
     Check("时间页不再加载画像/记忆/成就/规矩",
@@ -6171,7 +6171,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         !timeAll81.Contains("ProfileRows") && !timeAll81.Contains("TrendRows")
         && !timeAll81.Contains("AchievementRows") && !timeAll81.Contains("VisibleMemories"));
     Check("趋势行类型跟着「我」页走了",
-        Read81(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs")).Contains("record TrendRow")
+        Read81(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs")).Contains("record TrendRow")
         && !timeAll81.Contains("record TrendRow"));
 
     var di81 = Read81(Path.Combine("DayManager.App", "MauiProgram.cs"));
@@ -6262,8 +6262,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src82 = FindSrcRoot();
     string Read82(string rel) => src82 is null ? "" : ReadSource(src82, rel);
 
-    var mainVm82 = Read82(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"))
-        + Read82(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
+    var mainVm82 = Read82(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"))
+        + Read82(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
 
     Check("日程页的「今天」问 DayClock，不再自己写日历日",
         mainVm82.Contains("SelectedDate = _clock.Today")
@@ -6275,7 +6275,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("改设置里的日界后通知正在显示的页面重算",
         mainVm82.Contains("DayBoundaryChangedMessage"));
 
-    var settingsVm82 = Read82(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Behaviour.cs"));
+    var settingsVm82 = Read82(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Behaviour.cs"));
     Check("设置页有日界（0–6）并写库 + 立刻生效",
         settingsVm82.Contains("SetDayStartHourAsync")
         && settingsVm82.Contains("_policy.SetDayStartHourAsync")
@@ -6286,7 +6286,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && settingsVm82.Contains("EveningOptions")
         && settingsVm82.Contains("PickEveningAsync"));
 
-    var settingsXaml82 = Read82(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var settingsXaml82 = Read82(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
 
     Check("设置页没有左上角「返回」了（左边侧栏就是入口，别再加回去）",
         !settingsXaml82.Contains("BackCommand"));
@@ -6312,10 +6312,10 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     foreach (var (file, label) in new[]
     {
-        (Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"), "主动开口"),
-        (Path.Combine("DayManager.App", "Services", "InterventionService.cs"), "娱乐干预"),
-        (Path.Combine("DayManager.App", "Services", "DailyRollupService.cs"), "日结"),
-        (Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs"), "画像页"),
+        (Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs"), "主动开口"),
+        (Path.Combine("DayManager.App", "Modules", "Proactive", "InterventionService.cs"), "娱乐干预"),
+        (Path.Combine("DayManager.App", "Modules", "Profile", "DailyRollupService.cs"), "日结"),
+        (Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs"), "画像页"),
     })
     {
         Check($"{label}也走 DayClock", Read82(file).Contains("DayClock _clock"));
@@ -6323,15 +6323,15 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var apiFiles82 = new[]
     {
-        Path.Combine("DayManager.Api", "Services", "AgentService.cs"),
-        Path.Combine("DayManager.Api", "Services", "ProactiveService.cs"),
-        Path.Combine("DayManager.Api", "Services", "ItemTools.Create.cs"),
+        Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"),
+        Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.cs"),
+        Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Create.cs"),
     };
 
     Check("后端的「今天」也读同一个设置",
         apiFiles82.All(x => Read82(x).Contains("GetDayStartHourAsync")));
 
-    var rollup82 = Read82(Path.Combine("DayManager.App", "Services", "DailyRollupService.cs"));
+    var rollup82 = Read82(Path.Combine("DayManager.App", "Modules", "Profile", "DailyRollupService.cs"));
     Check("日结的计时段按开始时刻取（不把跨零点的一段切两半）",
         rollup82.Contains("GetStartedInAsync"));
 }
@@ -6374,9 +6374,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src83 = FindSrcRoot();
     string Read83(string rel) => src83 is null ? "" : ReadSource(src83, rel);
 
-    var builder83 = Read83(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend83 = Read83(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
-    var helper83 = Read83(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    var builder83 = Read83(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend83 = Read83(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
+    var helper83 = Read83(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
     Check("query_items 的每一行都带时段（FormatItemLine）",
         helper83.Contains("\"时段 \" + ItemPresence.TimeLine(item)"));
     Check("范围查询的每一条也走同一行格式（不另抄一遍）",
@@ -6388,7 +6388,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && friend83.Contains("历史消息开头的【…】是系统加的时间标注")
         && !builder83.Contains("不许自己补一个时间"));
 
-    var proactive83 = Read83(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    var proactive83 = Read83(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"));
     Check("主动开口的清单也带时段（它也要说「几点有事」）",
         proactive83.Contains("ItemPresence.TimeLine(x)"));
     Check("主动开口同样禁止编时间", proactive83.Contains("不许自己补一个时间"));
@@ -6436,18 +6436,18 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src84 = FindSrcRoot();
     string Read84(string rel) => src84 is null ? "" : ReadSource(src84, rel);
 
-    var builder84 = Read84(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend84 = Read84(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"));
-    var helper84 = Read84(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    var builder84 = Read84(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend84 = Read84(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
+    var helper84 = Read84(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
     Check("query_items 只带精简字段（id / 标题 / 状态 / 时段 / 截止 / 预计 / 备注摘要），不常驻塞 PromptExtras",
         helper84.Contains("id={item.Id}") && helper84.Contains("备注：")
         && helper84.Contains("截止 ") && helper84.Contains("预计 ")
         && !helper84.Contains("ItemPresence.PromptExtras"));
     Check("薄提示词不再解释这些属性怎么读（PromptExtras 仍留给主动开口用）",
         !builder84.Contains("别把它当一次性") && !friend84.Contains("PromptExtras")
-        && Read84(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs")).Contains("PromptExtras"));
+        && Read84(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs")).Contains("PromptExtras"));
 
-    var proactive84 = Read84(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    var proactive84 = Read84(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"));
     Check("主动开口的清单也挂了同样一份属性",
         proactive84.Contains("ItemPresence.PromptExtras(x)"));
 }
@@ -6577,7 +6577,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("采集时也走 Classify（不然快照还是把内置名单应用记成非娱乐）",
         tracker86.Contains("EntertainmentApps.Classify"));
 
-    var usageRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    var usageRepo86 = Read86(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
     Check("汇总：规则里的「其他」（Neutral）不再被名单翻回来",
         usageRepo86.Contains("marked == AppKind.Entertainment"));
     Check("汇总：没规则仍按会话快照（历史不追溯）",
@@ -6586,16 +6586,16 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("分类/排行/标记读同一份归类（快照兜底 app.IsEntertainment 在 UsageReport.ResolveKind，不再各自问名单）",
         usageRepo86.Contains("app.IsEntertainment") && usageRepo86.Contains("ResolveKind"));
 
-    var vm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    var vm86 = Read86(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
     Check("应用归类三选一命令：SetAppWorkAsync / SetAppEntertainmentAsync / SetAppOtherAsync；旧的「不算 / 跟随名单」命令已删",
         vm86.Contains("SetAppWorkAsync") && vm86.Contains("SetAppEntertainmentAsync") && vm86.Contains("SetAppOtherAsync")
         && !vm86.Contains("SetAppNotCountedAsync") && !vm86.Contains("SetAppFollowListAsync"));
 
-    var ruleRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "AppRuleRepository.cs"));
+    var ruleRepo86 = Read86(Path.Combine("DayManager.Data", "Modules", "Time", "AppRuleRepository.cs"));
     Check("归类三选一不再用「跟随名单」：VM 不再有 SetAppFollowList；仓储旧能力 ClearAsync 保留",
         ruleRepo86.Contains("public async Task<bool> ClearAsync") && !vm86.Contains("SetAppFollowList"));
 
-    var timeXaml86 = Read86(Path.Combine("DayManager.App", "TimePage.xaml"));
+    var timeXaml86 = Read86(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
     Check("应用归类浮层真的摆出了三选一按钮（工作 / 娱乐 / 其他），旧「不算 / 默认」两键已删",
         timeXaml86.Contains("SetAppWorkCommand") && timeXaml86.Contains("SetAppEntertainmentCommand")
         && timeXaml86.Contains("SetAppOtherCommand")
@@ -6604,8 +6604,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && !timeXaml86.Contains("Text=\"不算\"") && !timeXaml86.Contains("Text=\"默认\""));
 
     // ---- 跳过段：不许启动 + 勾完成不重复 + 能撤销 ----
-    var mainPaging86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
-    var mainFocus86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"));
+    var mainPaging86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
+    var mainFocus86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Focus.cs"));
     Check("启动计时入口恢复真实现（ToggleStartPause → 仓储 ToggleStartPauseAsync；StartFocus → FocusSessionService.StartAsync）；跳过的条目仍不给启动（SkippedItems 直接 return）",
         mainPaging86.Contains("private async Task ToggleStartPauseAsync(ItemViewModel item)")
         && mainPaging86.Contains("if (SkippedItems.Contains(item))")
@@ -6616,15 +6616,15 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("跳过项勾完成走整页重查（不再同时挂两段）",
         mainPaging86.Contains("var wasSkipped = SkippedItems.Contains(item);"));
 
-    var itemVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
+    var itemVm86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
     Check("跳过项的卡片不给启动按钮",
         itemVm86.Contains("_item.Status is ItemStatus.Skipped && !_isSkippedToday"));
 
-    var actions86 = Read86(Path.Combine("DayManager.App", "Services", "ItemActionService.cs"));
+    var actions86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemActionService.cs"));
     Check("跳过之后有明确的撤销入口", actions86.Contains("撤销跳过（改回待办）"));
     Check("跳过项的「10 分钟」也不给（CanFocus 恢复旧判据，今天跳过的单独兜底）",
-        Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs")).Contains("CanFocus = ItemAxes.IsLeaf(_item)")
-        && Read86(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
+        Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs")).Contains("CanFocus = ItemAxes.IsLeaf(_item)")
+        && Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"))
             .Contains("&& !(_item.Status is ItemStatus.Skipped && _isSkippedToday)"));
     Check("跳过项的 ⋯ 菜单不给「开始计时」（第三个入口：只给 Pending 的非容器条目；旧「标记为进行中」已改名）",
         actions86.Contains("private const string MenuStartCounting = \"开始计时\";")
@@ -6634,11 +6634,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     // 【2026-12-05 三次确认】用户否掉了"行内加⋯菜单"（太重），改成：
     // 跳过是右滑出去的，撤销就是**再右滑一次**。入口对称，不用记第二个按钮。
-    var mainPage86 = Read86(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var mainPage86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     Check("日程页行内不再塞「更多」按钮（用户嫌多余）",
         !mainPage86.Contains("ShowActionsCommand"));
 
-    var mainPageCs86 = Read86(Path.Combine("DayManager.App", "MainPage.xaml.cs"));
+    var mainPageCs86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
     Check("跳过的事：再右滑一次 = 撤销跳过",
         mainPageCs86.Contains("IsSkippedToday: true") && mainPageCs86.Contains("UnskipCommand"));
 
@@ -6647,21 +6647,21 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && actions86.Contains("case MenuUnskip"));
 
 
-    var mainVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
+    var mainVm86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
     Check("空提示不再和跳过段打架", mainVm86.Contains("&& SkippedItems.Count == 0"));
 
-    var floatingRepo86 = Read86(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.DayList.cs"));
+    var floatingRepo86 = Read86(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.DayList.cs"));
     Check("「以后」查询接上了日界（跳过的边界按日界算）",
         floatingRepo86.Contains("GetFloatingDeadlinesAsync") && floatingRepo86.Contains("dayStartHour"));
 
     // ---- 顺手扫尾的几条（旧 issue 第 4 / 7.2 / 7.3 / 7.5 / 7.7）----
-    var timeVm86 = Read86(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
+    var timeVm86 = Read86(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
     Check("时间页跨日界 / 跨周一自动跟到新的区间（FollowTodayIfFollowing + _clock.Today 仍在；刷新按当下现算区间）",
         timeVm86.Contains("FollowTodayIfFollowing") && timeVm86.Contains("_clock.Today"));
     Check("时间页的自动刷新能停能重启（不再是死代码）",
         timeVm86.Contains("_autoRefreshStarted = false;"));
 
-    var timePageCs86 = Read86(Path.Combine("DayManager.App", "TimePage.xaml.cs"));
+    var timePageCs86 = Read86(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml.cs"));
     Check("时间页离开时退订并停表",
         timePageCs86.Contains("OnDisappearing") && timePageCs86.Contains("StopAutoRefresh"));
 
@@ -6670,19 +6670,19 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     Check("分类三段（工作/娱乐/其他）合计 = 总时长：Math.Min(entertainment 上限在 UsageReport.SplitCategories；旧 TimeViewModel.Donut.cs 已删",
         usageRepo86.Contains("Math.Min(entertainment")
-        && src86 is not null && !File.Exists(Path.Combine(src86, "DayManager.App", "ViewModels", "TimeViewModel.Donut.cs")));
+        && src86 is not null && !File.Exists(Path.Combine(src86, "DayManager.App", "Modules", "Time", "TimeViewModel.Donut.cs")));
 
     Check("折叠着加新任务会自动展开今日待办",
         mainPaging86.Contains("if (!IsTodayExpanded)"));
 
     // ---- 风险型与收尾（旧 issue 第 6 / 7.4 / 7.8 / 7.9）----
-    var frame86 = Read86(Path.Combine("DayManager.App", "Services", "ShellPageFrame.cs"));
+    var frame86 = Read86(Path.Combine("DayManager.App", "UI", "ShellPageFrame.cs"));
     Check("右裁切补偿不再抓住页面不放（弱引用 + 每页只挂一次 handler）",
         frame86.Contains("WeakReference<ContentPage>") && frame86.Contains("ConditionalWeakTable"));
     Check("页面都回收后停表（不再永久每 400ms 空转）",
         frame86.Contains("LivePages") && frame86.Contains("_timer = null"));
 
-    var backend86 = Read86(Path.Combine("DayManager.App", "Services", "BackendGuard.cs"));
+    var backend86 = Read86(Path.Combine("DayManager.App", "Infrastructure", "BackendGuard.cs"));
     Check("确保后端串行化（启动时不会拉起两个）",
         backend86.Contains("_startGate") && backend86.Contains("EnsureCoreAsync"));
 
@@ -6785,9 +6785,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src87 = FindSrcRoot();
     string Read87(string rel) => src87 is null ? "" : ReadSource(src87, rel);
 
-    var prompt87 = Read87(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend87 = Read87(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"))
-        + Read87(Path.Combine("DayManager.Core", "Ai", "ToolRegistry.cs"));
+    var prompt87 = Read87(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend87 = Read87(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
+        + Read87(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
     Check("promise 已删除；time 参数归 create_item / update_item（HH:mm，可空）",
         !prompt87.Contains("promise") && friend87.Contains("time（HH:mm，可空）")
         && !prompt87.Contains("他说了几点就必须填"));
@@ -6798,7 +6798,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         friend87.Contains("不要提「提示词、系统、工具 schema、actions 为空」这类后台词")
         && !prompt87.Contains("真的发了一条 promise"));
 
-    var agent87 = Read87(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agent87 = Read87(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     Check("回复闸门真的接在执行之后",
         agent87.Contains("ReplyGuard.Apply") && agent87.Contains("没办成："));
     Check("勾错 id 失败时，让它问「是哪一件」而不是假装成功",
@@ -6806,29 +6806,29 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("委托兜底逻辑已随 promise 摘掉（ParseDelegationDue 不在 AgentService；日界仍在【现在】）",
         !agent87.Contains("ParseDelegationDue") && friend87.Contains("日界 {dayStartHour} 点"));
 
-    var memory87 = Read87(Path.Combine("DayManager.Api", "Services", "MemoryService.cs"));
+    var memory87 = Read87(Path.Combine("DayManager.Api", "Modules", "Memory", "MemoryService.cs"));
     Check("记忆蒸馏禁止统计规律",
         memory87.Contains("不记统计规律") && memory87.Contains("他通常"));
 
-    var proactive87 = Read87(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"));
+    var proactive87 = Read87(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"));
     Check("早晨改成给 2–3 个「最快能开始」的候选",
         proactive87.Contains("MorningCandidates.Pick") && proactive87.Contains("这几个最快能开始"));
     Check("早晨不再点名单件「建议先动」",
         !proactive87.Contains("只挑一件") && !proactive87.Contains("建议他先动"));
 
     // ---- ⑤ 成就候选停用（不加开关）----
-    var paging87 = Read87(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
+    var paging87 = Read87(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
     Check("勾完成不再弹成就候选",
         !paging87.Contains("OfferAchievement(updated)") && paging87.Contains("2026-12-12 停用"));
 
     // ---- ⑥ 走查里的界面项 ----
-    var mainXaml87 = Read87(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var mainXaml87 = Read87(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     Check("「10」按钮改成「10′」，提示还是「先做 10 分钟」",
         mainXaml87.Contains("Text=\"10\u2032\"") && mainXaml87.Contains("先做 10 分钟"));
     Check("主页面不再有孤零零的数字 10 按钮",
         !mainXaml87.Contains("Text=\"10\""));
 
-    var meXaml87 = Read87(Path.Combine("DayManager.App", "MePage.xaml"));
+    var meXaml87 = Read87(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
     Check("「我」页展柜排在最前",
         meXaml87.IndexOf("做成的（成就展柜 v1）") >= 0
         && meXaml87.IndexOf("做成的（成就展柜 v1）") < meXaml87.IndexOf("AI 记忆"));
@@ -6837,12 +6837,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && meXaml87.Contains("CreatedText"));
 
     Check("记忆默认只显示最近五条（3–10 之间）",
-        Read87(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"))
+        Read87(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"))
             .Contains("CollapsedCount = 5"));
 
-    var timeXaml87 = Read87(Path.Combine("DayManager.App", "TimePage.xaml"));
-    var timeVm87 = Read87(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
-    var usageRepo87 = Read87(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    var timeXaml87 = Read87(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
+    var timeVm87 = Read87(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
+    var usageRepo87 = Read87(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
     Check("时间页大数字有说明了（tooltip 里说清什么叫「有记录的时间」）",
         timeXaml87.Contains("有记录的时间"));
     Check("娱乐不再单列（在分类里）：旧「看看娱乐时长」开关 / EntertainmentToggleText / IsEntertainmentShown 已删，归类入口改叫「应用归类」",
@@ -6910,13 +6910,13 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src88 = FindSrcRoot();
     string Read88(string rel) => src88 is null ? "" : ReadSource(src88, rel);
 
-    var standup88 = Read88(Path.Combine("DayManager.App", "Services", "StandupReminderService.cs"));
+    var standup88 = Read88(Path.Combine("DayManager.App", "Modules", "Proactive", "StandupReminderService.cs"));
     Check("起身提醒的判定交给 Core 状态机（服务里不再有 30 - 阈值 的算术）",
         standup88.Contains("StandupGate") && !standup88.Contains("AddMinutes(30 - DefaultThresholdMinutes)")
         && !standup88.Contains("_lastFiredAt ="));
     Check("「再坐 30 分钟」记的是明确的最早再提醒时刻",
         standup88.Contains("_gate.OnSnooze")
-        && Read88(Path.Combine("DayManager.Core", "Timing", "StandupGate.cs")).Contains("now >= until"));
+        && Read88(Path.Combine("DayManager.Core", "Modules", "Proactive", "StandupGate.cs")).Contains("now >= until"));
 }
 
 // ===== 第 89 节：12-14 续做四件（规矩确认 / 这条别记 / 容量校准 / 标题存量清理）=====
@@ -7052,7 +7052,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var agentModels89 = Read89(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
     Check("add_rule 动作带 userConfirmed 字段", agentModels89.Contains("UserConfirmed"));
 
-    var agentSvc89 = Read89(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agentSvc89 = Read89(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     Check("规矩确认门已摘除（RuleConfirmGate 不在 AgentService）；换成高影响确认门",
         !agentSvc89.Contains("RuleConfirmGate")
         && agentSvc89.Contains("HighImpactConfirmGate.PermissionOffDetail")
@@ -7063,25 +7063,25 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && agentSvc89.Contains("HighImpactConfirmGate.NotAgreedDetail")
         && agentSvc89.Contains("没办成："));
 
-    var prompt89 = Read89(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
-    var friend89 = Read89(Path.Combine("DayManager.Core", "Ai", "FriendPrompt.cs"))
-        + Read89(Path.Combine("DayManager.Core", "Ai", "ToolRegistry.cs"));
+    var prompt89 = Read89(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
+    var friend89 = Read89(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
+        + Read89(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
     Check("提示词不再有 add_rule / userConfirmed 规矩流程；高影响确认写在工具 schema",
         !prompt89.Contains("add_rule") && !prompt89.Contains("userConfirmed")
         && !friend89.Contains("add_rule") && friend89.Contains("confirmed=true")
         && friend89.Contains("高影响"));
 
-    var policyRepo89 = Read89(Path.Combine("DayManager.Data", "Repositories", "PolicyRepository.cs"));
+    var policyRepo89 = Read89(Path.Combine("DayManager.Data", "Modules", "Settings", "PolicyRepository.cs"));
     Check("「这条别记」落在策略库（可去重追加）",
         policyRepo89.Contains("MemoryExclusions") && policyRepo89.Contains("GetMemoryExclusionsAsync")
         && policyRepo89.Contains("AddMemoryExclusionAsync"));
 
-    var memorySvc89 = Read89(Path.Combine("DayManager.Api", "Services", "MemoryService.cs"));
+    var memorySvc89 = Read89(Path.Combine("DayManager.Api", "Modules", "Memory", "MemoryService.cs"));
     Check("记忆蒸馏两道拦：提示词写「别记」，代码也再过滤一遍",
         memorySvc89.Contains("GetMemoryExclusionsAsync") && memorySvc89.Contains("MemoryExclusion.Matches")
         && memorySvc89.Contains("这条别记"));
 
-    var meXaml89 = Read89(Path.Combine("DayManager.App", "MePage.xaml"));
+    var meXaml89 = Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
     Check("「我」页记忆行只留 内容 + 日期 + 改 / 删（理由句收 tooltip；「别记」按钮合进删除确认）",
         !meXaml89.Contains("Text=\"别记\"") && !meXaml89.Contains("DismissMemoryCommand")
         && meXaml89.Contains("Text=\"改\"") && meXaml89.Contains("Text=\"删\"")
@@ -7089,18 +7089,18 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && meXaml89.Contains("ToolTipProperties.Text=\"{Binding Reason}\"")
         && meXaml89.Split("Text=\"{Binding Reason}\"").Length == 2);
     Check("删记忆先确认、二选一：「只删这条」/「以后别再记这类」（后者 = 记排除 + 删这条）",
-        Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+        Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"))
             .Contains("删掉这条记忆？")
-        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+        && Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"))
             .Contains("\"只删这条\"")
-        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+        && Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"))
             .Contains("\"以后别再记这类\"")
-        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+        && Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"))
             .Contains("DisplayActionSheetAsync"));
     Check("「以后别再记这类」仍 = 记排除 + 删这条",
-        Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+        Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"))
             .Contains("DismissMemoryAsync")
-        && Read89(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"))
+        && Read89(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"))
             .Contains("AddMemoryExclusionAsync"));
 
     // 真库：别记去重
@@ -7154,7 +7154,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         byDay89.Any(x => x.Day == new DateOnly(2026, 12, 11) && x.Minutes == 30) && byDay89.Count == 2);
 
     // 容量卡接线
-    var settingsXaml89 = Read89(Path.Combine("DayManager.App", "SettingsPage.xaml"));
+    var settingsXaml89 = Read89(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
     Check("设置页有「一天的容量」卡：改、自动校准开关、到期询问两个按钮",
         settingsXaml89.Contains("一天的容量") && settingsXaml89.Contains("EditCapacityCommand")
         && settingsXaml89.Contains("IsCapacityAuto") && settingsXaml89.Contains("AcceptCapacityAskCommand")
@@ -7163,13 +7163,13 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         Read89(Path.Combine("DayManager.App", "MauiProgram.cs")).Contains("CapacityCalibrationService")
         && !Read89(Path.Combine("DayManager.App", "MauiProgram.cs")).Contains("StartCapacityCalibration(app.Services)"));
     Check("首次询问也记成手动锚点（默认两周）",
-        Read89(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"))
-            .Contains("CapacityManualMinutes") && Read89(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"))
+        Read89(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"))
+            .Contains("CapacityManualMinutes") && Read89(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"))
             .Contains("CapacityManualUntil"));
     Check("容量收起后日程页不再首问/重读容量（EnsureDayLoadAsync 为 no-op）",
-        Read89(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"))
+        Read89(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"))
             .Contains("public Task EnsureDayLoadAsync() => Task.CompletedTask;")
-        && !Read89(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"))
+        && !Read89(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"))
             .Contains("每次出现都重读"));
 
     // ---------- #1 标题存量清理 ----------
@@ -7235,22 +7235,22 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("后端有 /api/ai/tidy-titles 端点（只给建议、不写库）",
         endpoints89.Contains("/api/ai/tidy-titles") && endpoints89.Contains("TitleTidyService"));
     Check("标题整理服务：提示词要求 ≤20 字 + 细节进备注，且用 TitleTidy.Accept 把不合格建议丢掉",
-        Read89(Path.Combine("DayManager.Api", "Services", "TitleTidyService.cs")).Contains("≤ 20 字")
-        && Read89(Path.Combine("DayManager.Api", "Services", "TitleTidyService.cs")).Contains("TitleTidy.Accept")
-        && Read89(Path.Combine("DayManager.Api", "Services", "TitleTidyService.cs")).Contains("搬进备注"));
+        Read89(Path.Combine("DayManager.Api", "Modules", "Schedule", "TitleTidyService.cs")).Contains("≤ 20 字")
+        && Read89(Path.Combine("DayManager.Api", "Modules", "Schedule", "TitleTidyService.cs")).Contains("TitleTidy.Accept")
+        && Read89(Path.Combine("DayManager.Api", "Modules", "Schedule", "TitleTidyService.cs")).Contains("搬进备注"));
     Check("客户端有整理长标题的调用",
-        Read89(Path.Combine("DayManager.App", "Services", "ApiClient.cs")).Contains("TidyTitlesAsync")
-        && Read89(Path.Combine("DayManager.App", "Services", "ApiClient.cs")).Contains("/api/ai/tidy-titles"));
+        Read89(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs")).Contains("TidyTitlesAsync")
+        && Read89(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs")).Contains("/api/ai/tidy-titles"));
     Check("设置页有「整理长标题」入口和逐条确认浮层（采用/跳过 + 应用所选）",
         settingsXaml89.Contains("扫描长标题") && settingsXaml89.Contains("IsTidyTitlesOpen")
         && settingsXaml89.Contains("TidyRows") && settingsXaml89.Contains("ToggleTidyRowCommand")
         && settingsXaml89.Contains("TidyApplyText") && settingsXaml89.Contains("CloseTidyTitlesCommand"));
     Check("逐条确认：默认采用、可点跳过、点「应用所选」才写库",
-        Read89(Path.Combine("DayManager.App", "ViewModels", "TidyProposalRow.cs"))
+        Read89(Path.Combine("DayManager.App", "Modules", "Settings", "TidyProposalRow.cs"))
             .Contains("Adopt { get; set; } = true")
-        && Read89(Path.Combine("DayManager.App", "ViewModels", "TidyProposalRow.cs"))
+        && Read89(Path.Combine("DayManager.App", "Modules", "Settings", "TidyProposalRow.cs"))
             .Contains("Adopt ? \"跳过\" : \"采用\"")
-        && Read89(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.TitleTidy.cs"))
+        && Read89(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.TitleTidy.cs"))
             .Contains("UpdateTitleAndNotesAsync"));
 
     try { File.Delete(dbFile89); } catch { }
@@ -7417,7 +7417,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src90 = FindSrcRoot();
     string Read90(string rel) => src90 is null ? "" : ReadSource(src90, rel);
 
-    var mainXaml90 = Read90(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var mainXaml90 = Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     var maui90 = Read90(Path.Combine("DayManager.App", "MauiProgram.cs"));
     Check("「到点没动」提示带与统一处理浮层（四个去处）保留但 IsVisible=False（不再绑旧布尔）",
         mainXaml90.Contains("MissedStartText") && mainXaml90.Contains("OpenMissedCommand")
@@ -7427,7 +7427,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && !mainXaml90.Contains("IsVisible=\"{Binding HasMissedStart}\"")
         && !mainXaml90.Contains("IsVisible=\"{Binding IsMissedOpen}\""));
 
-    var missedSvc90 = Read90(Path.Combine("DayManager.App", "Services", "MissedStartService.cs"));
+    var missedSvc90 = Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "MissedStartService.cs"));
     Check("到点没动通知：一天只弹一次、系统说事实、按钮是去处理",
         missedSvc90.Contains("MissedNotifiedFor") && missedSvc90.Contains("NotificationTitle")
         && missedSvc90.Contains("NotificationText") && missedSvc90.Contains("NoticeKind.Missed"));
@@ -7440,26 +7440,26 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
             .Contains("NoticeKind.Missed") && Read90(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"))
             .Contains("去处理"));
     Check("MainViewModel 收到「去处理」消息会打开处理列表",
-        Read90(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"))
-            .Contains("OpenMissedMessage") && Read90(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"))
+        Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"))
+            .Contains("OpenMissedMessage") && Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"))
             .Contains("OpenMissedFromNoticeAsync"));
     Check("被推次数落库：Item.DeferCount + 迁移 + 仓储自增",
         Read90(Path.Combine("DayManager.Core", "Entities", "Item.cs")).Contains("DeferCount")
-        && Read90(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Edit.cs")).Contains("BumpDeferCountAsync")
+        && Read90(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Edit.cs")).Contains("BumpDeferCountAsync")
         && Read90(Path.Combine("DayManager.Data", "Migrations", "20261214141541_AddItemDeferCount.cs")).Contains("DeferCount"));
 
     // ---------- 接线：占时段软压力三处 ----------
     Check("「未排时间」黄标已收起（IsUnscheduled 恒 false；Core 判据仍保留）",
         mainXaml90.Contains("未排时间") && mainXaml90.Contains("IsUnscheduled")
         && mainXaml90.Contains("#E0A020")
-        && Read90(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
+        && Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"))
             .Contains("IsUnscheduled = false")
-        && !Read90(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
+        && !Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"))
             .Contains("DayLoadCalculator.IsUnplaced(_item)")
-        && Read90(Path.Combine("DayManager.Core", "Planning", "DayLoad.cs")).Contains("IsUnplaced"));
+        && Read90(Path.Combine("DayManager.Core", "Modules", "Schedule", "DayLoad.cs")).Contains("IsUnplaced"));
     Check("晚间总结：有没排时段的就提一句（提示词里有这条）",
-        Read90(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"))
-            .Contains("DayLoadCalculator.IsUnplaced") && Read90(Path.Combine("DayManager.Api", "Services", "ProactiveService.Helpers.cs"))
+        Read90(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"))
+            .Contains("DayLoadCalculator.IsUnplaced") && Read90(Path.Combine("DayManager.Api", "Modules", "Proactive", "ProactiveService.Helpers.cs"))
             .Contains("明天给这几件定个时间"));
 
     // ---------- 走查 P3 收尾 ----------
@@ -7467,21 +7467,21 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         mainXaml90.Contains("ToolTipProperties.Text=\"{Binding NoteTooltip}\"")
         && mainXaml90.Contains("{Binding ExtraText}")
         && !mainXaml90.Contains("{Binding NoteSummary}")
-        && Read90(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"))
+        && Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"))
             .Contains("ExtraText = string.Join(\" · \", extraParts)"));
     Check("大任务/项目说明仍在界面（页面保留）；提示词不再解释大任务（已收起）",
-        !Read90(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"))
+        !Read90(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"))
             .Contains("「大任务」和「项目」是同一个东西")
-        && Read90(Path.Combine("DayManager.App", "ProjectDetailPage.xaml")).Contains("这个大任务还没有任务")
-        && Read90(Path.Combine("DayManager.App", "ViewModels", "ProjectsViewModel.cs")).Contains("这个大任务下面还有任务或阶段"));
+        && Read90(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectDetailPage.xaml")).Contains("这个大任务还没有任务")
+        && Read90(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectsViewModel.cs")).Contains("这个大任务下面还有任务或阶段"));
     Check("项目组头强化、去掉蓝框（中性浅底 + 色条 + 加粗大字）",
         mainXaml90.Contains("走查 #4") && mainXaml90.Contains("BackgroundColor=\"{AppThemeBinding Light=#F7F9FC, Dark=#1B1B1B}\"")
         && mainXaml90.Contains("FontSize=\"16\""));
     Check("图标按钮补 tooltip（前一天 / 后一天 / 展开收起）；时间页翻段已随翻页去掉（往前/往后翻一段不再出现）",
         mainXaml90.Contains("ToolTipProperties.Text=\"前一天\"") && mainXaml90.Contains("ToolTipProperties.Text=\"后一天\"")
         && mainXaml90.Contains("ToolTipProperties.Text=\"展开 / 收起\"")
-        && !Read90(Path.Combine("DayManager.App", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往前翻一段\"")
-        && !Read90(Path.Combine("DayManager.App", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往后翻一段\""));
+        && !Read90(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往前翻一段\"")
+        && !Read90(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往后翻一段\""));
 
     try { File.Delete(dbFile90); } catch { }
 }
@@ -7492,7 +7492,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read91(string rel) => src91 is null ? "" : ReadSource(src91, rel);
 
     // ---------- 客户端：+ 菜单 / 待发图片 / 发送 ----------
-    var chatXaml91 = Read91(Path.Combine("DayManager.App", "ChatPage.xaml"));
+    var chatXaml91 = Read91(Path.Combine("DayManager.App", "Modules", "Chat", "ChatPage.xaml"));
     Check("输入区把「读文件」换成一个「+」（菜单含选图片 / 文件 / 截图 / 粘贴图片）",
         chatXaml91.Contains("Text=\"+\"") && chatXaml91.Contains("OpenAttachMenuCommand")
         && chatXaml91.Contains("添加内容：选图片 / 文件 / 截图 / 粘贴图片")
@@ -7502,7 +7502,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && chatXaml91.Contains("RemovePendingImageCommand")
         && chatXaml91.Contains("RowDefinitions=\"Auto,*,Auto,Auto,Auto,Auto\""));
 
-    var chatSend91 = Read91(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Send.cs"));
+    var chatSend91 = Read91(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.Send.cs"));
     Check("「+」菜单三选一：选图片 / 文件、截图、粘贴图片",
         chatSend91.Contains("OpenAttachMenuAsync") && chatSend91.Contains("DisplayActionSheetAsync")
         && chatSend91.Contains("\"选图片 / 文件\"") && chatSend91.Contains("\"截图\"")
@@ -7527,10 +7527,10 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && chatSend91.Contains("剪贴板里没有图片"));
 
     Check("剪贴板/截图能力走接口（共享 ViewModel 不碰 WinRT）",
-        Read91(Path.Combine("DayManager.App", "Services", "IChatAttachmentService.cs")).Contains("ReadClipboardImageAsync")
-        && Read91(Path.Combine("DayManager.App", "Services", "IChatAttachmentService.cs")).Contains("CaptureScreenshotAsync")
-        && Read91(Path.Combine("DayManager.App", "Services", "IChatAttachmentService.cs")).Contains("ChatImageAttachment(byte[] Bytes, string MimeType)")
-        && Read91(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.cs"))
+        Read91(Path.Combine("DayManager.App", "Modules", "Chat", "IChatAttachmentService.cs")).Contains("ReadClipboardImageAsync")
+        && Read91(Path.Combine("DayManager.App", "Modules", "Chat", "IChatAttachmentService.cs")).Contains("CaptureScreenshotAsync")
+        && Read91(Path.Combine("DayManager.App", "Modules", "Chat", "IChatAttachmentService.cs")).Contains("ChatImageAttachment(byte[] Bytes, string MimeType)")
+        && Read91(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.cs"))
             .Contains("IChatAttachmentService? attachments = null"));
 
     var winAttach91 = Read91(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsChatAttachmentService.cs"));
@@ -7548,7 +7548,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
             .Contains("IChatAttachmentService, WindowsChatAttachmentService"));
 
     // ---------- 客户端 → 后端：图片随这一轮请求发 ----------
-    var apiClient91 = Read91(Path.Combine("DayManager.App", "Services", "ApiClient.cs"));
+    var apiClient91 = Read91(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.cs"));
     Check("AgentAsync 带上图片：字节 + MIME → data URL（只随这一轮，不进历史）",
         apiClient91.Contains("byte[]? imageBytes = null")
         && apiClient91.Contains("string imageMime = \"image/png\"")
@@ -7564,7 +7564,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("端点把 images 传给 AgentService",
         Read91(Path.Combine("DayManager.Api", "Program.Endpoints.Ai.cs")).Contains("request.Images"));
 
-    var agentSvc91 = Read91(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agentSvc91 = Read91(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     Check("AgentService：只收 data:image/，挂在最后一条 user 消息的 ImageUrls 上",
         agentSvc91.Contains("IReadOnlyList<string>? images = null")
         && agentSvc91.Contains("data:image/")
@@ -7575,7 +7575,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("ChatMessage 支持 ImageUrls（挂在消息上，AiProxy 才知道给哪条加图）",
         Read91(Path.Combine("DayManager.Api", "Models", "ChatRequest.cs")).Contains("List<string>? ImageUrls"));
 
-    var proxy91 = Read91(Path.Combine("DayManager.Api", "Services", "AiProxy.cs"));
+    var proxy91 = Read91(Path.Combine("DayManager.Api", "Modules", "Chat", "AiProxy.cs"));
     Check("AiProxy：带图消息 content 拼成块数组（text + image_url）",
         proxy91.Contains("ImageUrls is { Count: > 0 }") && proxy91.Contains("type = \"image_url\"")
         && proxy91.Contains("image_url = new { url }"));
@@ -7588,13 +7588,13 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && proxy91.Contains("model.StartsWith(\"deepseek-\""));
 
     // ---------- 模型默认值：旧别名迁到 deepseek-flash ----------
-    var aiSettings91 = Read91(Path.Combine("DayManager.App", "Services", "AiSettings.cs"));
+    var aiSettings91 = Read91(Path.Combine("DayManager.App", "Modules", "Settings", "AiSettings.cs"));
     Check("默认模型改成 deepseek-flash",
         aiSettings91.Contains("DefaultModel = \"deepseek-flash\""));
     Check("旧模型名 deepseek-chat / deepseek-reasoner 在 DeepSeek 官方地址下自动迁到 deepseek-flash",
         aiSettings91.Contains("\"deepseek-chat\" or \"deepseek-reasoner\"") && aiSettings91.Contains("IsDeepSeekHost"));
     Check("设置页模型占位提示改成 deepseek-flash",
-        Read91(Path.Combine("DayManager.App", "SettingsPage.xaml")).Contains("留空用 deepseek-flash"));
+        Read91(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml")).Contains("留空用 deepseek-flash"));
     Check("Ctrl+V 直接贴图被拦下、改成附到消息上（不再变成乱码文本）",
         Read91(Path.Combine("DayManager.App", "Platforms", "Windows", "ChatPage.Windows.cs"))
             .Contains("box.Paste += OnPaste")
@@ -7613,14 +7613,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read92(string rel) => src92 is null ? "" : ReadSource(src92, rel);
 
     // ---------- 设置页：A1 文案 + B1 三段 tab + B3 页头 ----------
-    var settings92 = Read92(Path.Combine("DayManager.App", "SettingsPage.xaml"));
-    var settingsVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
-    var behaviour92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Behaviour.cs"));
-    var capacity92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Capacity.cs"));
-    var data92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Data.cs"));
-    var system92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.System.cs"));
-    var titleTidy92 = Read92(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.TitleTidy.cs"));
-    var tidyRow92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TidyProposalRow.cs"));
+    var settings92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
+    var settingsVm92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs"));
+    var behaviour92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Behaviour.cs"));
+    var capacity92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Capacity.cs"));
+    var data92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Data.cs"));
+    var system92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.System.cs"));
+    var titleTidy92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.TitleTidy.cs"));
+    var tidyRow92 = Read92(Path.Combine("DayManager.App", "Modules", "Settings", "TidyProposalRow.cs"));
     var settingsAll92 = settingsVm92 + behaviour92 + capacity92 + data92 + system92 + titleTidy92;
 
     Check("设置页：三段 tab（AI / 提醒与时间 / 数据与系统）+ 记住上次停在哪段",
@@ -7683,11 +7683,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && titleTidy92.Contains("再点「应用所选」"));
 
     // ---------- 日程 / 大任务：A4 + A5 + B5 + B3 ----------
-    var main92 = Read92(Path.Combine("DayManager.App", "MainPage.xaml"));
-    var mainVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs"));
-    var card92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ProjectCardViewModel.cs"));
-    var projects92 = Read92(Path.Combine("DayManager.App", "ProjectsPage.xaml"));
-    var projectsVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ProjectsViewModel.cs"));
+    var main92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
+    var mainVm92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var card92 = Read92(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectCardViewModel.cs"));
+    var projects92 = Read92(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectsPage.xaml"));
+    var projectsVm92 = Read92(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectsViewModel.cs"));
 
     Check("日程：页标题改「日程」、左栏标题 今日待办 / 这天待办 动态",
         main92.Contains("Title=\"日程\"") && !main92.Contains("Title=\"DayManager\"")
@@ -7710,9 +7710,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && projects92.Contains("Padding=\"0,0,0,80\""));
 
     // ---------- 我页：A2 + B2 + B3 ----------
-    var me92 = Read92(Path.Combine("DayManager.App", "MePage.xaml"));
-    var meCmd92 = Read92(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"));
-    var meLoad92 = Read92(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
+    var me92 = Read92(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
+    var meCmd92 = Read92(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"));
+    var meLoad92 = Read92(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
 
     Check("我页：页头交给 Shell；四块顺序 做成的 → 我是什么样 → 记忆 → 我设过的规矩",
         !me92.Contains("Shell.NavBarIsVisible") && me92.Contains("Title=\"我\"")
@@ -7735,10 +7735,10 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && meCmd92.Contains("AddMemoryExclusionAsync") && meCmd92.Contains("DismissMemoryAsync"));
 
     // ---------- 时间页（12-23 轻做）：今天 / 这周两档 + 总时长 / 分类 / 应用排行；旧四档翻页环图趋势画像都已去掉 ----------
-    var time92 = Read92(Path.Combine("DayManager.App", "TimePage.xaml"));
-    var timeVm92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.cs"));
-    var timeHelps92 = Read92(Path.Combine("DayManager.App", "ViewModels", "TimeViewModel.Helpers.cs"));
-    var usage92 = Read92(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    var time92 = Read92(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml"));
+    var timeVm92 = Read92(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.cs"));
+    var timeHelps92 = Read92(Path.Combine("DayManager.App", "Modules", "Time", "TimeViewModel.Helpers.cs"));
+    var usage92 = Read92(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
 
     Check("时间页：页头交给 Shell；只剩今天 / 这周两档 + 总时长 / 分类 / 应用排行；旧「按小时 / 标记 / 跟随 / 默认」、四档翻页、环图、趋势、画像都已去掉",
         !time92.Contains("Shell.NavBarIsVisible") && time92.Contains("Title=\"时间\"")
@@ -7765,13 +7765,13 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && !time92.Contains("环图、娱乐时长和 AI 都按这里算。"));
 
     // ---------- 对话 + 错误文案：A6 ----------
-    var chat92 = Read92(Path.Combine("DayManager.App", "ChatPage.xaml"));
-    var chatSend92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Send.cs"));
-    var chatUndo92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Undo.cs"));
-    var chatHist92 = Read92(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.History.cs"));
-    var nudge92 = Read92(Path.Combine("DayManager.App", "Services", "ProactiveNudgeService.cs"));
-    var guard92 = Read92(Path.Combine("DayManager.App", "Services", "BackendGuard.cs"));
-    var apiInt92 = Read92(Path.Combine("DayManager.App", "Services", "ApiClient.Internal.cs"));
+    var chat92 = Read92(Path.Combine("DayManager.App", "Modules", "Chat", "ChatPage.xaml"));
+    var chatSend92 = Read92(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.Send.cs"));
+    var chatUndo92 = Read92(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.Undo.cs"));
+    var chatHist92 = Read92(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.History.cs"));
+    var nudge92 = Read92(Path.Combine("DayManager.App", "Modules", "Proactive", "ProactiveNudgeService.cs"));
+    var guard92 = Read92(Path.Combine("DayManager.App", "Infrastructure", "BackendGuard.cs"));
+    var apiInt92 = Read92(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.Internal.cs"));
 
     Check("对话：「AI 正在想……」只在输入区上方一处；轮次结束状态条回就绪（SetReadyStatus）",
         !chatSend92.Contains("StatusText = \"AI 正在想……\"") && chat92.Contains("AI 正在想……")
@@ -7791,9 +7791,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && chat92.Contains("问完这条就算完") && !chat92.Contains("说完就结账"));
 
     // ---------- 编辑弹窗 / 日期面板：A7 ----------
-    var itemEditXaml92 = Read92(Path.Combine("DayManager.App", "ItemEditPage.xaml"));
-    var itemEditCs92 = Read92(Path.Combine("DayManager.App", "ItemEditPage.xaml.cs"));
-    var dateSheet92 = Read92(Path.Combine("DayManager.App", "Controls", "DatePickerSheet.xaml"));
+    var itemEditXaml92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml"));
+    var itemEditCs92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml.cs"));
+    var dateSheet92 = Read92(Path.Combine("DayManager.App", "UI", "Controls", "DatePickerSheet.xaml"));
 
     Check("编辑弹窗：保留「形态」；选项「期限」对齐清单；预计时长加「分钟」；日期统一「1月4日」",
         itemEditXaml92.Contains("Title=\"形态\"")
@@ -7805,9 +7805,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         dateSheet92.Contains("不设日期") && !dateSheet92.Contains("还没定"));
     Check("日期面板的日期也统一成「12月15日」（Windows 平台模板 / Android .NET 格式串）；快速添加的「截止日」→「期限」",
         dateSheet92.Contains("Format=\"yyyy-MM-dd\"")
-        && Read92(Path.Combine("DayManager.App", "Controls", "DatePickerSheet.xaml.cs")).Contains("{month.integer}月{day.integer}日")
-        && Read92(Path.Combine("DayManager.App", "Controls", "DatePickerSheet.xaml.cs")).Contains("M月d日 dddd")
-        && Read92(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs")).Contains("AddShape.Deadline => \"期限 v\""));
+        && Read92(Path.Combine("DayManager.App", "UI", "Controls", "DatePickerSheet.xaml.cs")).Contains("{month.integer}月{day.integer}日")
+        && Read92(Path.Combine("DayManager.App", "UI", "Controls", "DatePickerSheet.xaml.cs")).Contains("M月d日 dddd")
+        && Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs")).Contains("AddShape.Deadline => \"期限 v\""));
 
     // ---------- B3 汇总：六个主页面都用 Shell 标题栏 ----------
     Check("B3 页头统一：设置 / 我 / 大任务 / 时间 去掉 NavBarIsVisible，日程标题改「日程」",
@@ -7841,7 +7841,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         return depth > 0;
     }
 
-    var spf93 = Read93(Path.Combine("DayManager.App", "Services", "ShellPageFrame.cs"));
+    var spf93 = Read93(Path.Combine("DayManager.App", "UI", "ShellPageFrame.cs"));
     Check("M0-1：ShellPageFrame 的 MauiWindow 别名提到 #if 外（Android 不再 CS0246）",
         spf93.Contains("using MauiWindow = Microsoft.Maui.Controls.Window;")
         && !InsideWindowsBlock(spf93, "using MauiWindow = Microsoft.Maui.Controls.Window;")
@@ -7869,14 +7869,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         csproj93.Contains("<ItemGroup Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'\">")
         && csproj93.Contains("Resources\\Tray\\tray-running.ico"));
 
-    var guard93 = Read93(Path.Combine("DayManager.App", "Services", "BackendGuard.cs"));
+    var guard93 = Read93(Path.Combine("DayManager.App", "Infrastructure", "BackendGuard.cs"));
     Check("M0-1：BackendGuard 的 onStatus 注释挂回 EnsureAsync（Android 构建 0 警）",
         guard93.IndexOf("<param name=\"onStatus\">", StringComparison.Ordinal)
            > guard93.IndexOf("private readonly SemaphoreSlim _startGate", StringComparison.Ordinal)
         && guard93.IndexOf("<param name=\"onStatus\">", StringComparison.Ordinal)
            < guard93.IndexOf("public async Task<HealthResult> EnsureAsync", StringComparison.Ordinal));
 
-    var tree93 = Read93(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Tree.cs"));
+    var tree93 = Read93(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Tree.cs"));
     Check("M0-1：ItemViewModel.Tree 不再留悬空 XML 注释（Android 构建 0 警）",
         !tree93.Contains("每过一小会儿叫一次"));
 }
@@ -8300,15 +8300,15 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src94 = FindSrcRoot();
     string Read94(string rel) => src94 is null ? "" : ReadSource(src94, rel);
 
-    var misc94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Misc.cs"));
-    var daily94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Daily.cs"));
-    var timer94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Timer.cs"));
-    var status94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Status.cs"));
-    var undo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ActionLogRepository.cs"));
+    var misc94 = Read94(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Misc.cs"));
+    var daily94 = Read94(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Daily.cs"));
+    var timer94 = Read94(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Timer.cs"));
+    var status94 = Read94(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Status.cs"));
+    var undo94 = Read94(Path.Combine("DayManager.Data", "Common", "ActionLogRepository.cs"));
     var maui94 = Read94(Path.Combine("DayManager.App", "MauiProgram.cs"));
-    var workRepo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "WorkSegmentRepository.cs"));
-    var profileRepo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "ProfileRepository.cs"));
-    var usageRepo94 = Read94(Path.Combine("DayManager.Data", "Repositories", "UsageRepository.cs"));
+    var workRepo94 = Read94(Path.Combine("DayManager.Data", "Modules", "Timer", "WorkSegmentRepository.cs"));
+    var profileRepo94 = Read94(Path.Combine("DayManager.Data", "Modules", "Profile", "ProfileRepository.cs"));
+    var usageRepo94 = Read94(Path.Combine("DayManager.Data", "Modules", "Time", "UsageRepository.cs"));
 
     Check("F1 接线：SoftDeleteAsync 两处（链上 + 当前）/ SetDailyAsync leftovers / ActionLog 撤销 都走停表 helper",
         misc94.Contains("StopTimerIfRunningAsync") && misc94.Split("StopTimerIfRunningAsync").Length == 3
@@ -8463,12 +8463,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         return false;
     }
 
-    var agent95 = Read95(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agent95 = Read95(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     var agentCode95 = CodeOnly95(agent95);
     var models95 = Read95(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
-    var tools95 = Read95(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
+    var tools95 = Read95(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
     var toolsCode95 = CodeOnly95(tools95);
-    var pb95 = Read95(Path.Combine("DayManager.Api", "Services", "AgentPromptBuilder.cs"));
+    var pb95 = Read95(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
 
     Check("AgentService 先读 AiHighImpactAllowed（默认 false）",
         agent95.Contains("_policy.GetBoolAsync(PolicyKeys.AiHighImpactAllowed, false, ct)"));
@@ -8571,8 +8571,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && ReplyGuard.Apply("删好了，「不吃香菜」这条记忆没了。", false, false).RemovedCount == 1
         && ReplyGuard.Apply("别删了", false, false).RemovedCount == 0);
     Check("Core 的 SuggestionCleaner / ReplyGuard 仍在（旧清洗测试保留）",
-        File.Exists(Path.Combine(src95!, "DayManager.Core", "Planning", "SuggestionCleaner.cs"))
-        && File.Exists(Path.Combine(src95!, "DayManager.Core", "Planning", "ReplyGuard.cs")));
+        File.Exists(Path.Combine(src95!, "DayManager.Core", "Modules", "Chat", "SuggestionCleaner.cs"))
+        && File.Exists(Path.Combine(src95!, "DayManager.Core", "Modules", "Chat", "ReplyGuard.cs")));
     Check("AgentPromptBuilder 读设置（人设 / 日界 / 记忆摘要）→ FriendPrompt.Build(..., summary)；不再读语气/理解；工具 schema 走注入的注册表",
         pb95.Contains("FriendPrompt.Build(persona, day, now, dayStartHour, summary)")
         && pb95.Contains("PolicyKeys.AiMemorySummary")
@@ -8628,9 +8628,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && toolsCode95.Contains("entity.EstimateMinutes")
         && toolsCode95.Contains("AddDeadlineAsync") && toolsCode95.Contains("AddToDayAsync"));
     Check("update_item 存在（ItemTools.Update.cs）：部分字段更新 + 走 SaveScheduleAsync",
-        Read95(Path.Combine("DayManager.Api", "Services", "ItemTools.Update.cs")).Contains("UpdateAsync")
-        && Read95(Path.Combine("DayManager.Api", "Services", "ItemTools.Update.cs")).Contains("SaveScheduleAsync"));
-    var update95 = Read95(Path.Combine("DayManager.Api", "Services", "ItemTools.Update.cs"));
+        Read95(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Update.cs")).Contains("UpdateAsync")
+        && Read95(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Update.cs")).Contains("SaveScheduleAsync"));
+    var update95 = Read95(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Update.cs"));
     Check("update_item 形态约束与 create 一致：改完仍是截止日时 repeat(non-none) / noVerdict=true 都 Fail（含当前 DeadlineOnly 单独传 noVerdict，P2-6）",
         update95.Contains("endsAsDeadline && hasRepeat && parsedRRule is not null")
         && update95.Contains("只有截止日的事不能同时设重复。")
@@ -8728,8 +8728,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && shellCode95.IndexOf("CurrentItem = ScheduleItem;", StringComparison.Ordinal) > shellCode95.IndexOf("InitializeComponent();", StringComparison.Ordinal)
         && shellCode95.IndexOf("CurrentItem = ScheduleItem;", StringComparison.Ordinal) < shellCode95.IndexOf("Routing.RegisterRoute(\"ProjectDetailPage\"", StringComparison.Ordinal));
 
-    var me95 = Text95(Path.Combine("DayManager.App", "MePage.xaml"));
-    var meVm95 = Read95(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs"));
+    var me95 = Text95(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
+    var meVm95 = Read95(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs"));
     Check("「我」页只留「记忆」：做成的 / 我是什么样 / 我设过的规矩 三张卡 IsVisible=False",
         HiddenWithin95(me95, "Text=\"做成的\"") && HiddenWithin95(me95, "Text=\"我是什么样\"")
         && HiddenWithin95(me95, "Text=\"我设过的规矩\"")
@@ -8746,8 +8746,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && meVm95.Contains("LoadMemoriesAsync") && meVm95.Contains("LoadSummaryFromCacheAsync")
         && meVm95.Contains("RefreshMemorySummaryAsync"));
 
-    var settings95 = Text95(Path.Combine("DayManager.App", "SettingsPage.xaml"));
-    var settingsVm95 = Read95(Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.cs"));
+    var settings95 = Text95(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsPage.xaml"));
+    var settingsVm95 = Read95(Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.cs"));
     Check("设置页新增「AI 权限」卡（AI 权限 / 高影响操作 / IsHighImpactAllowed 开关，本身不隐藏）",
         settings95.Contains("Text=\"AI 权限\"") && settings95.Contains("Text=\"高影响操作\"")
         && settings95.Contains("IsToggled=\"{Binding IsHighImpactAllowed}\"")
@@ -8764,14 +8764,14 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && settingsVm95.Contains("OnIsHighImpactAllowedChanged(bool value)")
         && Regex.IsMatch(settingsVm95, @"SavePolicyAsync\(\s*PolicyKeys\.AiHighImpactAllowed,\s*value \? ""true"" : ""false"""));
 
-    var main95 = Text95(Path.Combine("DayManager.App", "MainPage.xaml"));
-    var mainCs95 = Text95(Path.Combine("DayManager.App", "MainPage.xaml.cs"));
-    var itemVm95 = Text95(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.cs"));
-    var skin95 = Text95(Path.Combine("DayManager.App", "ViewModels", "ItemViewModel.Skin.cs"));
-    var focus95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Focus.cs"));
-    var paging95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
-    var load95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Load.cs"));
-    var missed95 = Text95(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Missed.cs"));
+    var main95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
+    var mainCs95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
+    var itemVm95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.cs"));
+    var skin95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"));
+    var focus95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Focus.cs"));
+    var paging95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
+    var load95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"));
+    var missed95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Missed.cs"));
     Check("卡片 Tap 恢复绑 ToggleStartPauseCommand（今天清单 + 常驻带两处；左右滑保留）",
         Regex.Matches(main95, "ToggleStartPauseCommand").Count >= 2
         && main95.Contains("OnCardPanUpdated") && main95.Contains("PanGestureRecognizer")
@@ -8793,7 +8793,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("ItemViewModel.Skin：IsUnscheduled 恒 false；未排判据仍留在 Core",
         skin95.Contains("IsUnscheduled = false;")
         && !skin95.Contains("DayLoadCalculator.IsUnplaced(_item)")
-        && File.Exists(Path.Combine(src95!, "DayManager.Core", "Planning", "DayLoad.cs")));
+        && File.Exists(Path.Combine(src95!, "DayManager.Core", "Modules", "Schedule", "DayLoad.cs")));
     Check("MainPage.xaml.cs 不再调 EnsureDayLoadAsync；StartFocus / ToggleStartPause 恢复真实现（不再 no-op）",
         !mainCs95.Contains("EnsureDayLoadAsync")
         && paging95.Contains("private async Task ToggleStartPauseAsync(ItemViewModel item)")
@@ -8826,7 +8826,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && create95.Contains("StartBeforeReminder(app.Services)")
         && !create95.Contains("AddSingleton<ProactiveNudgeService>"));
 
-    var br95 = Text95(Path.Combine("DayManager.App", "Services", "BeforeReminderService.cs"));
+    var br95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "BeforeReminderService.cs"));
     var brCode95 = CodeOnly95(br95);
     Check("BeforeReminderService：日程前 10 分钟的 UpcomingTask / ai.before: / Before 键 / delay. 都在",
         br95.Contains("NoticeKind.UpcomingTask") && brCode95.Contains("TagPrefix = \"ai.before:\"")
@@ -8903,9 +8903,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var src96 = FindSrcRoot();
     string Read96(string rel) => src96 is null ? "" : ReadSource(src96, rel);
     string Text96(string rel) => src96 is null ? "" : File.ReadAllText(Path.Combine(src96, rel));
-    var agent96 = Read96(Path.Combine("DayManager.Api", "Services", "AgentService.cs"));
+    var agent96 = Read96(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
     var models96 = Read96(Path.Combine("DayManager.Api", "Models", "AgentModels.cs"));
-    var brCode96 = Text96(Path.Combine("DayManager.App", "Services", "BeforeReminderService.cs"));
+    var brCode96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "BeforeReminderService.cs"));
     var day96 = new DateOnly(2026, 12, 20);
     var now96 = new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.FromHours(8));
     var schema96 = FriendPrompt.BuildToolSchema();
@@ -9369,8 +9369,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         dayList96.Any(x => x.Id == stepItem96!.Id)
         && (await repo96.GetMonthItemsAsync(new DateOnly(gDay96.Year, gDay96.Month, 1), new DateOnly(gDay96.Year, gDay96.Month, 1).AddMonths(1))).Any(x => x.Id == stepItem96!.Id));
     var qSched196 = await goalTools96.QueryForModelAsync(new AiAction { Op = "query_goals", Id = g196.Id }, gToday96);
+    // 2026-12-31 00:07 跨年跑烟暴露：DayText 对「跨年」的日期写 yyyy-MM-dd（2027-01-01），
+    // 旧断言只写 MM-dd；按 DayText 的跨年口径算期望，别再依赖“明天还在同年”。
+    var gDay96Text = gDay96.Year == gToday96.Year ? gDay96.ToString("MM-dd") : gDay96.ToString("yyyy-MM-dd");
     Check("query_goals 带 id：回喂文本写明「已排到 12-xx 09:00」而不是只说已排",
-        qSched196.Contains("已排到") && qSched196.Contains($"已排到 {gDay96:MM-dd} 09:00"));
+        qSched196.Contains("已排到") && qSched196.Contains($"已排到 {gDay96Text} 09:00"));
 
     // 改期：再 schedule 一次应复用同一条日程（不重复建）
     await goalTools96.ExecuteAsync(new[]
@@ -9495,7 +9498,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && agent96.Contains("await _goals.GetByIdAsync(a.Id.Value, ct) is null")
         && agent96.Contains("or \"set_goal_next_step\" or \"schedule_next_step\" or \"complete_next_step\" or \"delete_goal\"")
         && agent96.Contains("query_goals（可带 keyword）查出真实的 id"));
-    var helpers96 = Read96(Path.Combine("DayManager.Api", "Services", "AgentService.Helpers.cs"));
+    var helpers96 = Read96(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.Helpers.cs"));
     Check("Helpers：IsReadTool 含 query_goals；IsHighImpactDelete 含 delete_goal；RunQueryGoalsAsync 走 GoalTools.QueryForModelAsync",
         helpers96.Contains("IsQueryItems(a) || IsRecallMemory(a) || IsQueryGoals(a)")
         && helpers96.Contains("IsDeleteItem(a) || IsDeleteMemory(a) || IsDeleteGoal(a)")
@@ -9532,36 +9535,36 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && shellCs96.Contains("CurrentItem = ScheduleItem;")
         && shellCs96.Contains("CurrentItem = GoalsItem") && shellCs96.Contains("GoGoals()"));
 
-    var goalsXaml96 = Text96(Path.Combine("DayManager.App", "GoalsPage.xaml"));
+    var goalsXaml96 = Text96(Path.Combine("DayManager.App", "Modules", "Goals", "GoalsPage.xaml"));
     Check("GoalsPage：进行中 / 已达成 / 先放下 三段；路标 / 你在这 / 已走过 / 下一段 / 排到… / 换一段 / 拆小一点 / 做完了 / 编辑 / 重排",
         goalsXaml96.Contains("进行中") && goalsXaml96.Contains("已达成") && goalsXaml96.Contains("先放下")
         && goalsXaml96.Contains("路标") && goalsXaml96.Contains("你在这")
         && goalsXaml96.Contains("已走过") && goalsXaml96.Contains("下一段")
         && goalsXaml96.Contains("排到") && goalsXaml96.Contains("换一段") && goalsXaml96.Contains("拆小一点")
         && goalsXaml96.Contains("做完了") && goalsXaml96.Contains("编辑") && goalsXaml96.Contains("重排"));
-    var goalsVm96 = Text96(Path.Combine("DayManager.App", "ViewModels", "GoalsViewModel.cs"));
+    var goalsVm96 = Text96(Path.Combine("DayManager.App", "Modules", "Goals", "GoalsViewModel.cs"));
     Check("GoalsPage：空态 / 没下一段提示（让 AI 拆一下）/ 新建目标入口都在",
         goalsXaml96.Contains("还没定下一段") && goalsXaml96.Contains("新目标")
         && goalsXaml96.Contains("ActiveEmptyTitle") && goalsVm96.Contains("还没有目标"));
-    var goalEdit96 = Text96(Path.Combine("DayManager.App", "GoalEditPage.xaml"));
+    var goalEdit96 = Text96(Path.Combine("DayManager.App", "Modules", "Goals", "GoalEditPage.xaml"));
     Check("GoalEditPage：名称 / 为什么 / 截止（日期+时刻）/ 路标增删改与上移下移 / 删除目标",
         goalEdit96.Contains("Name, Mode=TwoWay") && goalEdit96.Contains("Why, Mode=TwoWay") && goalEdit96.Contains("DeadlinePicker")
         && goalEdit96.Contains("路标") && goalEdit96.Contains("上移") && goalEdit96.Contains("下移")
         && goalEdit96.Contains("删除这个目标"));
 
-    var main96 = Text96(Path.Combine("DayManager.App", "MainPage.xaml"));
+    var main96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     Check("MainPage 月历：今天清单 ｜ 月历 切换；月历月份标题 / 今天 / 月历网格 / +N；点日期 → 清单、点条目 → 编辑 / 目标 DDL → 目标页",
         main96.Contains("今天清单") && main96.Contains("月历") && main96.Contains("MonthTitle")
         && main96.Contains("CalendarDays") && main96.Contains("MoreText")
         && main96.Contains("OpenCalendarDayCommand") && main96.Contains("OpenCalendarEntryCommand"));
-    var calVm96 = Text96(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Calendar.cs"));
+    var calVm96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Calendar.cs"));
     Check("MainViewModel.Calendar：视图偏好 ui.scheduleView（记住上次视图）；只记视图不记日期；月历取数用 GetMonthItemsAsync + 目标 DDL 用 GoalRepository",
         calVm96.Contains("ui.scheduleView") && calVm96.Contains("ScheduleViewMonth") && calVm96.Contains("ScheduleViewList")
         && calVm96.Contains("GetMonthItemsAsync") && calVm96.Contains("_goals.GetAllAsync") && calVm96.Contains("GoalsRoute"));
-    var paging96 = Text96(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
+    var paging96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
     Check("勾完成下一段日程 → 自动推进目标（_goals.OnItemCompletedAsync）；月历视图下 Load 后刷月历",
         paging96.Contains("_goals.OnItemCompletedAsync(item.Id)")
-        && Text96(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.cs")).Contains("if (IsMonthView)"));
+        && Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs")).Contains("if (IsMonthView)"));
 
     try { File.Delete(db96); } catch { }
 }

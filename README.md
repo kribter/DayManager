@@ -8,11 +8,11 @@ DayManager 是一个以 Windows 为主的个人日程与专注管理应用，使
 
 | 项目 | 职责 |
 | --- | --- |
-| `src/DayManager.App` | MAUI 界面、ViewModel、桌面端生命周期、本地 API 客户端和 Windows 平台集成。项目声明了 `net10.0-android`，在 Windows 上同时构建 `net10.0-windows10.0.19041.0`。 |
-| `src/DayManager.Api` | 本地 ASP.NET Core API、AI 对话与工具、主动开口、文档文本、天气/联网搜索和 HTTP 接口。 |
-| `src/DayManager.Core` | 共享实体、枚举，以及不依赖界面的计划、计时、干预、主动开口、用户画像和 AI 规则。 |
-| `src/DayManager.Data` | EF Core SQLite 数据上下文、迁移、仓储、备份、导出和快照。 |
-| `tools/SmokeTest` | 控制台冒烟测试（1400 余条断言）：Core 规则、Data 仓储（用临时库）以及源码守卫；改完代码跑它做回归。 |
+| `src/DayManager.App` | MAUI 界面、ViewModel、桌面端生命周期、本地 API 客户端和 Windows 平台集成。**按功能模块分目录**：`Modules/<模块>/`（Schedule / Goals / Chat / Time / Timer / Memory / Settings / Plugins / Proactive / Profile / Achievements）、`UI/`（共用控件·消息·主题）、`Infrastructure/`（API 客户端·后端·日志·平台接口）；启动与外壳（`App.xaml*` / `AppShell.xaml*` / `MauiProgram.cs`）在工程根。项目声明了 `net10.0-android`，在 Windows 上同时构建 `net10.0-windows10.0.19041.0`。 |
+| `src/DayManager.Api` | 本地 ASP.NET Core API、AI 对话与工具、主动开口、文档文本、天气和 HTTP 接口。`Program*.cs` 是入口与端点；服务按模块在 `Modules/<模块>/`。 |
+| `src/DayManager.Core` | 共享实体（`Entities/`）、枚举与不依赖界面的业务规则。规则按模块在 `Modules/<模块>/`；跨模块纯工具在 `Common/`。 |
+| `src/DayManager.Data` | EF Core SQLite 数据上下文（根）、迁移（`Migrations/`）、按模块的仓储（`Modules/<模块>/`）、备份与导出（`Infrastructure/` / `Modules/Settings/`）。 |
+| `tools/SmokeTest` | 控制台冒烟测试（2157 条断言）：Core 规则、Data 仓储（用临时库）以及源码守卫；按功能分文件（`Program.cs` 分节 + `Fix*.cs`），改完代码跑它做回归。 |
 | `tools/package.ps1` | 打一份不依赖 SDK 的发布 zip；`tools/kill-locks.ps1` 在构建被文件锁挡住时清进程，`tools/readme.txt` 是给最终用户的安装使用说明。 |
 
 ## 启动与运行流程
@@ -39,13 +39,15 @@ dotnet build src\DayManager.App\DayManager.App.csproj -f net10.0-android
 
 ## 按需求定位代码
 
-- 界面与导航：`src/DayManager.App/` 下的页面（`*.xaml` 和对应代码）、`AppShell.xaml` 与 `ViewModels/`。
-- 桌面或移动平台集成：`src/DayManager.App/Platforms/`。
-- 客户端 HTTP 调用与后端生命周期：`src/DayManager.App/Services/ApiClient*`、`BackendLauncher.cs` 和 `BackendGuard.cs`。
-- HTTP 路由与依赖注入：`src/DayManager.Api/Program.cs` 和 `Program.Endpoints.*.cs`。
-- AI 对话流程与工具：`src/DayManager.Api/Services/AgentService*`、`AgentPromptBuilder.cs` 和 `ItemTools*`。
-- 业务规则：按领域分组在 `src/DayManager.Core/`，包括 `Planning`、`Timing`、`Intervention`、`Proactive`、`Profile` 和 `Ai`。
-- 数据持久化：`src/DayManager.Data/AppDbContext.cs`、`Repositories/` 和 `Migrations/`。
+- **启动与外壳**：`src/DayManager.App/App.xaml*`、`AppShell.xaml*`、`MauiProgram.cs`（工程根）。
+- **界面 / 导航**：页面 + ViewModel + 模块服务都在 `src/DayManager.App/Modules/<模块>/`；共用控件、消息、主题、头像、页框在 `UI/`。模块 = `Schedule`（日程/月历/到点提醒）、`Goals`（目标 + 旧大任务）、`Chat`（对话）、`Time`（时间页）、`Timer`（计时/先做 10 分钟/忘停）、`Memory`（我页/记忆/摘要/蒸馏）、`Settings`、`Plugins`、`Proactive`（旧主动/干预，已停用）、`Profile`（旧画像/日结/容量，已停用）、`Achievements`（做成的，未上线）。
+- **平台集成**（Windows / Android）：`src/DayManager.App/Platforms/`（Windows 托盘 / 通知 / 窗口壳 / 采集器 / 平台 partial 留在这）。
+- **客户端 HTTP 调用与后端生命周期**：`src/DayManager.App/Infrastructure/ApiClient*`、`BackendLauncher.cs` 和 `BackendGuard.cs`。
+- **HTTP 路由与依赖注入**：`src/DayManager.Api/Program.cs` 和 `Program.Endpoints.*.cs`；DTO 在 `Models/`、配置在 `Options/`。
+- **AI 对话流程与工具**：`src/DayManager.Api/Modules/Chat/`（`AgentService*`、`AgentPromptBuilder.cs`、`AiProxy.cs`、`DocumentTextService.cs`）；日程工具 `Modules/Schedule/ItemTools*`、`TitleTidyService.cs`；目标工具 `Modules/Goals/GoalTools.cs`。
+- **业务规则**：`src/DayManager.Core/Modules/<模块>/`；共享领域模型 `Entities/` + `Enums.cs`，跨模块纯工具 `Common/`（`DayClock` / `DayBoundary` / `DurationText` / `CurrentUsageSnapshot`）。
+- **数据持久化**：`src/DayManager.Data/AppDbContext.cs`、`Modules/<模块>/`（仓储 + 快照）、`Migrations/`；跨模块的撤销账本 `Common/ActionLogRepository.cs`；备份 `Infrastructure/DatabaseBackupService.cs`。
+- **源码目录地图（模块 → 文件）+ 重排说明**：`docx/代码/2026-12-30-源码按模块重排.md`（本地记录，不入库）。
 - 设计、交接与验收记录：`docx/` 下根目录的正式文档和 `docx/README.md`。
 
 ## 本地数据与配置

@@ -16,7 +16,7 @@ internal static class Fix20261222Lead
         var src = FindSrc();
         void C(string name, bool ok, string? detail = null) => check(name, ok, detail);
         string Read(string rel) => src is null ? "" : File.ReadAllText(Path.Combine(src, rel));
-        var br = Read(Path.Combine("DayManager.App", "Services", "BeforeReminderService.cs"));
+        var br = Read(Path.Combine("DayManager.App", "Modules", "Schedule", "BeforeReminderService.cs"));
 
         // ---------- P1-C2 ----------
         var sendAt = br.IndexOf("WeakReferenceMessenger.Default.Send(new ItemsChangedMessage())", StringComparison.Ordinal);

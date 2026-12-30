@@ -399,7 +399,7 @@ internal static class Fix20261222ItemUndo
             var srcRoot = FindSrcRoot();
             string Src(string rel) => srcRoot is null ? string.Empty : ReadSource(srcRoot, rel);
 
-            var handlers = Src(Path.Combine("DayManager.Api", "Services", "ItemTools.Handlers.cs"));
+            var handlers = Src(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.Handlers.cs"));
             var inProgIdx = handlers.IndexOf("if (status.Value == ItemStatus.InProgress)", StringComparison.Ordinal);
             var countCallIdx = handlers.IndexOf("_items.EnsureCountingAsync(action.Id.Value, ct)", StringComparison.Ordinal);
             var setCallIdx = handlers.IndexOf("await _items.SetStatusAsync(action.Id.Value, status.Value, action.Reason, ct)", StringComparison.Ordinal);
@@ -410,7 +410,7 @@ internal static class Fix20261222ItemUndo
                 && !handlers.Contains("SetStatusAsync(action.Id.Value, ItemStatus.InProgress"),
                 $"idx={inProgIdx}/{countCallIdx}/{setCallIdx}");
 
-            var actions = Src(Path.Combine("DayManager.App", "Services", "ItemActionService.cs"));
+            var actions = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemActionService.cs"));
             check("12-23 接线 ItemActionService：菜单「开始计时」→ changed = await StartCountingAsync(item) → _items.EnsureCountingAsync(item.Id)；不再走 MarkInProgressOnlyAsync / SetStatusAsync(item, ItemStatus.InProgress)",
                 Regex.IsMatch(actions, "case MenuStartCounting:\\s*changed = await StartCountingAsync\\(item\\);")
                 && actions.Contains("private const string MenuStartCounting = \"开始计时\";")
@@ -427,9 +427,9 @@ internal static class Fix20261222ItemUndo
                 && actions.Contains("if (changed && onChanged is not null)")
                 && actions.Contains("!isContainer && item.Item.Status == ItemStatus.Pending"), null);
 
-            var storeIface = Src(Path.Combine("DayManager.App", "Services", "Data", "IItemStore.cs"));
-            var storeImpl = Src(Path.Combine("DayManager.App", "Services", "Data", "LocalItemStore.cs"));
-            var statusRepo = Src(Path.Combine("DayManager.Data", "Repositories", "ItemRepository.Status.cs"));
+            var storeIface = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "IItemStore.cs"));
+            var storeImpl = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "LocalItemStore.cs"));
+            var statusRepo = Src(Path.Combine("DayManager.Data", "Modules", "Schedule", "ItemRepository.Status.cs"));
             check("12-23 接线 IItemStore / LocalItemStore：新增 EnsureCountingAsync 接口并转发 items.EnsureCountingAsync；旧 MarkInProgressOnlyAsync 保留在仓储/窄接口（只作 12-22 旧口径，不再是计时入口）",
                 storeIface.Contains("Task<Item?> EnsureCountingAsync(Guid id, CancellationToken ct = default);")
                 && Regex.IsMatch(storeImpl,
@@ -542,7 +542,7 @@ internal static class Fix20261222ItemUndo
                 $"oneOk={oneOk.UndoneCount}/{oneOk.Success}; oneConflict={oneConflict.UndoneCount}/{oneConflict.Success}");
 
             // ---- 源码断言：UI 用 result.Ok（= 仓库 UndoResult.Success 口径）判成功 ----
-            var undoCs = Src(Path.Combine("DayManager.App", "ViewModels", "ChatViewModel.Undo.cs"));
+            var undoCs = Src(Path.Combine("DayManager.App", "Modules", "Chat", "ChatViewModel.Undo.cs"));
             var okIdx = undoCs.IndexOf("if (result.Ok)", StringComparison.Ordinal);
             var markIdx = undoCs.IndexOf("bubble.MarkUndone();", StringComparison.Ordinal);
             var markAsyncIdx = undoCs.IndexOf("_chat.MarkUndoneAsync(", StringComparison.Ordinal);
@@ -557,7 +557,7 @@ internal static class Fix20261222ItemUndo
                 && markIdx > okIdx && markIdx < elseConflictIdx
                 && markAsyncIdx > okIdx && markAsyncIdx < elseConflictIdx,
                 $"ok={okIdx}, mark={markIdx}, markAsync={markAsyncIdx}, elseConflict={elseConflictIdx}");
-            var dtoCs = Src(Path.Combine("DayManager.App", "Services", "ApiClientModels.cs"));
+            var dtoCs = Src(Path.Combine("DayManager.App", "Infrastructure", "ApiClientModels.cs"));
             check("P2-3 App 侧 UndoOutcome.Ok = UndoneCount > 0 && !HasConflicts（与仓库 UndoResult.Success 同口径；App DTO 没有 Success 属性，所以 UI 写 result.Ok）",
                 dtoCs.Contains("public bool Ok => UndoneCount > 0 && !HasConflicts;"), null);
 
@@ -686,7 +686,7 @@ internal static class Fix20261222ItemUndo
                 && (await logs.GetUndoableBatchesAsync(100)).Any(x => x.BatchId == freshRet),
                 $"ret={freshRet}; logs={freshLogs.Count}");
 
-            var toolsCs = Src(Path.Combine("DayManager.Api", "Services", "ItemTools.cs"));
+            var toolsCs = Src(Path.Combine("DayManager.Api", "Modules", "Schedule", "ItemTools.cs"));
             check("P2-5b 接线 ItemTools.ExecuteAsync：entries.Count == 0 时 return (outcomes, null)；只有 entries>0 才 LogBatchAsync 并返回其批号",
                 toolsCs.Contains("if (entries.Count == 0)")
                 && Regex.IsMatch(toolsCs, "if \\(entries\\.Count == 0\\)\\s*\\{[^}]*return \\(outcomes, null\\);\\s*\\}")

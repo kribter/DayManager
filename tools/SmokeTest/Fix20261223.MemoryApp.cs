@@ -37,14 +37,14 @@ internal static class Fix20261223MemoryApp
         var shell = T(Path.Combine("DayManager.App", "AppShell.xaml"));
         var shellCs = T(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
         var program = T(Path.Combine("DayManager.App", "MauiProgram.cs"));
-        var plugins = T(Path.Combine("DayManager.App", "PluginsPage.xaml"));
-        var meXaml = T(Path.Combine("DayManager.App", "MePage.xaml"));
-        var meVm = T(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.cs"));
-        var meMem = T(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Memory.cs"));
-        var meLoad = T(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Load.cs"));
-        var meCmd = T(Path.Combine("DayManager.App", "ViewModels", "MeViewModel.Commands.cs"));
-        var apiInternal = T(Path.Combine("DayManager.App", "Services", "ApiClient.Internal.cs"));
-        var daily = T(Path.Combine("DayManager.App", "Services", "DailyMemoryService.cs"));
+        var plugins = T(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml"));
+        var meXaml = T(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
+        var meVm = T(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs"));
+        var meMem = T(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Memory.cs"));
+        var meLoad = T(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
+        var meCmd = T(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Commands.cs"));
+        var apiInternal = T(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.Internal.cs"));
+        var daily = T(Path.Combine("DayManager.App", "Modules", "Memory", "DailyMemoryService.cs"));
 
         // ---------- ① 插件页占位 ----------
         C("A-01 侧栏「插件」入口：NavPlugins / OnNavPlugins / NavPluginsText；排在「我」后、设置前",
@@ -65,7 +65,7 @@ internal static class Fix20261223MemoryApp
             && !shellCs.Contains("NavPluginsText.TextColor = Color.FromArgb"));
 
         C("A-04 插件页占位内容：标题「插件」+「给它的手和眼睛。」+ 空态两句；没有任何按钮 / 装插件字样",
-            Exists(Path.Combine("DayManager.App", "PluginsPage.xaml")) && Exists(Path.Combine("DayManager.App", "PluginsPage.xaml.cs"))
+            Exists(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml")) && Exists(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml.cs"))
             && plugins.Contains("Title=\"插件\"") && plugins.Contains("Text=\"插件\"")
             && plugins.Contains("给它的手和眼睛。")
             && plugins.Contains("还没有插件。")

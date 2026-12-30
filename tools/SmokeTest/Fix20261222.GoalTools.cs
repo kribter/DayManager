@@ -408,7 +408,7 @@ internal static class Fix20261222GoalTools
                 $"cases={failCases.Length} name={failGoalAfter.Name} next={failGoalAfter.NextStep?.Title}");
 
             // 静态兜底：GoalTools.cs 里每个 Fail(...) 调用都必须恰好 3 个参数（用户短句 + 模型原文），不能漏 ModelDetail。
-            var goalToolsSrc = ReadSrc(Path.Combine("DayManager.Api", "Services", "GoalTools.cs"));
+            var goalToolsSrc = ReadSrc(Path.Combine("DayManager.Api", "Modules", "Goals", "GoalTools.cs"));
             var failScan = ScanFailCalls(goalToolsSrc);
             check("P1-F 源码兜底：GoalTools.cs 每个 Fail(...) 调用都是 3 参（op, 用户短句, 模型原文），没有 2 参 / null 原文",
                 goalToolsSrc.Length > 0 && failScan.Calls >= 60 && failScan.Bad.Count == 0,
@@ -742,9 +742,9 @@ internal static class Fix20261222GoalTools
                 return b < 0 ? text[a..] : text[a..b];
             }
 
-            var goalsVm = ReadSrc(Path.Combine("DayManager.App", "ViewModels", "GoalsViewModel.cs"));
-            var itemEdit = ReadSrc(Path.Combine("DayManager.App", "ItemEditPage.xaml.cs"));
-            var paging = ReadSrc(Path.Combine("DayManager.App", "ViewModels", "MainViewModel.Paging.cs"));
+            var goalsVm = ReadSrc(Path.Combine("DayManager.App", "Modules", "Goals", "GoalsViewModel.cs"));
+            var itemEdit = ReadSrc(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml.cs"));
+            var paging = ReadSrc(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
             check("P2-2/N-3 源码定位：App 三个源码文件都读到（FindSrc 正常）",
                 goalsVm.Length > 0 && itemEdit.Length > 0 && paging.Length > 0, $"src={src ?? "(null)"}");
 

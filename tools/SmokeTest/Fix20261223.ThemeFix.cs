@@ -222,8 +222,8 @@ internal static class Fix20261223ThemeFix
         }
 
         // 源码接线：外观选择只走这一条写库路径；失败仍记 crash 日志（不静默吞）。
-        var themeSvc = src is null ? "" : ReadSource(src, Path.Combine("DayManager.App", "Services", "ThemeService.cs"));
-        var appearance = src is null ? "" : ReadSource(src, Path.Combine("DayManager.App", "ViewModels", "SettingsViewModel.Appearance.cs"));
+        var themeSvc = src is null ? "" : ReadSource(src, Path.Combine("DayManager.App", "UI", "ThemeService.cs"));
+        var appearance = src is null ? "" : ReadSource(src, Path.Combine("DayManager.App", "Modules", "Settings", "SettingsViewModel.Appearance.cs"));
         C("T-07 接线：ThemeService.SetAsync 仍经 PolicyRepository.SetAsync(AppTheme, Mode, User) 落库；ApplyThemeAsync 失败仍记「切换界面主题」",
             themeSvc.Contains("await _policy.SetAsync(PolicyKeys.AppTheme, Mode, PolicySource.User)")
             && appearance.Contains("await _theme.SetAsync(mode)")

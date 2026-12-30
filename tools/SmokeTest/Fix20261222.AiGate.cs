@@ -193,7 +193,7 @@ internal static class Fix20261222AiGate
             return;
         }
 
-        var agentSrc = File.ReadAllText(Path.Combine(src, "DayManager.Api", "Services", "AgentService.cs"));
+        var agentSrc = File.ReadAllText(Path.Combine(src, "DayManager.Api", "Modules", "Chat", "AgentService.cs"));
 
         Check("P2-5b Agent 侧：batchId 只取实际返回的 batch（writeBatch / goalBatch），不拿 sharedBatch 顶上",
             agentSrc.Contains("batchId = writeBatch;")

@@ -948,13 +948,13 @@ internal static class Fix20261223Memory
         }
 
         var api = Path.Combine(src, "DayManager.Api");
-        var agent = File.ReadAllText(Path.Combine(api, "Services", "AgentService.cs"));
-        var agentHelpers = File.ReadAllText(Path.Combine(api, "Services", "AgentService.Helpers.cs"));
-        var prompt = File.ReadAllText(Path.Combine(src, "DayManager.Core", "Ai", "FriendPrompt.cs"));
-        var pb = File.ReadAllText(Path.Combine(api, "Services", "AgentPromptBuilder.cs"));
+        var agent = File.ReadAllText(Path.Combine(api, "Modules", "Chat", "AgentService.cs"));
+        var agentHelpers = File.ReadAllText(Path.Combine(api, "Modules", "Chat", "AgentService.Helpers.cs"));
+        var prompt = File.ReadAllText(Path.Combine(src, "DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
+        var pb = File.ReadAllText(Path.Combine(api, "Modules", "Chat", "AgentPromptBuilder.cs"));
         var program = File.ReadAllText(Path.Combine(api, "Program.cs"));
         var endpoints = File.ReadAllText(Path.Combine(api, "Program.Endpoints.Memory.cs"));
-        var memSvc = File.ReadAllText(Path.Combine(api, "Services", "MemoryService.cs"));
+        var memSvc = File.ReadAllText(Path.Combine(api, "Modules", "Memory", "MemoryService.cs"));
 
         C("M-95 提示词：不再写『用户明确说记住才记』；改为自己记 + 三主体 + 摘要块 + 自动想起说明",
             !prompt.Contains("用户明确说「记住…」时才记")
