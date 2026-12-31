@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 把 AI 回复里"模型对自己说的话"剔掉。

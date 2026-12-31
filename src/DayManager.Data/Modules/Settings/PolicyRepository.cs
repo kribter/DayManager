@@ -1,9 +1,10 @@
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Chat;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Settings;
 
 /// <summary>
 /// 干预相关的参数名。

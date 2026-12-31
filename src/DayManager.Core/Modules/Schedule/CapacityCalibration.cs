@@ -1,6 +1,6 @@
 using System;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>某一天「完成任务的实际耗时合计」（分钟）。容量校准的原始样本。</summary>
 public sealed record CapacityDay(DateOnly Day, int ActualMinutes);

@@ -1,8 +1,8 @@
-﻿using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.ViewModels;
+using CommunityToolkit.Mvvm.Messaging;
+using DayManager.App.UI;
+using DayManager.App.UI.Messages;
 
-namespace DayManager.App;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 设置页的后台代码。
@@ -23,7 +23,7 @@ public partial class SettingsPage : ContentPage
         BindingContext = _viewModel = viewModel;
 
         // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
 
         // 换完头像让两个预览圆立刻重画。
         // 头像是画出来的，改了图不会触发属性变化，不叫一次就还是旧的那张。

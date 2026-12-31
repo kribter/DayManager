@@ -1,6 +1,8 @@
-using DayManager.App.ViewModels;
 
-namespace DayManager.App.Messages;
+using DayManager.App.Modules.Chat;
+using DayManager.App.UI.Controls;
+
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 右键菜单「删除这一句」的转送信封。

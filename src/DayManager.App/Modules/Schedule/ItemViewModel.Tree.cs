@@ -1,10 +1,11 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using DayManager.App.Services;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.App.UI;
+using DayManager.Core.Modules.Goals;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// ItemViewModel 的一部分（大任务详情页：缩进、阶段进度、是否可以往里加）。

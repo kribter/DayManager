@@ -2,9 +2,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DayManager.Core.Proactive;
+using DayManager.App.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// ApiClient 的一部分（内部：解析 / 拼 URL / 错误翻译 / 记忆接口）。

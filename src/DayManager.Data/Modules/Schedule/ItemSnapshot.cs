@@ -1,6 +1,7 @@
 using DayManager.Core.Enums;
+using DayManager.Data.Common;
 
-namespace DayManager.Data.Snapshots;
+namespace DayManager.Data.Modules.Schedule;
 
 /// <summary>
 /// 一条记录在某一个时刻的样子（用于撤销与冲突检测）。

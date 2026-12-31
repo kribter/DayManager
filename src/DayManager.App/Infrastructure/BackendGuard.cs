@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// 保证"后端是可用的"，不保证它是怎么变可用的。

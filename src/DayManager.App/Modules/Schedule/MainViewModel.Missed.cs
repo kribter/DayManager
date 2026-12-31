@@ -1,11 +1,12 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// MainViewModel 的一部分：「到点没动」的处理（2026-12-14）。
@@ -88,7 +89,7 @@ public partial class MainViewModel
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("计算到点没动", ex);
+            CrashLogger.Write("计算到点没动", ex);
         }
     }
 
@@ -222,7 +223,7 @@ public partial class MainViewModel
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("从通知打开到点没动", ex);
+            CrashLogger.Write("从通知打开到点没动", ex);
         }
     }
 }

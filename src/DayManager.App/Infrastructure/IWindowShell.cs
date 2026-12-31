@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// 窗口的"去留"控制：把界面藏起来但让程序继续跑。

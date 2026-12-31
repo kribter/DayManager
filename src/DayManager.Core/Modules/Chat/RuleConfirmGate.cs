@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 「记成一条规矩」之前的确认闸门：用户这一轮到底有没有明确同意。

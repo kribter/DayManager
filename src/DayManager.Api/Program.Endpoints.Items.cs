@@ -1,13 +1,14 @@
-using DayManager.Core.Planning;
 using DayManager.Core.Enums;
 ﻿using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.Api;
 
@@ -24,8 +25,8 @@ internal static class ProgramEndpointsItems
     {
         app.MapGet("/api/items", async (
             string? date,
-            DayManager.Data.Repositories.ItemRepository items,
-            DayManager.Data.Repositories.PolicyRepository policy,
+            DayManager.Data.Modules.Schedule.ItemRepository items,
+            DayManager.Data.Modules.Settings.PolicyRepository policy,
             CancellationToken ct) =>
         {
             var hour = await policy.GetDayStartHourAsync(ct);
@@ -41,8 +42,8 @@ internal static class ProgramEndpointsItems
 
         app.MapPost("/api/items", async (
             CreateItemRequest request,
-            DayManager.Data.Repositories.ItemRepository items,
-            DayManager.Data.Repositories.PolicyRepository policy,
+            DayManager.Data.Modules.Schedule.ItemRepository items,
+            DayManager.Data.Modules.Settings.PolicyRepository policy,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title))
@@ -68,8 +69,8 @@ internal static class ProgramEndpointsItems
         // date 可以指定要补到哪一天，不给就是今天。
         app.MapPost("/api/items/ensure-daily", async (
             string? date,
-            DayManager.Data.Repositories.ItemRepository items,
-            DayManager.Data.Repositories.PolicyRepository policy,
+            DayManager.Data.Modules.Schedule.ItemRepository items,
+            DayManager.Data.Modules.Settings.PolicyRepository policy,
             CancellationToken ct) =>
         {
             var hour = await policy.GetDayStartHourAsync(ct);
@@ -91,7 +92,7 @@ internal static class ProgramEndpointsItems
         app.MapPost("/api/items/{id:guid}/daily", async (
             Guid id,
             bool? daily,
-            DayManager.Data.Repositories.ItemRepository items,
+            DayManager.Data.Modules.Schedule.ItemRepository items,
             CancellationToken ct) =>
         {
             var cleared = await items.SetDailyAsync(id, daily ?? true, ct: ct);
@@ -101,7 +102,7 @@ internal static class ProgramEndpointsItems
         app.MapPost("/api/items/{id:guid}/status", async (
             Guid id,
             SetStatusRequest request,
-            DayManager.Data.Repositories.ItemRepository items,
+            DayManager.Data.Modules.Schedule.ItemRepository items,
             CancellationToken ct) =>
         {
             var parsed = EndpointHelpers.ParseStatus(request.Status);
@@ -147,7 +148,7 @@ internal static class ProgramEndpointsItems
 
         app.MapDelete("/api/items/{id:guid}", async (
             Guid id,
-            DayManager.Data.Repositories.ItemRepository items,
+            DayManager.Data.Modules.Schedule.ItemRepository items,
             CancellationToken ct) =>
         {
             await items.SoftDeleteAsync(id, ct);

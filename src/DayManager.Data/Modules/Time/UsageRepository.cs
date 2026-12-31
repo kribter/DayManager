@@ -1,10 +1,12 @@
-﻿using DayManager.Core.Entities;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Time;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Modules.Timer;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Time;
 
 /// <summary>
 /// 设备使用时长的读写与统计。

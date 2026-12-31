@@ -1,17 +1,16 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Proactive;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// SettingsViewModel 的一部分（娱乐超时提醒 + AI 主动开口（都是行为开关））。

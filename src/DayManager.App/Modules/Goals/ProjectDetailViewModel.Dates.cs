@@ -1,15 +1,15 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Modules.Schedule;
+using DayManager.App.UI.Controls;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Modules.Goals;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// ProjectDetailViewModel 的一部分（改目标日期）。
@@ -30,7 +30,7 @@ public partial class ProjectDetailViewModel
     /// "还剩 2 天、底下还有 7 条没做"的那一刻——入口不在这里，等于没有。
     ///
     /// 【为什么面板本身不用再写一遍】
-    /// 用的是 <see cref="Controls.DatePickerSheet"/>，和列表页同一个控件。
+    /// 用的是 <see cref="UI.Controls.DatePickerSheet"/>，和列表页同一个控件。
     /// 各写一遍的话，以后调样式、改措辞要记得改两处，而漏掉一处的表现是
     /// 同一个动作在两个页面长得不一样——不报错，只是不像一个软件。
     /// </summary>

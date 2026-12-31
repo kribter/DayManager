@@ -1,8 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.Core.Intervention;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 从今天还没做完的事里，挑出**这一刻适合被点名的那一件**。

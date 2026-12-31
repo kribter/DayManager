@@ -1,11 +1,14 @@
-using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Proactive;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 「到点没动」的定时检查与通知（2026-12-14）。
@@ -36,7 +39,7 @@ public sealed class MissedStartService : IDisposable
     private readonly DayClock _clock;
     private readonly IInterventionNotifier? _notifier;
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private int _running;
     private bool _disposed;
 
@@ -64,7 +67,7 @@ public sealed class MissedStartService : IDisposable
             return;
         }
 
-        _timer = new Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
+        _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
     }
 
     public async Task CheckAsync()

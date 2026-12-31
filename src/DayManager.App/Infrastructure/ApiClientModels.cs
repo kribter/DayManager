@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>AI 主动开口的结果。Ok=false 不算错误：没说出话来就安静跳过，别弹打扰。</summary>
 public sealed class ProactiveReply

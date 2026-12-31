@@ -1,4 +1,6 @@
-namespace DayManager.App.ViewModels;
+using DayManager.Core.Modules.Schedule;
+
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 「到点没动」处理列表里的一行。

@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.Messaging;
 
-namespace DayManager.App.Messages;
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 日程数据发生了变化，谁在显示今日清单就重新加载一下。

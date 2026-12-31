@@ -1,6 +1,7 @@
 using DayManager.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using DayManager.Data.Modules.Chat;
 
 namespace DayManager.Data;
 

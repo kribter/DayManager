@@ -1,6 +1,6 @@
 using DayManager.Core.Entities;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Timer;
 
 /// <summary>
 /// 一段「还没有 EndAt」的计时段，右端到底该停在哪里。

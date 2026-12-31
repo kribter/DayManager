@@ -3,14 +3,17 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using DayManager.Api.Models;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
+using DayManager.Api.Modules.Goals;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Memory;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Memory;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Chat;
 
 /// <summary>
 /// AgentService 的一部分：调模型的单次调用、解析、只读工具、记忆写入、撤销。
@@ -757,32 +760,8 @@ public partial class AgentService
         }
     }
 
-    /// <summary>从 OpenAI 格式的响应里取出模型说的话（不用强类型反序列化整个响应）。</summary>
-    private static string? ExtractContent(string body)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-
-            if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0)
-            {
-                return null;
-            }
-
-            var message = choices[0].GetProperty("message");
-            if (!message.TryGetProperty("content", out var content))
-            {
-                return null;
-            }
-
-            // 不退回 reasoning_content：把模型的内心独白显示给用户正是旧 bug。
-            return content.ValueKind == JsonValueKind.String ? content.GetString() : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    /// <summary>从 OpenAI 格式的响应里取出模型说的话（统一走 AiProxy.ExtractContent）。</summary>
+    private static string? ExtractContent(string body) => AiProxy.ExtractContent(body);
 
     /// <summary>429 和 5xx 值得重试；400/401/403/503 不值得（503 还代表「没配密钥」）。</summary>
     private static bool IsTransientStatus(int statusCode) => AiProxy.IsTransient(statusCode);

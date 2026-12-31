@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 早晨那句里「这几个最快能开始」的候选。

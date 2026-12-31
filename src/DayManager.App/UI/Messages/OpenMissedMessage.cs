@@ -1,4 +1,6 @@
-namespace DayManager.App.Messages;
+using DayManager.App.Modules.Schedule;
+
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 「到点没动」的通知被点了「去处理」：请日程页把处理列表打开。

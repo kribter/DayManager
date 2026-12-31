@@ -1,15 +1,18 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
 using Microsoft.Maui.Dispatching;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Chat;
+using DayManager.App.Modules.Proactive;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Timer;
 
 /// <summary>
 /// 一轮「先做 10 分钟」。每条开始的任务各有一个实例，互不顶掉。

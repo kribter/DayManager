@@ -1,7 +1,6 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;

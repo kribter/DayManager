@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:DayManager.App.ViewModels"
-             xmlns:controls="clr-namespace:DayManager.App.Controls"
+             xmlns:vm="clr-namespace:DayManager.App.Modules.Goals"
+             xmlns:schedule="clr-namespace:DayManager.App.Modules.Schedule"
+             xmlns:controls="clr-namespace:DayManager.App.UI.Controls"
              xmlns:entities="clr-namespace:DayManager.Core.Entities;assembly=DayManager.Core"
-             x:Class="DayManager.App.ProjectDetailPage"
+             x:Class="DayManager.App.Modules.Goals.ProjectDetailPage"
              x:DataType="vm:ProjectDetailViewModel"
              Shell.NavBarIsVisible="False"
              Title="大任务">
@@ -167,7 +168,7 @@
                     容器行隐藏打勾 / 启动，改显示下级进度和「往里加」；
                     叶子行保持原样。复用同一个模板，不为详情页另造一套。
                 -->
-                <DataTemplate x:DataType="vm:ItemViewModel">
+                <DataTemplate x:DataType="schedule:ItemViewModel">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto"
                           ColumnSpacing="8"
                           Padding="{Binding RowPadding}">

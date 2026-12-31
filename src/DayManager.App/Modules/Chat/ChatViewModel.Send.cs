@@ -1,17 +1,14 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Drawables;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Modules.Chat;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>
 /// ChatViewModel 的一部分（说话（发一条、失败重试、候选））。

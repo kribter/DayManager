@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 把一串子任务摊到截止日之前的每一天。

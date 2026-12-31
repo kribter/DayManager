@@ -1,9 +1,11 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Modules.Time;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Common;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Schedule;
 
 /// <summary>
 /// ItemRepository 的一部分（ItemRepository.Status.cs）。

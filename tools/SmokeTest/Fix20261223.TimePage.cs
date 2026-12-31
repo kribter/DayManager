@@ -11,10 +11,12 @@
 
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Time;
+using DayManager.Data.Modules.Time;
+using DayManager.Data.Modules.Timer;
 
 namespace DayManager.SmokeTest;
 

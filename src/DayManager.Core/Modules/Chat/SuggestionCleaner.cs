@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 收拾 AI 给的"候选回复"（它会显示在输入框上方，点一下就发出去）。

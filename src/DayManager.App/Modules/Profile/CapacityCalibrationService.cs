@@ -1,8 +1,10 @@
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Profile;
 
 /// <summary>
 /// 容量校准的「落地」部分：读策略 / 取样本 / 调 <see cref="CapacityCalibration"/> / 写回策略。

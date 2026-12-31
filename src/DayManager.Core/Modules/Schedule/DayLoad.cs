@@ -1,7 +1,7 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 今天「排不排得下」的判断。

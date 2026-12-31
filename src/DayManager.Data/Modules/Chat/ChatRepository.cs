@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Data.Common;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Chat;
 
 /// <summary>
 /// 对话记录的读写。

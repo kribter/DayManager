@@ -1,4 +1,6 @@
-namespace DayManager.App;
+using DayManager.App.UI;
+
+namespace DayManager.App.Modules.Plugins;
 
 /// <summary>
 /// 插件页（2026-12-23 占位）：目前只有一页空态，没有 ViewModel、没有命令、没有按钮。
@@ -12,6 +14,6 @@ public partial class PluginsPage : ContentPage
         InitializeComponent();
 
         // 和其他页一样：Shell 固定侧边栏会让页面按整窗宽排版，右侧被切掉。
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
     }
 }

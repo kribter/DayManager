@@ -1,11 +1,17 @@
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Proactive;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.Api;
 
@@ -77,30 +83,30 @@ internal static class ProgramEndpointsAi
         app.MapPost("/api/ai/proactive", async Task<IResult> (
             ProactiveRequest request,
             ProactiveService proactive,
-            DayManager.Data.Repositories.PolicyRepository policy,
+            DayManager.Data.Modules.Settings.PolicyRepository policy,
             CancellationToken cancellationToken) =>
         {
-            if (!Enum.TryParse<DayManager.Core.Proactive.ProactiveKind>(
-                    request.Kind, ignoreCase: true, out var kind) || kind == DayManager.Core.Proactive.ProactiveKind.None)
+            if (!Enum.TryParse<DayManager.Core.Modules.Proactive.ProactiveKind>(
+                    request.Kind, ignoreCase: true, out var kind) || kind == DayManager.Core.Modules.Proactive.ProactiveKind.None)
             {
                 return Results.BadRequest(new { error = $"kind 不认识：{request.Kind}" });
             }
 
             var today = request.Today
-                ?? DayManager.Core.Planning.DayBoundary.Resolve(
+                ?? DayManager.Core.Common.DayBoundary.Resolve(
                     DateTimeOffset.Now, await policy.GetDayStartHourAsync(cancellationToken));
 
             // nudge（娱乐干预）才需要现场信息；其余四种场合传 null，
             // 让 SpeakAsync 里的分支自己空着，省得这里替它判断。
-            var nudge = kind == DayManager.Core.Proactive.ProactiveKind.Nudge
-                ? new DayManager.Core.Proactive.NudgeRequest(
+            var nudge = kind == DayManager.Core.Modules.Proactive.ProactiveKind.Nudge
+                ? new DayManager.Core.Modules.Proactive.NudgeRequest(
                     request.AppName ?? string.Empty,
                     request.ContinuousMinutes ?? 0)
                 : null;
 
             // focus（专注到点）同理：只有"他在做哪一件"是后端查不出来的。
-            var focus = kind == DayManager.Core.Proactive.ProactiveKind.Focus
-                ? new DayManager.Core.Proactive.FocusFinishRequest(
+            var focus = kind == DayManager.Core.Modules.Proactive.ProactiveKind.Focus
+                ? new DayManager.Core.Modules.Proactive.FocusFinishRequest(
                     request.FocusTitle ?? string.Empty,
                     request.FocusMinutes ?? 0)
                 : null;
@@ -130,7 +136,7 @@ internal static class ProgramEndpointsAi
         {
             var items = (request.Items ?? new List<TidyTitleItem>())
                 .Where(x => x.Id != Guid.Empty && !string.IsNullOrWhiteSpace(x.Title))
-                .Select(x => new DayManager.Core.Planning.TitleTidyItem(x.Id, x.Title!, x.Notes))
+                .Select(x => new DayManager.Core.Modules.Schedule.TitleTidyItem(x.Id, x.Title!, x.Notes))
                 .ToList();
 
             var outcome = await tidy.SuggestAsync(items, request.Ai, cancellationToken);

@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using DayManager.App.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// 客户端自己把后端拉起来。

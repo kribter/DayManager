@@ -1,9 +1,12 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Profile;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Time;
+using DayManager.Data.Modules.Timer;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Profile;
 
 /// <summary>
 /// 每天结束后，把这一天的客观情况固化到 daily_contexts 一行里。

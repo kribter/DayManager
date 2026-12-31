@@ -1,10 +1,12 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Data.Repositories;
 using DayManager.App.Services;
+using DayManager.App.Modules.Time;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Time;
+using DayManager.Data.Modules.Time;
 
 namespace DayManager.App.Platforms.Windows;
 
@@ -39,7 +41,7 @@ public sealed class WindowsUsageTracker : IUsageTracker, ICurrentUsageSource, ID
     private static readonly TimeSpan IdleThreshold = TimeSpan.FromMinutes(3);
 
     /// <summary>
-    /// 娱乐名单**只有一份**，在 <see cref="DayManager.Core.Intervention.EntertainmentApps"/>。
+    /// 娱乐名单**只有一份**，在 <see cref="DayManager.Core.Modules.Time.EntertainmentApps"/>。
     ///
     /// 【为什么这里原来有一份硬编码的，后来删掉了】
     /// M7 做采集时，名单是为了给"娱乐时长"这个统计数字分类；

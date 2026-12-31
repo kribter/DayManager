@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using DayManager.App.Infrastructure;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 「整理长标题」浮层里的一行：原标题 → AI 建议的「短标题 + 备注」，以及要不要采用。

@@ -1,11 +1,17 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using DayManager.App.Services;
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Achievements;
+using DayManager.App.Modules.Time;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Achievements;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Profile;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Memory;
 
 /// <summary>
 /// 「我」页的 ViewModel：展柜（成就）+ 我是什么样（画像 / 变化）+ 记忆 + 我设过的规矩。

@@ -1,8 +1,10 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Goals;
 
 /// <summary>
 /// 目标（2026-12-20 第二刀）的读写。

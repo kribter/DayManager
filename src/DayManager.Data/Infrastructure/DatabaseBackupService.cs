@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace DayManager.Data.DbBackup;
+namespace DayManager.Data.Infrastructure;
 
 /// <summary>
 /// 每天把数据库复制一份（保留最近 7 份）。

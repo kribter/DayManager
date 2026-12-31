@@ -1,13 +1,9 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using DayManager.App.Drawables;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// SettingsViewModel 的一部分（后台与开机（托盘、自启））。

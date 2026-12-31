@@ -3,7 +3,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Schedule;
 
 /// <summary>
 /// ItemTools 的一部分（set_status / delete_item）。

@@ -1,20 +1,26 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api.Models;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Proactive;
-using DayManager.Core.Profile;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 // 两个命名空间里都有 ChatMessage：Core 那个是数据库实体（Role/Text），
 // Api 这个是发给上游的消息（Role/Content）。这里要的是后者。
 using ChatMessage = DayManager.Api.Models.ChatMessage;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Memory;
+using DayManager.Api.Modules.Profile;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Proactive;
 
 /// <summary>AI 主动开口的结果。</summary>
 /// <param name="Ok">是否拿到了能说的话。</param>

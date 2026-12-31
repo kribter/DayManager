@@ -4,8 +4,9 @@ using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
 using Microsoft.Extensions.Options;
+using DayManager.Api.Modules.Proactive;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Chat;
 
 /// <summary>
 /// 把客户端的聊天请求转发给真正的 AI 供应商。
@@ -225,5 +226,41 @@ public sealed class AiProxy
         }
 
         return statusCode >= 500 && statusCode != StatusCodes.Status503ServiceUnavailable;
+    }
+
+    /// <summary>
+    /// 从 OpenAI 兼容格式的响应体里取出 choices[0].message.content（纯文本）。
+    /// 不退回 reasoning_content，避免把模型的内心独白显示给用户。
+    /// </summary>
+    public static string? ExtractContent(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("choices", out var choices)
+                || choices.ValueKind != JsonValueKind.Array
+                || choices.GetArrayLength() == 0)
+            {
+                return null;
+            }
+
+            if (!choices[0].TryGetProperty("message", out var message)
+                || !message.TryGetProperty("content", out var content)
+                || content.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+
+            return content.GetString();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

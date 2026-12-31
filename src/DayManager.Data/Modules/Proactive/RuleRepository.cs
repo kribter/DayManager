@@ -2,7 +2,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Proactive;
 
 /// <summary>
 /// 用户定的规矩（结构化约束）。

@@ -1,7 +1,8 @@
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Time;
 
-namespace DayManager.Core.Intervention;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 为什么这次不提醒。**"不提"也是一种决定，而且必须说得清是哪一条挡住的。**

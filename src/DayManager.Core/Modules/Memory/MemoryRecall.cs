@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using DayManager.Core.Entities;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Memory;
 
 /// <summary>
 /// 自动想起：每轮用户说一句话，先拿这句话去记忆里找最相关的 2–5 条原文（不是摘要），

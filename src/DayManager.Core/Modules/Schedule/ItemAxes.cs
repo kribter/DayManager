@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Core.Common;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 记录上的判据，收在唯一一处。

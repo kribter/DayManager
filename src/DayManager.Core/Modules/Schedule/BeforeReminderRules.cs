@@ -1,6 +1,6 @@
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 到点提醒这一次检查对某一条该做什么（2026-12-20 第二刀抽出的纯决策）。

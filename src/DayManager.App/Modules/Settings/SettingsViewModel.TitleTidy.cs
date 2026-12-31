@@ -1,11 +1,11 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Schedule;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// SettingsViewModel 的一部分：整理长标题（2026-12-12 走查 #1，12-14 落地）。

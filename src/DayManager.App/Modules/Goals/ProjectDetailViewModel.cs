@@ -2,15 +2,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
-using DayManager.App.Services.Data;
+using DayManager.App.Modules.Schedule;
+using DayManager.App.UI.Messages;
+using DayManager.Data.Modules.Achievements;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 一个大任务的详情页：它下面所有子任务的清单。

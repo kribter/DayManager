@@ -1,7 +1,7 @@
 using System.Globalization;
-using DayManager.Core.Ai;
+using DayManager.Core.Modules.Chat;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Proactive;
 
 /// <summary>
 /// 天气查询：城市名 → 经纬度 → 预报 → 中文一句话。

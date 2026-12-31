@@ -1,8 +1,8 @@
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.ViewModels;
+using DayManager.App.Modules.Chat;
+using DayManager.App.UI.Messages;
 
-namespace DayManager.App.Controls;
+namespace DayManager.App.UI.Controls;
 
 /// <summary>
 /// 把 <see cref="SelectableLabel"/> 接到原生控件的"文字可选"开关和右键菜单上。

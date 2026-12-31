@@ -1,10 +1,12 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Core.Profile;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Profile;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Modules.Timer;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Profile;
 
 /// <summary>
 /// 画像的数据装配：从明细里捞出样本，交给 Core 的纯函数去算。

@@ -3,12 +3,12 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Timer;
 
 /// <summary>
 /// 「先做 10 分钟」的簿记：开一轮、收一轮。

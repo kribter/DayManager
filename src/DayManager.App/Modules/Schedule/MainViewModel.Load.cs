@@ -1,10 +1,11 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// MainViewModel 的一部分（「今天的量」：占时段 / 超载）。
@@ -82,7 +83,7 @@ public partial class MainViewModel
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("计算今天的量", ex);
+            CrashLogger.Write("计算今天的量", ex);
         }
     }
 
@@ -143,7 +144,7 @@ public partial class MainViewModel
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("保存可用时长", ex);
+            CrashLogger.Write("保存可用时长", ex);
         }
 
         UpdateDayLoad();

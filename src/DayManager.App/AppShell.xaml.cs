@@ -1,5 +1,7 @@
-using DayManager.App.Services;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
+using DayManager.App.Modules.Goals;
+using DayManager.App.Modules.Memory;
+using DayManager.App.UI;
 
 namespace DayManager.App;
 

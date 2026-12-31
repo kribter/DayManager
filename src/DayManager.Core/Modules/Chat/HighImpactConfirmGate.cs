@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using DayManager.Core.Entities;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 「高影响操作」（删除任务 / 删除记忆）的确认闸门。

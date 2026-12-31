@@ -1,6 +1,8 @@
-using DayManager.Core.Planning;
 
-namespace DayManager.Core.Ai;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Settings;
+
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 「朋友核心第一刀」的薄上下文提示词（纯文本，不读库、不看系统时钟）。

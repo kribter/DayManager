@@ -1,4 +1,4 @@
-namespace DayManager.Core.Timing;
+namespace DayManager.Core.Modules.Timer;
 
 /// <summary>忘停保护这一刻该做什么。</summary>
 public enum RunawayAction

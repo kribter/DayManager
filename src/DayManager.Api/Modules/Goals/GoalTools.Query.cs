@@ -1,14 +1,16 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Data;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Goals;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Goals;
 
 public sealed partial class GoalTools
 {

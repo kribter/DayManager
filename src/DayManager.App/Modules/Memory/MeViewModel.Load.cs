@@ -1,11 +1,11 @@
-using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
-using DayManager.Core.Planning;
-using DayManager.Core.Profile;
-using DayManager.Data.Repositories;
+﻿using CommunityToolkit.Mvvm.Input;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Time;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Profile;
+using DayManager.Data.Modules.Profile;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Memory;
 
 /// <summary>
 /// MeViewModel 的一部分（装载：画像 / 变化 / 记忆 / 成就 / 规矩）。

@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml;
 // 在 #if 外——Android 构建因此报 CS0246。别名提到外面：两端都认识 Microsoft.Maui.Controls.Window。
 using MauiWindow = Microsoft.Maui.Controls.Window;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.UI;
 
 /// <summary>
 /// 让 Shell 里的页面别比窗口还宽。

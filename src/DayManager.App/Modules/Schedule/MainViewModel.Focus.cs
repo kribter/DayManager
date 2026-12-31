@@ -1,15 +1,13 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Modules.Timer;
+using DayManager.Core.Common;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// MainViewModel 的一部分（「先做 10 分钟」（可同时开多条）以及杂项辅助）。

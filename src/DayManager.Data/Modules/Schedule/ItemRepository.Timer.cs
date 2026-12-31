@@ -1,9 +1,9 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Modules.Timer;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Schedule;
 
 /// <summary>
 /// ItemRepository 的一部分（ItemRepository.Timer.cs）。

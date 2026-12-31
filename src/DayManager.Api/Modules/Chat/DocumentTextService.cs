@@ -4,7 +4,7 @@ using PdfSharpCore.Pdf.Content;
 using PdfSharpCore.Pdf.Content.Objects;
 using PdfSharpCore.Pdf.IO;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Chat;
 
 /// <summary>
 /// 读文件：把用户喂进来的资料（pdf / docx / 纯文本）解析成纯文本，交给 AI 提取关键信息、据此拆任务。

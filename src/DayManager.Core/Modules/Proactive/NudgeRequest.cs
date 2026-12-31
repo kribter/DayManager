@@ -1,4 +1,4 @@
-namespace DayManager.Core.Proactive;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 娱乐干预这一次要说的背景：**他正在哪个应用上、这一段刷了多久**。

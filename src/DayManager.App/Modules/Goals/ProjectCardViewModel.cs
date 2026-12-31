@@ -2,11 +2,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
-using DayManager.Data.Repositories;
+using DayManager.App.UI;
+using DayManager.Data.Modules.Goals;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 列表里的一张项目卡片。
@@ -17,7 +16,7 @@ namespace DayManager.App.ViewModels;
 /// </summary>
 public partial class ProjectCardViewModel : ObservableObject
 {
-    public ProjectCardViewModel(Data.Repositories.ProjectSummary summary, List<DayManager.Core.Entities.Item>? items = null)
+    public ProjectCardViewModel(ProjectSummary summary, List<DayManager.Core.Entities.Item>? items = null)
     {
         Id = summary.Id;
         Name = summary.Name;

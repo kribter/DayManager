@@ -1,10 +1,9 @@
 using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.Core.Common;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Schedule;
 
 /// <summary>
 /// ItemTools 的一部分（update_item：部分字段更新；不给的字段保持原样）。

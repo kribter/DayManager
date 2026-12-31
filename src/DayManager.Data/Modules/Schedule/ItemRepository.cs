@@ -1,9 +1,8 @@
-﻿using DayManager.Core.Entities;
+using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Schedule;
 
 /// <summary>
 /// 日程的读写封装。

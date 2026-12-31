@@ -1,13 +1,16 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Goals;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// MainViewModel 的一部分（日程页的「月历」视图，2026-12-20 第二刀 A）。

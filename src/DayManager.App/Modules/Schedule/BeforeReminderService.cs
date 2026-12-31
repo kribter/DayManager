@@ -1,15 +1,22 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services.Data;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
 using Microsoft.Extensions.DependencyInjection;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Goals;
+using DayManager.App.Modules.Proactive;
+using DayManager.App.Modules.Timer;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 到点提醒：只保留「有时间的条目，日程前 10 分钟」这一支（2026-12-19「朋友核心第一刀」）。
@@ -67,7 +74,7 @@ public sealed class BeforeReminderService : IDisposable
     private readonly IInterventionNotifier? _notifier;
     private readonly RuleRepository? _rules;
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private int _running;
     private bool _disposed;
 
@@ -109,7 +116,7 @@ public sealed class BeforeReminderService : IDisposable
             CrashLogger.Write("到点提醒初始化通知失败", ex);
         }
 
-        _timer = new Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
+        _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
     }
 
     /// <summary>检查一次（公开是为了方便测试 / 手动触发；定时器也走这里）。</summary>

@@ -1,6 +1,7 @@
 using System.Text.Json;
+using DayManager.App.Infrastructure;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 读取本地种子配置文件（<c>data/client.json</c>），给客户端补上后端地址和 token。

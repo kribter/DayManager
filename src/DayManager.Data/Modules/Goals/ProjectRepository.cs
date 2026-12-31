@@ -1,9 +1,10 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Goals;
 
 /// <summary>
 /// 项目（两级结构里的上层）的读写。

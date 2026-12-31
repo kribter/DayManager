@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Data.Snapshots;
+namespace DayManager.Data.Modules.Memory;
 
 /// <summary>
 /// 一条记忆在某个时刻的样子（留痕 + 撤销 + 冲突检测用，2026-12-22 留痕与撤销设计稿）。

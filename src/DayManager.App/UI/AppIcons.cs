@@ -1,4 +1,4 @@
-namespace DayManager.App;
+namespace DayManager.App.UI;
 
 /// <summary>
 /// Windows 自带图标字体（Segoe MDL2 Assets / Segoe Fluent Icons）的字符码。

@@ -1,4 +1,4 @@
-namespace DayManager.Core.Profile;
+namespace DayManager.Core.Modules.Profile;
 
 /// <summary>
 /// 画像的计算。全部是纯函数：进数据，出指标，不碰数据库、不读时钟。

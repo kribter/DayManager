@@ -1,4 +1,4 @@
-namespace DayManager.App.Messages;
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// AI 主动说了一句话（已经写进对话记录）。

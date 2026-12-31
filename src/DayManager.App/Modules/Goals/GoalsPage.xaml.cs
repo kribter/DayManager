@@ -1,6 +1,8 @@
-﻿using DayManager.App.ViewModels;
 
-namespace DayManager.App;
+using DayManager.App.UI;
+using DayManager.App.UI.Messages;
+
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 目标页的后台代码：只做三件事——把 ViewModel 接上、装侧边栏宽度补偿、每次出现重读。
@@ -20,7 +22,7 @@ public partial class GoalsPage : ContentPage
         BindingContext = _viewModel = viewModel;
 
         // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
     }
 
     protected override async void OnAppearing()

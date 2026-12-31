@@ -1,4 +1,6 @@
-namespace DayManager.App.Services;
+using DayManager.App.Modules.Schedule;
+
+namespace DayManager.App.UI;
 
 /// <summary>
 /// 在 C# 里取颜色的统一入口。

@@ -1,9 +1,10 @@
 using System.Globalization;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Memory;
 
 /// <summary>
 /// 每天第一次打开时，让后端整理一次昨天的对话（记忆蒸馏）——一天只跑一次。

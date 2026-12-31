@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Achievements;
 
 /// <summary>
 /// 成就凭证的本地存放。

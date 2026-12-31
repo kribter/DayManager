@@ -1,8 +1,10 @@
 using System.Text.Json;
 using DayManager.Api.Models;
-using DayManager.Core.Planning;
+using DayManager.Api.Modules.Chat;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Schedule;
 
 /// <summary>整理长标题的结果。</summary>
 public sealed record TitleTidyOutcome(bool Ok, string? Error, List<TitleTidyProposal> Proposals);
@@ -112,38 +114,21 @@ public sealed class TitleTidyService
 
     private static List<TitleTidyEntry>? TryParse(string body)
     {
-        if (string.IsNullOrWhiteSpace(body))
+        var content = AiProxy.ExtractContent(body);
+        if (string.IsNullOrWhiteSpace(content))
         {
             return null;
         }
 
         try
         {
-            using var doc = JsonDocument.Parse(body);
-
-            // 上游包一层 choices[0].message.content，content 里才是那个 JSON。
-            if (doc.RootElement.TryGetProperty("choices", out var choices) &&
-                choices.ValueKind == JsonValueKind.Array &&
-                choices.GetArrayLength() > 0)
-            {
-                var content = choices[0]
-                    .GetProperty("message")
-                    .GetProperty("content")
-                    .GetString();
-
-                if (!string.IsNullOrWhiteSpace(content))
-                {
-                    return JsonSerializer.Deserialize<TitleTidyEnvelope>(
-                        content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })?.Proposals;
-                }
-            }
+            return JsonSerializer.Deserialize<TitleTidyEnvelope>(
+                content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })?.Proposals;
         }
         catch (JsonException)
         {
             return null;
         }
-
-        return null;
     }
 
     private sealed class TitleTidyEnvelope

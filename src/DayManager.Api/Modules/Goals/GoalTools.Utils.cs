@@ -1,14 +1,10 @@
-﻿using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using DayManager.Api.Models;
+using DayManager.Core.Common;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Data;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Goals;
 
 public sealed partial class GoalTools
 {
@@ -102,109 +98,11 @@ public sealed partial class GoalTools
         return false;
     }
 
-    // ---- 日期 / 时刻：和 ItemTools.Utils 同一套认法（复制，不动 ItemTools） ----
+    // ---- 日期 / 时刻：统一走 Core.Common.SpokenDateTime ----
 
-    private static DateOnly? ParseDate(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
+    private static DateOnly? ParseDate(string? text) => SpokenDateTime.ParseDate(text);
 
-        // 明确指定格式，避免把 "2026/10/27" 和 "10-27-2026" 混着解析出不同结果。
-        return DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
-            out var d)
-            ? d
-            : null;
-    }
-
-    private static TimeSpan? ParseTime(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var raw = text.Trim();
-
-        if (TimeSpan.TryParseExact(raw, new[] { "HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss" },
-                CultureInfo.InvariantCulture, out var exact))
-        {
-            return exact >= TimeSpan.Zero && exact < TimeSpan.FromDays(1) ? exact : null;
-        }
-
-        if (TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var loose))
-        {
-            if (loose >= TimeSpan.Zero && loose < TimeSpan.FromDays(1))
-            {
-                return loose;
-            }
-        }
-
-        // 最后试中文口语："下午三点" "晚上十点半" "3点15"。
-        return ParseSpokenTime(raw);
-    }
-
-    private static TimeSpan? ParseSpokenTime(string text)
-    {
-        var hourMatch = Regex.Match(text, @"(\d{1,2}|[一二三四五六七八九十两]+)\s*[点时]");
-        if (!hourMatch.Success)
-        {
-            return null;
-        }
-
-        var hourText = hourMatch.Groups[1].Value;
-        var hour = int.TryParse(hourText, out var n) ? n : SpokenNumber(hourText);
-        if (hour is < 0 or > 23)
-        {
-            return null;
-        }
-
-        var tail = text[(hourMatch.Index + hourMatch.Length)..];
-        var minute = 0;
-
-        if (tail.Contains('半'))
-        {
-            minute = 30;
-        }
-        else if (tail.Contains("一刻"))
-        {
-            minute = 15;
-        }
-        else
-        {
-            var minuteMatch = Regex.Match(tail, @"(\d{1,2})\s*分");
-            if (minuteMatch.Success)
-            {
-                minute = int.Parse(minuteMatch.Groups[1].Value);
-            }
-        }
-
-        foreach (var (word, shift) in MeridiemWords)
-        {
-            if (shift > 0 && hour < 12 && text.Contains(word))
-            {
-                hour += shift;
-                break;
-            }
-        }
-
-        return hour > 23 || minute > 59 ? null : new TimeSpan(hour, minute, 0);
-    }
-
-    private static readonly (string Word, int Shift)[] MeridiemWords =
-    {
-        ("下午", 12), ("傍晚", 12), ("晚上", 12), ("夜里", 12), ("半夜", 0),
-        ("中午", 0), ("上午", 0), ("早上", 0), ("凌晨", 0)
-    };
-
-    private static int SpokenNumber(string text) => text switch
-    {
-        "一" => 1, "两" => 2, "二" => 2, "三" => 3, "四" => 4, "五" => 5,
-        "六" => 6, "七" => 7, "八" => 8, "九" => 9, "十" => 10,
-        "十一" => 11, "十二" => 12,
-        _ => -1
-    };
+    private static TimeSpan? ParseTime(string? text) => SpokenDateTime.ParseTime(text);
 
     // ---- 结果拼装 ----
 

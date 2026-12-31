@@ -1,11 +1,15 @@
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Memory;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.Api;
 
@@ -21,7 +25,7 @@ internal static class ProgramEndpointsMemory
     public static void MapMemoryEndpoints(this WebApplication app)
     {
         app.MapGet("/api/memories", async (
-            DayManager.Data.Repositories.MemoryRepository memories,
+            DayManager.Data.Modules.Memory.MemoryRepository memories,
             CancellationToken ct) =>
         {
             return Results.Ok(await memories.GetAllAsync(ct));
@@ -30,7 +34,7 @@ internal static class ProgramEndpointsMemory
         app.MapPut("/api/memories/{id:guid}", async (
             Guid id,
             UpdateMemoryRequest request,
-            DayManager.Data.Repositories.MemoryRepository memories,
+            DayManager.Data.Modules.Memory.MemoryRepository memories,
             CancellationToken ct) =>
         {
             var ok = await memories.UpdateAsync(id, request.Content ?? string.Empty, request.Reason ?? string.Empty, ct: ct);
@@ -39,7 +43,7 @@ internal static class ProgramEndpointsMemory
 
         app.MapDelete("/api/memories/{id:guid}", async (
             Guid id,
-            DayManager.Data.Repositories.MemoryRepository memories,
+            DayManager.Data.Modules.Memory.MemoryRepository memories,
             CancellationToken ct) =>
         {
             var ok = await memories.DeleteAsync(id, ct);
@@ -84,11 +88,11 @@ internal static class ProgramEndpointsMemory
         app.MapPost("/api/memories/distill", async (
             DistillRequest request,
             MemoryService memoryService,
-            DayManager.Data.Repositories.PolicyRepository policy,
+            DayManager.Data.Modules.Settings.PolicyRepository policy,
             CancellationToken ct) =>
         {
             var count = Math.Clamp(request.Days ?? 1, 1, 7);
-            var today = DayManager.Core.Planning.DayBoundary.Resolve(
+            var today = DayManager.Core.Common.DayBoundary.Resolve(
                 DateTimeOffset.Now, await policy.GetDayStartHourAsync(ct));
             var total = 0;
             var anyFailed = false;

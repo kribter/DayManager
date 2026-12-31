@@ -1,6 +1,7 @@
-using DayManager.App.ViewModels;
 
-namespace DayManager.App;
+using DayManager.App.UI;
+
+namespace DayManager.App.Modules.Time;
 
 /// <summary>
 /// 时间页的后台代码（2026-12-23 轻做：今天 / 这周 两档）。
@@ -26,7 +27,7 @@ public partial class TimePage : ContentPage
 
         BindingContext = _viewModel = viewModel;
 
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
     }
 
     protected override async void OnAppearing()

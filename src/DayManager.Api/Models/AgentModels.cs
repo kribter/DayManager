@@ -1,4 +1,8 @@
 using System.Text.Json.Serialization;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Memory;
 
 namespace DayManager.Api.Models;
 

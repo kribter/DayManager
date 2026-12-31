@@ -1,10 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.Core.Modules.Achievements;
+using DayManager.Data.Modules.Achievements;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// MainViewModel 的一部分（勾完成时的成就候选）。

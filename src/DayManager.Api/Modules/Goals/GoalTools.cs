@@ -1,13 +1,16 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Goals;
 
 /// <summary>
 /// 目标（2026-12-20 第二刀）的 AI 工具：读目标 + 7 个写工具。
@@ -44,8 +47,13 @@ namespace DayManager.Api.Services;
 /// 这一刀约定不改 ItemTools，所以把同一套认法（yyyy-MM-dd + HH:mm + 中文口语时刻）抄了一份，
 /// 保证「目标 DDL 的时刻」和「日程的时刻」认得一样多。将来合并时抽到 Core 即可。
 /// </summary>
-public sealed partial class GoalTools
+public sealed partial class GoalTools : IToolHandler
 {
+    public string ModuleName => "goals";
+
+    public bool CanHandle(string op) => op?.Trim().ToLowerInvariant() is
+        "create_goal" or "update_goal" or "set_goal_milestones" or "set_goal_next_step"
+        or "schedule_next_step" or "complete_next_step" or "delete_goal";
     private const int MaxNameLength = 200;
     private const int MaxWhyLength = 2000;
     private const int MaxMilestoneTitleLength = 100;

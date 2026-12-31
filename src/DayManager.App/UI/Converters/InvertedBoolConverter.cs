@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace DayManager.App.Converters;
+namespace DayManager.App.UI.Converters;
 
 /// <summary>
 /// 把 true 变 false、false 变 true。

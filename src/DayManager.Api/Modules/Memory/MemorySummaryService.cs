@@ -1,10 +1,12 @@
 using System.Text.Json;
 using DayManager.Api.Models;
-using DayManager.Core.Ai;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
+using DayManager.Api.Modules.Chat;
+using DayManager.Core.Modules.Memory;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Memory;
 
 /// <summary>
 /// 「它现在眼里的你」：从记忆条目提炼的 200–300 字只读摘要（2026-12-21 记忆系统设计稿 §4.1）。
@@ -129,31 +131,6 @@ public sealed class MemorySummaryService
         await _policy.SetAsync(PolicyKeys.AiMemorySummarySignature, signature, PolicySource.Ai, "生成摘要时的条目签名", ct);
     }
 
-    /// <summary>从 OpenAI 格式响应里取 content（同 AgentService / MemoryService 的做法）。</summary>
-    private static string? ExtractContent(string body)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (!doc.RootElement.TryGetProperty("choices", out var choices)
-                || choices.ValueKind != JsonValueKind.Array
-                || choices.GetArrayLength() == 0)
-            {
-                return null;
-            }
-
-            if (!choices[0].TryGetProperty("message", out var message)
-                || !message.TryGetProperty("content", out var content)
-                || content.ValueKind != JsonValueKind.String)
-            {
-                return null;
-            }
-
-            return content.GetString();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    /// <summary>从 OpenAI 格式响应里取 content（统一走 AiProxy.ExtractContent）。</summary>
+    private static string? ExtractContent(string body) => AiProxy.ExtractContent(body);
 }

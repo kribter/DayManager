@@ -1,8 +1,9 @@
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Timer;
 
 /// <summary>
 /// 任务计时段的读取。写不在这里——见下面那条说明。

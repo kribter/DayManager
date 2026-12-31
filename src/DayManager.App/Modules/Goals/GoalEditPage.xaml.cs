@@ -1,11 +1,12 @@
-using DayManager.App.ViewModels;
 
 #if WINDOWS
 using WinCalendarDateChangedEventArgs = Microsoft.UI.Xaml.Controls.CalendarDatePickerDateChangedEventArgs;
 using WinCalendarDatePicker = Microsoft.UI.Xaml.Controls.CalendarDatePicker;
 #endif
 
-namespace DayManager.App;
+using DayManager.App.Modules.Schedule;
+
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 新建 / 编辑目标弹窗的后台代码。

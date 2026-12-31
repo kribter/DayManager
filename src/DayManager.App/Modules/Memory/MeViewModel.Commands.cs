@@ -1,10 +1,11 @@
-using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
+﻿using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Memory;
 
 /// <summary>
 /// MeViewModel 的一部分（命令：添/改/删记忆、凭证、改日期、删成就、停用/删规矩）。

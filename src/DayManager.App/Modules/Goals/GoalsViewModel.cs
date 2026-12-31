@@ -1,16 +1,17 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
-using DayManager.App.Services.Data;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Modules.Chat;
+using DayManager.App.Modules.Schedule;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 目标页的大脑：进行中 / 已达成 / 先放下三堆卡片，以及卡片上所有动作。

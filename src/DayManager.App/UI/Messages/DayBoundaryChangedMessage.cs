@@ -1,4 +1,4 @@
-namespace DayManager.App.Messages;
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 「一天从几点开始」变了（设置页保存日界之后发出来）。

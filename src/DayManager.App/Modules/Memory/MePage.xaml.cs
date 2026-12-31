@@ -1,6 +1,8 @@
-using DayManager.App.ViewModels;
 
-namespace DayManager.App;
+using DayManager.App.Modules.Time;
+using DayManager.App.UI;
+
+namespace DayManager.App.Modules.Memory;
 
 /// <summary>
 /// 「我」页：做成的（成就）+ 我是什么样（画像 / 变化）+ 记忆 + 我设过的规矩。
@@ -18,7 +20,7 @@ public partial class MePage : ContentPage
         BindingContext = viewModel;
 
         // 和其余五页一样：Shell 固定侧边栏会让页面按整窗宽排版，右侧被切掉。
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
     }
 
     protected override async void OnAppearing()

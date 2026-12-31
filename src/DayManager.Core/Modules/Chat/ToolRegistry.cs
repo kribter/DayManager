@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>工具落在权限四层的哪一层（读 / 日常写（可撤）/ 高影响（默认关 + 每次确认））。</summary>
 public enum ToolAccess

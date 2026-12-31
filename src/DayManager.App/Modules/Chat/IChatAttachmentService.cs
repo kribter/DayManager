@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>往对话里附的一张图片（原始字节 + MIME 类型；模型支持 JPEG / PNG / GIF / WebP）。</summary>
 public sealed record ChatImageAttachment(byte[] Bytes, string MimeType);

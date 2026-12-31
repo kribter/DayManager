@@ -1,9 +1,10 @@
 using System.Text.RegularExpressions;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Schedule;
 
 namespace DayManager.SmokeTest;
 

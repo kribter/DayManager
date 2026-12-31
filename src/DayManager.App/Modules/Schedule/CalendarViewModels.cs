@@ -1,10 +1,10 @@
-using System.Globalization;
-using DayManager.App.Services;
+﻿using System.Globalization;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.App.UI;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 月历格子里的一条可点条目：一条事项，或一个 Active 目标的 DDL。

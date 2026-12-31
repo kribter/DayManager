@@ -1,17 +1,19 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Drawables;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Settings;
+using DayManager.App.UI;
+using DayManager.App.UI.Drawables;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Proactive;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>
 /// 对话页的大脑。这是整个软件的核心界面。

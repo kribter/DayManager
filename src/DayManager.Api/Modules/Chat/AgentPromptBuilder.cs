@@ -1,9 +1,10 @@
 using System.Threading;
 using System.Threading.Tasks;
-using DayManager.Core.Ai;
-using DayManager.Data.Repositories;
+using DayManager.Api.Modules.Memory;
+using DayManager.Core.Modules.Chat;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Chat;
 
 /// <summary>
 /// 读设置（人设 / 日界 / 记忆摘要）→ 交给 Core 的 <see cref="FriendPrompt"/> 拼薄提示词。

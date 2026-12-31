@@ -1,8 +1,9 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Modules.Time;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Time;
 
 /// <summary>
 /// 每个应用算什么（娱乐 / 工作 / 没标记）的读写。
@@ -11,7 +12,7 @@ namespace DayManager.Data.Repositories;
 /// 库里只有"用户手动标过的"那些。一个刚装上的游戏在库里没有任何行，
 /// 而它恰恰是最该被拦的东西——用户不会先去设置页登记一遍再开始玩。
 /// 所以判定顺序是：库里有明确标记就用它，没有就问内置名单，都没有就不干预。
-/// 这份名单放在 <see cref="DayManager.Core.Intervention.EntertainmentApps"/>，
+/// 这份名单放在 <see cref="DayManager.Core.Modules.Time.EntertainmentApps"/>，
 /// 和判定器在一起，方便被冒烟测试直接验证。
 /// </summary>
 public class AppRuleRepository

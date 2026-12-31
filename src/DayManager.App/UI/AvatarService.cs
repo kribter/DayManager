@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Graphics.Platform;
 using Microsoft.Maui.Storage;
@@ -7,8 +6,10 @@ using Microsoft.Maui.Storage;
 // IImage 在两个命名空间里都有（MAUI 控件层也有一个同名的），不写全名会编译不过。
 // 这里要的是绘图那一层的：它能 Downsize、能被画到 canvas 上。
 using GraphicsImage = Microsoft.Maui.Graphics.IImage;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI.Messages;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.UI;
 
 /// <summary>
 /// 谈话两边的头像：AI 那个，和你自己那个。两个槽，一套做法。

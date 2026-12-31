@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 重复规则的展开：判断某一天是否应该出现实例。

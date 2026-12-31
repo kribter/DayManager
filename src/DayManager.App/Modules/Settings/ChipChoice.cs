@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 一排 chip 里的一个选项（文字 + 值 + 是否选中）。

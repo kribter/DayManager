@@ -1,6 +1,6 @@
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Memory;
 
 /// <summary>
 /// 记忆三主体的「对外说法」：给模型看的 key、给用户看的分组标题、解析模型/用户写的词。

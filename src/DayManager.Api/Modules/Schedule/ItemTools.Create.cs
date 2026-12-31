@@ -1,10 +1,10 @@
 using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Schedule;
 
 /// <summary>
 /// ItemTools 的一部分（create_item：与编辑弹窗等价的新建，不含项目 / 阶段 / 计时）。

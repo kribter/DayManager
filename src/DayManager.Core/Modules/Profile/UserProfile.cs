@@ -1,4 +1,4 @@
-namespace DayManager.Core.Profile;
+namespace DayManager.Core.Modules.Profile;
 
 /// <summary>
 /// 一条任务的实测样本。

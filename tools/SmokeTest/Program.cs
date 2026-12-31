@@ -1,20 +1,10 @@
 // 临时冒烟测试：验证 ItemRepository 的核心逻辑是否按预期工作。
 // 刻意用一个独立的临时数据库文件，不碰用户真实的数据。
 
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Core.Profile;
-using DayManager.Core.Timing;
 using DayManager.Api.Models;
-using DayManager.Api.Services;
 using DayManager.Data;
-using DayManager.Data.Export;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,6 +12,34 @@ using Microsoft.EntityFrameworkCore;
 using DayManager.SmokeTest;
 // Api.Models 也有一个 ChatMessage（请求里的消息，Content 字段）；这里默认的 ChatMessage 是落库的对话记录（Text）。
 using ChatMessage = DayManager.Core.Entities.ChatMessage;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Goals;
+using DayManager.Api.Modules.Memory;
+using DayManager.Api.Modules.Proactive;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Achievements;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Goals;
+using DayManager.Core.Modules.Memory;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Profile;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Core.Modules.Settings;
+using DayManager.Core.Modules.Time;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Common;
+using DayManager.Data.Infrastructure;
+using DayManager.Data.Modules.Achievements;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Profile;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
+using DayManager.Data.Modules.Timer;
 
 var dbFile = Path.Combine(Path.GetTempPath(), $"dm-smoke-{Guid.NewGuid():N}.db");
 var factory = new TestFactory(dbFile);
@@ -1850,13 +1868,13 @@ Console.WriteLine("=== 22. 一天的边界（跨午夜连续使用时不能把�
         (end - start).TotalHours == 24 && start.Hour == 4 && end.Hour == 4);
 
     // DayClock：一个进程里只有一个"今天"的答案。
-    var clock = new DayManager.Core.Planning.DayClock();
+    var clock = new DayManager.Core.Common.DayClock();
     Check("DayClock 默认 0 点", clock.StartHour == 0);
     clock.Set(4);
     Check("DayClock 记住设置，越界会被收进默认",
         clock.StartHour == 4 && clock.RangeOf(new DateOnly(2026, 11, 1)).Start.Hour == 4);
     clock.Set(9);
-    Check("DayClock 不接受 0–6 之外的值", clock.StartHour == DayManager.Core.Planning.DayBoundary.DefaultStartHour);
+    Check("DayClock 不接受 0–6 之外的值", clock.StartHour == DayManager.Core.Common.DayBoundary.DefaultStartHour);
 }
 
 // ============================================================
@@ -3324,7 +3342,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("AgentService 不再注入 ProjectRepository（聚合仍在仓储与 DI，供大任务页/测试用）",
         !agent37.Contains("ProjectRepository _projects") && !agent37.Contains("_projects")
         && !agent37.Contains("ProjectRepository projects,")
-        && prog37.Contains("AddSingleton<DayManager.Data.Repositories.ProjectRepository>()"));
+        && prog37.Contains("AddSingleton<DayManager.Data.Modules.Goals.ProjectRepository>()"));
     Check("ChatAsync 不再取项目/任务、不再喂进系统提示词",
         !agent37.Contains("GetAllWithItemsAsync") && !agent37.Contains("projectGroups")
         && !agent37.Contains("stages, projectGroups, ct)"));
@@ -3902,7 +3920,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     {
         await db45.Database.EnsureCreatedAsync();
     }
-    var memRepo45 = new DayManager.Data.Repositories.MemoryRepository(factory45);
+    var memRepo45 = new DayManager.Data.Modules.Memory.MemoryRepository(factory45);
 
     var mem45 = await memRepo45.AddAsync("目标是 X 考试", "他亲口说的");
     Check("落一条记忆，能取回来",
@@ -4107,14 +4125,14 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("提示词不再提「给自己记委托」（无该工具）", !prompt48b.Contains("不能自己给自己记委托")
         && !friend48.Contains("promise"));
     Check("坏 JSON 能捞出 reply（带键）",
-        DayManager.Core.Ai.ReplySalvage.Salvage("{\"think\":\"x\",\"reply\":\"眼下 AI 芯片没人能追\",\"actions\":[]}") == "眼下 AI 芯片没人能追");
+        DayManager.Core.Modules.Chat.ReplySalvage.Salvage("{\"think\":\"x\",\"reply\":\"眼下 AI 芯片没人能追\",\"actions\":[]}") == "眼下 AI 芯片没人能追");
     Check("坏 JSON 能捞出 reply（键全丢、裸写）",
-        DayManager.Core.Ai.ReplySalvage.Salvage("{别装专家说点实话。\",眼下 AI 芯片没人能追。\",}") == "眼下 AI 芯片没人能追。");
+        DayManager.Core.Modules.Chat.ReplySalvage.Salvage("{别装专家说点实话。\",眼下 AI 芯片没人能追。\",}") == "眼下 AI 芯片没人能追。");
     Check("捞不到 reply 返回 null（交给上层兜底）",
-        DayManager.Core.Ai.ReplySalvage.Salvage("随便一段话") == null);
+        DayManager.Core.Modules.Chat.ReplySalvage.Salvage("随便一段话") == null);
 
-    Check("天气代码 0 映射成「晴」", DayManager.Core.Ai.WeatherText.MapCode(0) == "晴");
-    var wf = DayManager.Core.Ai.WeatherText.FormatForecast(
+    Check("天气代码 0 映射成「晴」", DayManager.Core.Modules.Chat.WeatherText.MapCode(0) == "晴");
+    var wf = DayManager.Core.Modules.Chat.WeatherText.FormatForecast(
         "{\"current\":{\"temperature_2m\":7.0,\"weather_code\":1},\"daily\":{\"temperature_2m_max\":[7.0],\"temperature_2m_min\":[-4.0],\"weather_code\":[1]}}",
         "北京");
     Check("天气预报拼出中文一句话",
@@ -4825,7 +4843,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var repo61 = new ItemRepository(factory61);
     await repo61.AddToDayAsync("备份验证用的一条", DateOnly.FromDateTime(DateTime.Now));
 
-    var backup61 = new DayManager.Data.DbBackup.DatabaseBackupService(dbPath61);
+    var backup61 = new DayManager.Data.Infrastructure.DatabaseBackupService(dbPath61);
     var day61 = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(8));
 
     var made61 = backup61.BackupIfNeeded(day61);
@@ -4860,7 +4878,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         .OrderBy(x => x, StringComparer.Ordinal)
         .ToList();
 
-    Check("老备份只留最近 7 份", left61.Count == DayManager.Data.DbBackup.DatabaseBackupService.KeepCount,
+    Check("老备份只留最近 7 份", left61.Count == DayManager.Data.Infrastructure.DatabaseBackupService.KeepCount,
         $"剩下 {left61.Count} 份");
     Check("丢掉的是最旧的那几份（不是随机删）",
         !left61.Contains("daymanager-20250101.db") && left61.Contains("daymanager-20250109.db"),
@@ -5397,7 +5415,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("两栏宽度跟着绑定值走", mainXaml68.Contains("Width=\"{Binding LeftColumnWidth}\""));
     Check("分隔条上有拖动手势", mainXaml68.Contains("PanGestureRecognizer"));
 
-    var mainVm68 = Read68(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
+    var mainVm68 = ReadSource(src68!, Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
     Check("拖动比例被收进 0.2–0.8（不让一栏被拖没）",
         mainVm68.Contains("Math.Clamp(ratio, 0.2, 0.8)"));
     Check("比例存进 Preferences（重启恢复）",
@@ -5649,11 +5667,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read72(string rel) => src72 is null ? "" : ReadSource(src72, rel);
 
     Check("新增「日程前」通知类型（左做动作 / 右别管我）",
-        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeKind),
-            DayManager.Core.Intervention.NoticeKind.UpcomingTask));
+        Enum.IsDefined(typeof(DayManager.Core.Common.NoticeKind),
+            DayManager.Core.Common.NoticeKind.UpcomingTask));
     Check("新增「开始」与「推后」两个动作",
-        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Start)
-        && Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Delay));
+        Enum.IsDefined(typeof(DayManager.Core.Common.NoticeAction), DayManager.Core.Common.NoticeAction.Start)
+        && Enum.IsDefined(typeof(DayManager.Core.Common.NoticeAction), DayManager.Core.Common.NoticeAction.Delay));
 
     var notifier72 = Read72(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
     Check("通知为日程前场合画「开始 / 推后 10 分钟」",
@@ -5681,9 +5699,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read73(string rel) => src73 is null ? "" : ReadSource(src73, rel);
 
     Check("三档动作都在枚举里",
-        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Later5)
-        && Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Later10)
-        && Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction), DayManager.Core.Intervention.NoticeAction.Later30));
+        Enum.IsDefined(typeof(DayManager.Core.Common.NoticeAction), DayManager.Core.Common.NoticeAction.Later5)
+        && Enum.IsDefined(typeof(DayManager.Core.Common.NoticeAction), DayManager.Core.Common.NoticeAction.Later10)
+        && Enum.IsDefined(typeof(DayManager.Core.Common.NoticeAction), DayManager.Core.Common.NoticeAction.Later30));
 
     var notifier73 = Read73(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
 
@@ -6105,11 +6123,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     string Read80(string rel) => src80 is null ? "" : ReadSource(src80, rel);
 
     Check("通知类型里有「AI 主动开口」这一种",
-        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeKind),
-            DayManager.Core.Intervention.NoticeKind.Proactive));
+        Enum.IsDefined(typeof(DayManager.Core.Common.NoticeKind),
+            DayManager.Core.Common.NoticeKind.Proactive));
     Check("新增「打开」这个动作",
-        Enum.IsDefined(typeof(DayManager.Core.Intervention.NoticeAction),
-            DayManager.Core.Intervention.NoticeAction.Open));
+        Enum.IsDefined(typeof(DayManager.Core.Common.NoticeAction),
+            DayManager.Core.Common.NoticeAction.Open));
 
     var notifier80 = Read80(Path.Combine("DayManager.App", "Platforms", "Windows", "WindowsNotifier.cs"));
     Check("主动开口只画「打开 / 别再提」（左边做动作、右边别管我）",
@@ -7847,12 +7865,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         spf93.Contains("using MauiWindow = Microsoft.Maui.Controls.Window;")
         && !InsideWindowsBlock(spf93, "using MauiWindow = Microsoft.Maui.Controls.Window;")
         && spf93.IndexOf("using MauiWindow = Microsoft.Maui.Controls.Window;", StringComparison.Ordinal)
-           < spf93.IndexOf("namespace DayManager.App.Services", StringComparison.Ordinal));
+           < spf93.IndexOf("namespace DayManager.App.UI", StringComparison.Ordinal));
 
     var app93 = Read93(Path.Combine("DayManager.App", "App.xaml.cs"));
-    Check("M0-1：App.xaml.cs 的 Services using 提到 #if 外（ThemeService 在 CreateWindow 里 Android 也能解析）",
-        app93.Contains("using DayManager.App.Services;")
-        && !InsideWindowsBlock(app93, "using DayManager.App.Services;"));
+    Check("M0-1：App.xaml.cs 的 UI using 提到 #if 外（ThemeService 在 CreateWindow 里 Android 也能解析）",
+        app93.Contains("using DayManager.App.UI;")
+        && !InsideWindowsBlock(app93, "using DayManager.App.UI;"));
 
     var maui93 = Read93(Path.Combine("DayManager.App", "MauiProgram.cs"));
     Check("M0-1：日结补算 / 容量校准的定义仍在 #if WINDOWS 外（Android 不再 CS0103），两处启动调用已停",
@@ -9565,7 +9583,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var paging96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
     Check("勾完成下一段日程 → 自动推进目标（_goals.OnItemCompletedAsync）；月历视图下 Load 后刷月历",
         paging96.Contains("_goals.OnItemCompletedAsync(item.Id)")
-        && Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs")).Contains("if (IsMonthView)"));
+        && Read96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs")).Contains("if (IsMonthView)"));
 
     try { File.Delete(db96); } catch { }
 }

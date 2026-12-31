@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 使用者的 AI 密钥（以及可选的接口地址、模型）。

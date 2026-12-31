@@ -1,13 +1,10 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
-using DayManager.Data.Repositories;
-using DayManager.App.Services.Data;
+using DayManager.App.UI.Messages;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 大任务列表页的大脑。

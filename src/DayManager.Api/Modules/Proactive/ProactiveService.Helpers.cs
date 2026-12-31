@@ -1,18 +1,19 @@
 using System.Text.Json;
 using DayManager.Api.Models;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Core.Profile;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
 using ChatMessage = DayManager.Api.Models.ChatMessage;
+using DayManager.Api.Modules.Chat;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Profile;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Core.Modules.Time;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Proactive;
 
 /// <summary>
 /// ProactiveService 的一部分（晚间总结落库、回复解析、以及 ProactiveReply 模型）。
@@ -52,34 +53,19 @@ public partial class ProactiveService
     /// <summary>从上游响应里取出模型说的话。</summary>
     private static (string Title, string Text, Guid? ItemId)? TryParse(string body)
     {
-        if (string.IsNullOrWhiteSpace(body))
+        var content = AiProxy.ExtractContent(body);
+        if (string.IsNullOrWhiteSpace(content))
         {
             return null;
         }
 
         try
         {
-            using var doc = JsonDocument.Parse(body);
-
-            // 上游包一层 choices[0].message.content，content 里才是那个 JSON。
-            if (doc.RootElement.TryGetProperty("choices", out var choices) &&
-                choices.ValueKind == JsonValueKind.Array &&
-                choices.GetArrayLength() > 0)
+            var inner = JsonSerializer.Deserialize<ProactiveReply>(content, ParseOpts);
+            if (inner is not null && !string.IsNullOrWhiteSpace(inner.Text))
             {
-                var content = choices[0]
-                    .GetProperty("message")
-                    .GetProperty("content")
-                    .GetString();
-
-                if (!string.IsNullOrWhiteSpace(content))
-                {
-                    var inner = JsonSerializer.Deserialize<ProactiveReply>(content, ParseOpts);
-                    if (inner is not null && !string.IsNullOrWhiteSpace(inner.Text))
-                    {
-                        Guid.TryParse(inner.ItemId, out var picked);
-                        return (TrimTitle(inner.Title), inner.Text.Trim(), picked == Guid.Empty ? null : picked);
-                    }
-                }
+                Guid.TryParse(inner.ItemId, out var picked);
+                return (TrimTitle(inner.Title), inner.Text.Trim(), picked == Guid.Empty ? null : picked);
             }
         }
         catch (JsonException)
@@ -307,8 +293,8 @@ public partial class ProactiveService
         var listText = items.Count == 0
             ? "（今天还没有安排）"
             : string.Join('\n', items.Select(x =>
-                $"- {x.Title} | {StatusName(x.Status)} | 时段 {DayManager.Core.Planning.ItemPresence.TimeLine(x)}"
-                + DayManager.Core.Planning.ItemPresence.PromptExtras(x) +
+                $"- {x.Title} | {StatusName(x.Status)} | 时段 {DayManager.Core.Modules.Schedule.ItemPresence.TimeLine(x)}"
+                + DayManager.Core.Modules.Schedule.ItemPresence.PromptExtras(x) +
                 (x.EstimateMinutes is > 0 ? $" | 预计 {x.EstimateMinutes} 分钟" : "")));
 
         var recentText = string.Join('\n', recent.Select(r =>

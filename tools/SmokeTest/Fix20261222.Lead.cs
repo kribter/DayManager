@@ -1,4 +1,5 @@
 using System.Globalization;
+using DayManager.Core.Common;
 
 namespace DayManager.SmokeTest;
 

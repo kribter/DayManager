@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Data.Snapshots;
+namespace DayManager.Data.Modules.Goals;
 
 /// <summary>
 /// 一个目标在某一时刻的样子（用于撤销与冲突检测）。

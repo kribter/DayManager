@@ -1,4 +1,6 @@
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Settings;
 
 namespace DayManager.App.Platforms.Windows;
 
@@ -19,7 +21,7 @@ namespace DayManager.App.Platforms.Windows;
 /// 开机那一下人还没准备好面对今日清单。自启的目的是让采集和提醒先到位，
 /// 界面等他想看的时候从托盘点出来。
 /// </summary>
-public sealed class WindowsAutoStart : Services.IAutoStartService
+public sealed class WindowsAutoStart : IAutoStartService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "DayManager";
@@ -52,7 +54,7 @@ public sealed class WindowsAutoStart : Services.IAutoStartService
             }
             catch (Exception ex)
             {
-                Services.CrashLogger.Write("读取开机自启状态", ex);
+                CrashLogger.Write("读取开机自启状态", ex);
                 return false;
             }
         }
@@ -92,7 +94,7 @@ public sealed class WindowsAutoStart : Services.IAutoStartService
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("设置开机自启", ex);
+            CrashLogger.Write("设置开机自启", ex);
             error = ex.Message;
 
             return false;

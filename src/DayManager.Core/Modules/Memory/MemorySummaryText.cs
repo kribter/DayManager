@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Memory;
 
 /// <summary>
 /// 「它现在眼里的你」：从记忆条目提炼的 200–300 字只读摘要（2026-12-21 记忆系统设计稿 §4.1）。

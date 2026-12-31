@@ -1,4 +1,4 @@
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 后端地址与访问令牌。

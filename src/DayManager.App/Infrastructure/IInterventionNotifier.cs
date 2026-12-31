@@ -1,6 +1,7 @@
-using DayManager.Core.Intervention;
 
-namespace DayManager.App.Services;
+using DayManager.Core.Common;
+
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// 干预提醒的出口。

@@ -1,9 +1,10 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
-using DayManager.App.Services;
 using DayManager.Core.Entities;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>对话页里的一条气泡。区分用户 / AI / 系统三类，系统消息是故障说明、不进气泡框。</summary>
 public partial class ChatBubble : ObservableObject

@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
-using DayManager.Data.Repositories;
+using DayManager.App.Modules.Schedule;
+using DayManager.Data.Modules.Goals;
 
-namespace DayManager.App.Services.Data;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 界面对「大任务（项目）及其下的任务」的全部需求。

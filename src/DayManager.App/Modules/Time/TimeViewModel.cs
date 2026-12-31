@@ -1,11 +1,13 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Time;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Time;
 
 /// <summary>
 /// 时间页的大脑（2026-12-23 轻做：今天 / 这周 两档）。
@@ -205,7 +207,7 @@ public partial class TimeViewModel : ObservableObject
                 {
                     // 调度本身失败（理论上只有线程模型被破坏才会走到这）也落日志，
                     // 别再让一次刷新无声无息地消失。
-                    Services.CrashLogger.Write("时间页自动刷新调度失败", ex);
+                    CrashLogger.Write("时间页自动刷新调度失败", ex);
                 }
             }
         });

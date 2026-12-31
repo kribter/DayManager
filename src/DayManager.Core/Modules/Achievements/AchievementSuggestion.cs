@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Achievements;
 
 /// <summary>
 /// 「这件事值不值得记成成就」的判定，以及候选文案怎么起。

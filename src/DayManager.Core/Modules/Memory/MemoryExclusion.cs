@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Memory;
 
 /// <summary>
 /// 「这条别记」的匹配：蒸馏出来的新记忆，是不是就是用户点过"别记"的那条。

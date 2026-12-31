@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.Services.Data;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 界面对「日程 / 待办」这一块的全部需求。

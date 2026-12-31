@@ -1,4 +1,4 @@
-namespace DayManager.App.Messages;
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 对话页往列表**顶部**插一批更早的消息之前发出。

@@ -14,17 +14,23 @@ using System.Text;
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ApiChat = DayManager.Api.Models.ChatMessage;
 using EntityChat = DayManager.Core.Entities.ChatMessage;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Goals;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Modules.Chat;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.SmokeTest;
 
@@ -193,7 +199,10 @@ internal static class Fix20261222AiGate
             return;
         }
 
-        var agentSrc = File.ReadAllText(Path.Combine(src, "DayManager.Api", "Modules", "Chat", "AgentService.cs"));
+        var agentSrc = string.Join(Environment.NewLine,
+            Directory.GetFiles(Path.Combine(src, "DayManager.Api", "Modules", "Chat"), "AgentService*.cs")
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .Select(File.ReadAllText));
 
         Check("P2-5b Agent 侧：batchId 只取实际返回的 batch（writeBatch / goalBatch），不拿 sharedBatch 顶上",
             agentSrc.Contains("batchId = writeBatch;")

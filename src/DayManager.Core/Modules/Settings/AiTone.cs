@@ -1,4 +1,6 @@
-namespace DayManager.Core.Ai;
+using DayManager.Core.Modules.Chat;
+
+namespace DayManager.Core.Modules.Settings;
 
 /// <summary>
 /// 人设的清洗与上限。

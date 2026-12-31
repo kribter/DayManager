@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Timer;
 
 /// <summary>
 /// 一件事"到目前为止花了多久"的算法。

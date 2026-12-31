@@ -1,14 +1,10 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Drawables;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// SettingsViewModel 的一部分（外观（深浅））。

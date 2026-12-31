@@ -1,14 +1,13 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
-using DayManager.App.Services.Data;
+using DayManager.Core.Modules.Schedule;
 
 #if WINDOWS
 using WinCalendarDateChangedEventArgs = Microsoft.UI.Xaml.Controls.CalendarDatePickerDateChangedEventArgs;
 using WinCalendarDatePicker = Microsoft.UI.Xaml.Controls.CalendarDatePicker;
 #endif
 
-namespace DayManager.App;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 任务详情/新建弹窗：形态 / 标题 / 日期时间 / 备注 / 预计时长（分钟） / 重要星标。
@@ -113,7 +112,7 @@ public partial class ItemEditPage : ContentPage
     {
         if (item.CompletionMode == CompletionMode.PerOccurrence)
         {
-            return DayManager.Core.Planning.RepeatRule.PresetLabelOf(item.RRule) switch
+            return DayManager.Core.Modules.Schedule.RepeatRule.PresetLabelOf(item.RRule) switch
             {
                 "工作日" => 3,
                 "周末" => 4,
@@ -194,9 +193,9 @@ public partial class ItemEditPage : ContentPage
         var daily = shapeIndex >= 2;
         var rrule = shapeIndex switch
         {
-            3 => DayManager.Core.Planning.RepeatRule.Workdays,
-            4 => DayManager.Core.Planning.RepeatRule.Weekend,
-            2 => DayManager.Core.Planning.RepeatRule.Daily,
+            3 => DayManager.Core.Modules.Schedule.RepeatRule.Workdays,
+            4 => DayManager.Core.Modules.Schedule.RepeatRule.Weekend,
+            2 => DayManager.Core.Modules.Schedule.RepeatRule.Daily,
             _ => (string?)null
         };
         var shape = shapeIndex switch

@@ -1,7 +1,7 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 一条记录在界面上该怎么称呼它自己。

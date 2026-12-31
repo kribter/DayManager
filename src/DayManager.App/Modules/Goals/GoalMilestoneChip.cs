@@ -1,6 +1,7 @@
-using DayManager.App.Services;
+﻿using DayManager.App.UI;
+using DayManager.App.UI.Messages;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 目标卡上的一枚路标（定题 ✓ / 写提纲 ● / 初稿 ○）。

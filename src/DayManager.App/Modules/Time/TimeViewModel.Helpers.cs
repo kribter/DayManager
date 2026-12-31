@@ -1,7 +1,8 @@
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Time;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Time;
 
 /// <summary>
 /// TimeViewModel 的一部分：把 Data 层纯函数的结果映射成界面行

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 从坏掉的 JSON 里尽量捞出「reply」那句话。

@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Common;
 
 /// <summary>
 /// 把"多少分钟"说成人话。

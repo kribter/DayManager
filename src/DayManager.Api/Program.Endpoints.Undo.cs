@@ -1,11 +1,11 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using DayManager.Data.Common;
 
 namespace DayManager.Api;
 
@@ -20,7 +20,7 @@ internal static class ProgramEndpointsUndo
 {
     public static void MapUndoEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/undo", async (DayManager.Data.Repositories.ActionLogRepository logs,
+        app.MapGet("/api/undo", async (DayManager.Data.Common.ActionLogRepository logs,
             CancellationToken ct) =>
         {
             return Results.Ok(await logs.GetUndoableBatchesAsync(20, ct));
@@ -29,7 +29,7 @@ internal static class ProgramEndpointsUndo
         app.MapPost("/api/undo/{batchId:guid}", async (
             Guid batchId,
             bool? force,
-            DayManager.Data.Repositories.ActionLogRepository logs,
+            DayManager.Data.Common.ActionLogRepository logs,
             CancellationToken ct) =>
         {
             var result = await logs.UndoBatchAsync(batchId, force ?? false, ct);

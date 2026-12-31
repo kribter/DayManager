@@ -1,14 +1,21 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Chat;
+using DayManager.App.Modules.Schedule;
+using DayManager.App.Modules.Settings;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Proactive;
 
 /// <summary>
 /// AI 主动开口：定时看一眼"该不该说话"，该说就让后端生成一句，然后弹通知 + 写进对话。
@@ -57,7 +64,7 @@ public sealed class ProactiveNudgeService : IDisposable
     /// <summary>「今天从几点算起」的唯一出处（2026-12-05 统一日界）。</summary>
     private readonly DayClock _clock;
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private int _running;
 
     /// <summary>上一次做"委托过期结算"是哪一天（按凌晨 5 点日界）。每天只做一次。</summary>
@@ -109,7 +116,7 @@ public sealed class ProactiveNudgeService : IDisposable
             return;
         }
 
-        _timer = new Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
+        _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
     }
 
     /// <summary>
@@ -725,7 +732,7 @@ public sealed class ProactiveNudgeService : IDisposable
                         shell.CurrentItem = schedule;
                     }
 
-                    var store = MauiProgram.Services.GetService<DayManager.App.Services.Data.IItemStore>();
+                    var store = MauiProgram.Services.GetService<DayManager.App.Modules.Schedule.IItemStore>();
 
                     if (store is not null)
                     {

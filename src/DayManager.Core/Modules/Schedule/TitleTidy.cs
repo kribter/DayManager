@@ -1,6 +1,6 @@
 using System;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>一条待整理的旧记录（标题超长）。</summary>
 public sealed record TitleTidyItem(Guid Id, string Title, string? Notes);

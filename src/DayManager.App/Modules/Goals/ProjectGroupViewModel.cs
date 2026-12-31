@@ -2,9 +2,11 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
+using DayManager.App.Modules.Schedule;
+using DayManager.Core.Modules.Goals;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 「以后」栏里一个大任务分组：大任务名 + 它的子任务树。

@@ -9,19 +9,27 @@ using System.Text;
 using System.Text.Json;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using DayManager.Data;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using CoreChatMessage = DayManager.Core.Entities.ChatMessage;
 using ApiChat = DayManager.Api.Models.ChatMessage;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Goals;
+using DayManager.Api.Modules.Memory;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Memory;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.SmokeTest;
 
@@ -948,7 +956,10 @@ internal static class Fix20261223Memory
         }
 
         var api = Path.Combine(src, "DayManager.Api");
-        var agent = File.ReadAllText(Path.Combine(api, "Modules", "Chat", "AgentService.cs"));
+        var agent = string.Join(Environment.NewLine,
+            Directory.GetFiles(Path.Combine(api, "Modules", "Chat"), "AgentService*.cs")
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .Select(File.ReadAllText));
         var agentHelpers = File.ReadAllText(Path.Combine(api, "Modules", "Chat", "AgentService.Helpers.cs"));
         var prompt = File.ReadAllText(Path.Combine(src, "DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
         var pb = File.ReadAllText(Path.Combine(api, "Modules", "Chat", "AgentPromptBuilder.cs"));

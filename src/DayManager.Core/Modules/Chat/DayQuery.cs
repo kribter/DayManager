@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 把 AI 说的「查哪天／哪段」变成一段确定的、有边界的日期范围。

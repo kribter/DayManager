@@ -1,9 +1,9 @@
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.Services.Data;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// <see cref="IItemStore"/> 的「本机数据库」实现：一行一层转给 <see cref="ItemRepository"/>。

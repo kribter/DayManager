@@ -2,14 +2,17 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Schedule;
+using DayManager.App.Modules.Time;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Modules.Goals;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// ProjectDetailViewModel 的一部分（树行装配与缩进）。

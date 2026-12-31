@@ -1,6 +1,7 @@
-using DayManager.Core.Planning;
 
-namespace DayManager.Core.Ai;
+using DayManager.Core.Modules.Schedule;
+
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 把「时间」变成模型看得懂、不用自己推的字。

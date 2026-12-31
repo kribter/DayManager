@@ -1,13 +1,13 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Memory;
 
 /// <summary>
 /// MeViewModel 的一部分（记忆轮：摘要只读区 + 按主体分三块 + 每块折叠）。

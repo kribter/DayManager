@@ -1,7 +1,8 @@
 using System.Globalization;
 using DayManager.Core.Enums;
+using DayManager.Core.Common;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 月历里的一格：哪一天、是不是本月、落在第几行第几列（0 起）。

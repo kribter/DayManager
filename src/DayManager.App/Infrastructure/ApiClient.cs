@@ -2,9 +2,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DayManager.Core.Proactive;
+using DayManager.App.Modules.Settings;
+using DayManager.Core.Modules.Proactive;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// 跟自己的后端说话的客户端。
@@ -19,7 +20,7 @@ namespace DayManager.App.Services;
 /// 由这里随每次请求带给本机后端；后端取出来用一次，不写盘、不打日志。
 /// 要发给别人时，程序目录里干净得像刚出厂。
 /// </summary>
-public sealed partial class ApiClient
+public sealed partial class ApiClient : IAiBackendClient
 {
     // 后端要求的认证头名字，必须与服务端 AuthOptions.HeaderName 一致。
     private const string TokenHeader = "X-DM-Token";

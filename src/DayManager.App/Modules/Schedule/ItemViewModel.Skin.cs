@@ -1,10 +1,12 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using DayManager.App.Services;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.App.UI;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// ItemViewModel 的一部分（状态皮肤：五态各自的文字、颜色、删除线）。

@@ -1,6 +1,9 @@
-using DayManager.Data.Repositories;
+﻿
+using DayManager.App.Infrastructure;
+using DayManager.Core.Modules.Time;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Time;
 
 /// <summary>
 /// TimeViewModel 的一部分：刷新与一次装载（取数 → 行 / 文案）。
@@ -115,7 +118,7 @@ public partial class TimeViewModel
             {
                 // 自动刷新不弹框是对的（每 20 秒弹一个框会把人赶离这一页），
                 // 但"吞掉 + 不留痕"意味着失败永远找不到——落一行日志，代价几乎为零。
-                Services.CrashLogger.Write("时间页自动刷新失败", ex);
+                CrashLogger.Write("时间页自动刷新失败", ex);
             }
 
             // 数字暂时停在旧值是可以接受的，下一轮还会再试。

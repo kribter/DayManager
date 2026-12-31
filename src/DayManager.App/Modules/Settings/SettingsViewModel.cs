@@ -1,17 +1,19 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Drawables;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Data.DbBackup;
-using DayManager.Data.Export;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Proactive;
+using DayManager.App.Modules.Profile;
+using DayManager.App.UI;
+using DayManager.App.UI.Drawables;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Settings;
+using DayManager.Data.Infrastructure;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 设置页的大脑：所有"填一次就再也不看"的东西。

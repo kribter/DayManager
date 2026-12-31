@@ -1,4 +1,4 @@
-namespace DayManager.Core.Intervention;
+namespace DayManager.Core.Modules.Time;
 
 using DayManager.Core.Enums;
 

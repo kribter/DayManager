@@ -1,4 +1,4 @@
-namespace DayManager.App.Controls;
+namespace DayManager.App.UI.Controls;
 
 /// <summary>
 /// 文字可以被鼠标选中的 Label。

@@ -1,10 +1,11 @@
 using DayManager.Core.Entities;
-using DayManager.Core.Profile;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Modules.Profile;
+using DayManager.Data.Modules.Profile;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Profile;
 
 /// <summary>
 /// 从库里算出画像和趋势。

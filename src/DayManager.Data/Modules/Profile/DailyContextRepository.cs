@@ -1,7 +1,7 @@
 using DayManager.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Profile;
 
 /// <summary>
 /// 每日上下文的读写。

@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Chat;
 
 namespace DayManager.App.Services;
 

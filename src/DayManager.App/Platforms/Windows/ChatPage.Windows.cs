@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
-namespace DayManager.App;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>
 /// 对话页在 Windows 上的那部分：把回车接到发送上。

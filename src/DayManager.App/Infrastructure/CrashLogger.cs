@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Text;
+using DayManager.App.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Infrastructure;
 
 /// <summary>
 /// 把没接住的异常写进文件。

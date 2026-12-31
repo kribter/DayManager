@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Common;
 
 /// <summary>
 /// 「现在属于哪一天」的唯一出口：手里拿着当前的日界（0–6 点），把算术交给 <see cref="DayBoundary"/>。

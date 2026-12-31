@@ -1,10 +1,12 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using DayManager.Data;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Schedule;
 
 /// <summary>
 /// ItemRepository 的一部分（ItemRepository.Edit.cs）。
@@ -358,7 +360,7 @@ public partial class ItemRepository
         {
             item.CompletionMode = CompletionMode.PerOccurrence;
             // 没指定规则就按"每天"；指定了就照指定的来（工作日 / 周末）。
-            item.RRule = string.IsNullOrWhiteSpace(rrule) ? DayManager.Core.Planning.RepeatRule.Daily : rrule;
+            item.RRule = string.IsNullOrWhiteSpace(rrule) ? DayManager.Core.Modules.Schedule.RepeatRule.Daily : rrule;
         }
         else
         {

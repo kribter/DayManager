@@ -1,10 +1,12 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using DayManager.App.Services;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.App.UI;
+using DayManager.Core.Modules.Schedule;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 列表里"一行"对应的视图模型。

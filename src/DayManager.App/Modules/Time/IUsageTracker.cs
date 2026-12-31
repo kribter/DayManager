@@ -1,4 +1,6 @@
-namespace DayManager.App.Services;
+using DayManager.Core.Common;
+
+namespace DayManager.App.Modules.Time;
 
 /// <summary>
 /// 屏幕使用采集器的开关。Windows 和将来的 Android 各一个实现。

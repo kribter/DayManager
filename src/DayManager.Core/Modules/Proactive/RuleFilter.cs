@@ -1,7 +1,7 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 规矩的执行点（纯函数）。

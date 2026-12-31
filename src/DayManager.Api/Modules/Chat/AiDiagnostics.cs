@@ -1,4 +1,4 @@
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Chat;
 
 /// <summary>
 /// 把 AI 调用的关键诊断追加到文件里。

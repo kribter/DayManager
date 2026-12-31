@@ -1,8 +1,8 @@
-using DayManager.App.ViewModels;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
+using DayManager.App.Modules.Timer;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Schedule;
 
 /// <summary>
 /// 一条任务的"更多"菜单：重命名、删除、改状态。

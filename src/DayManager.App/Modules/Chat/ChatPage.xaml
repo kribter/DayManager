@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:DayManager.App.ViewModels"
-             xmlns:svc="clr-namespace:DayManager.App.Services"
-             xmlns:controls="clr-namespace:DayManager.App.Controls"
+             xmlns:vm="clr-namespace:DayManager.App.Modules.Chat"
+             xmlns:svc="clr-namespace:DayManager.App.Infrastructure"
+             xmlns:controls="clr-namespace:DayManager.App.UI.Controls"
              xmlns:entities="clr-namespace:DayManager.Core.Entities"
-             x:Class="DayManager.App.ChatPage"
+             x:Class="DayManager.App.Modules.Chat.ChatPage"
              x:DataType="vm:ChatViewModel"
              Title="对话">
 

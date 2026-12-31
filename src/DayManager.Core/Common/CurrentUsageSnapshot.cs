@@ -1,4 +1,4 @@
-namespace DayManager.Core.Intervention;
+namespace DayManager.Core.Common;
 
 /// <summary>
 /// 此刻前台是什么、这一段从几点开始。

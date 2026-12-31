@@ -1,7 +1,9 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using DayManager.App.Services;
 using Microsoft.UI.Windowing;
 using WinRT.Interop;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Settings;
 
 namespace DayManager.App.Platforms.Windows;
 
@@ -225,7 +227,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("恢复窗口", ex);
+            CrashLogger.Write("恢复窗口", ex);
         }
 
         IsHidden = false;
@@ -298,7 +300,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
         {
             // 改个提示失败不影响任何功能，但原因要留下：
             // 表现是"计时中的任务在托盘上看不出来"，很像是功能没做。
-            Services.CrashLogger.Write("更新托盘提示", ex);
+            CrashLogger.Write("更新托盘提示", ex);
         }
     }
 
@@ -347,7 +349,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
 
             if (_hostWindow == IntPtr.Zero)
             {
-                Services.CrashLogger.Write("建立托盘宿主窗口", new InvalidOperationException(Marshal.GetLastWin32Error().ToString()));
+                CrashLogger.Write("建立托盘宿主窗口", new InvalidOperationException(Marshal.GetLastWin32Error().ToString()));
                 return;
             }
 
@@ -355,7 +357,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("初始化托盘", ex);
+            CrashLogger.Write("初始化托盘", ex);
         }
     }
 
@@ -378,7 +380,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
 
         if (!_iconAdded)
         {
-            Services.CrashLogger.Write("加托盘图标", new InvalidOperationException(Marshal.GetLastWin32Error().ToString()));
+            CrashLogger.Write("加托盘图标", new InvalidOperationException(Marshal.GetLastWin32Error().ToString()));
         }
     }
 
@@ -447,7 +449,7 @@ public sealed class WindowsTray : IWindowShell, IDisposable
             }
         }
 
-        Services.CrashLogger.Write(
+        CrashLogger.Write(
             "加载计时中图标",
             new FileNotFoundException("找不到 tray-running.ico，退回默认图标", path));
 

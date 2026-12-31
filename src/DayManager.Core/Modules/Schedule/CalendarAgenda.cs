@@ -1,7 +1,7 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// 月历格子里一条重点的优先级（设计稿 §2.3 / §10）。数字只用来排序，不是 <see cref="CalendarEntryKind"/> 的数值。

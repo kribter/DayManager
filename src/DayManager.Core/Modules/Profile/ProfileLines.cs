@@ -1,6 +1,7 @@
-using DayManager.Core.Planning;
 
-namespace DayManager.Core.Profile;
+using DayManager.Core.Common;
+
+namespace DayManager.Core.Modules.Profile;
 
 /// <summary>
 /// 把画像翻译成给 AI 看的几行话。

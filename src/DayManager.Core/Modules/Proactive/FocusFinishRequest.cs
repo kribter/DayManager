@@ -1,4 +1,4 @@
-namespace DayManager.Core.Proactive;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 专注计时到点那句收尾话的背景：**他刚把哪一件事做了多少分钟**。

@@ -1,8 +1,12 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using DayManager.App.Services;
-using DayManager.Core.Intervention;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Chat;
+using DayManager.App.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.App.Platforms.Windows;
 
@@ -78,7 +82,7 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
             var hr = SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
             if (hr != 0)
             {
-                Services.CrashLogger.Write(
+                CrashLogger.Write(
                     "通知初始化",
                     new InvalidOperationException($"SetCurrentProcessExplicitAppUserModelID 返回 0x{hr:X8}"));
                 return;
@@ -93,7 +97,7 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
         {
             // 通知发不出来不是致命错误，但要留下原因：
             // 用户看到的现象是"说好的提醒一条都没有"，排查时第一句话就是"初始化成功了吗"。
-            Services.CrashLogger.Write("通知初始化", ex);
+            CrashLogger.Write("通知初始化", ex);
         }
     }
 
@@ -242,7 +246,7 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("发通知", ex);
+            CrashLogger.Write("发通知", ex);
             return false;
         }
     }
@@ -303,7 +307,7 @@ public sealed class WindowsNotifier : IInterventionNotifier, IDisposable
         }
         catch (Exception ex)
         {
-            Services.CrashLogger.Write("处理通知点击", ex);
+            CrashLogger.Write("处理通知点击", ex);
         }
     }
 

@@ -1,6 +1,7 @@
-﻿using DayManager.App.ViewModels;
 
-namespace DayManager.App;
+using DayManager.App.UI;
+
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 大任务列表页的后台代码。和日程页一样只做三件事。
@@ -20,7 +21,7 @@ public partial class ProjectsPage : ContentPage
         BindingContext = _viewModel = viewModel;
 
         // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
     }
 
     protected override async void OnAppearing()

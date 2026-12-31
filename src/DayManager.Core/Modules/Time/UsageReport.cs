@@ -1,7 +1,7 @@
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
+using DayManager.Core.Common;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Core.Modules.Time;
 
 /// <summary>一个应用在一天里用了多久。</summary>
 public record AppUsage(string AppId, string DisplayName, int Seconds, bool IsEntertainment);

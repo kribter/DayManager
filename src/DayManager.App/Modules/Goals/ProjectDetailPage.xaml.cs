@@ -1,6 +1,7 @@
-﻿using DayManager.App.ViewModels;
 
-namespace DayManager.App;
+using DayManager.App.UI;
+
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 大任务详情页的后台代码。
@@ -24,7 +25,7 @@ public partial class ProjectDetailPage : ContentPage
         BindingContext = viewModel;
 
         // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
     }
 
     /// <summary>导航带过来的项目 id（字符串形式的 Guid）。</summary>

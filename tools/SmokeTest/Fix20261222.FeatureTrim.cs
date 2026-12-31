@@ -12,9 +12,14 @@
 
 using System.Reflection;
 using System.Text.Json;
-using DayManager.Core.Ai;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Proactive;
+using DayManager.Core.Modules.Chat;
+using DayManager.Core.Modules.Settings;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.SmokeTest;
 

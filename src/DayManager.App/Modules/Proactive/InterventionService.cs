@@ -1,15 +1,20 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Intervention;
-using DayManager.Core.Planning;
-using DayManager.Core.Proactive;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Timer;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Time;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Proactive;
 
 /// <summary>
 /// 干预引擎：每隔一分钟看一眼"现在在用什么、今天还剩什么没做"，该说话时说话。
@@ -66,7 +71,7 @@ public partial class InterventionService : ObservableObject, IDisposable
 
     private readonly CancellationTokenSource _cts = new();
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
 
     /// <summary>0 = 空闲，1 = 正在检查。用 Interlocked 当锁，防止两次检查叠在一起。</summary>
     private int _checking;
@@ -133,7 +138,7 @@ public partial class InterventionService : ObservableObject, IDisposable
             StatusText = "系统通知用不了，提醒发不出去（在 Windows 设置里检查通知权限）";
         }
 
-        _timer = new Timer(_ => _ = CheckAsync(), null, TimeSpan.FromSeconds(3), CheckInterval);
+        _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, TimeSpan.FromSeconds(3), CheckInterval);
     }
 
     /// <summary>
@@ -285,7 +290,7 @@ public partial class InterventionService : ObservableObject, IDisposable
                 RemainingCount: remaining.Count,
                 // 点名之前先过一遍 NudgeTargetPicker：现在动不了手的事（比如排到半夜才开始的那件）
                 // 不点名。挑选不出来时这里就是 null，文案会退回"挑一件，就 10 分钟"那句。
-                FirstRemainingTitle: Core.Intervention.NudgeTargetPicker.Pick(remaining, now)?.Title,
+                FirstRemainingTitle: NudgeTargetPicker.Pick(remaining, now)?.Title,
                 Now: now),
             remaining);
     }

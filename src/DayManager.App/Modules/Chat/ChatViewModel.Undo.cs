@@ -1,17 +1,14 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
-using DayManager.App.Drawables;
-using DayManager.App.Services;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI.Messages;
+using DayManager.Data.Common;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>
 /// ChatViewModel 的一部分（撤回）。

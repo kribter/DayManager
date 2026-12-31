@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:DayManager.App.ViewModels"
-             xmlns:services="clr-namespace:DayManager.App.Services"
-             x:Class="DayManager.App.MainPage"
+             xmlns:vm="clr-namespace:DayManager.App.Modules.Schedule"
+             xmlns:timer="clr-namespace:DayManager.App.Modules.Timer"
+             xmlns:goals="clr-namespace:DayManager.App.Modules.Goals"
+             x:Class="DayManager.App.Modules.Schedule.MainPage"
              x:DataType="vm:MainViewModel"
              Title="日程">
 
@@ -509,7 +510,7 @@
                              Spacing="6"
                              BindableLayout.ItemsSource="{Binding FocusSessions}">
             <BindableLayout.ItemTemplate>
-                <DataTemplate x:DataType="services:FocusSession">
+                <DataTemplate x:DataType="timer:FocusSession">
                     <VerticalStackLayout Spacing="8">
                         <Border IsVisible="{Binding IsActive}"
                                 Padding="10,8"
@@ -802,7 +803,7 @@
                                              IsVisible="False"
                                              BindableLayout.ItemsSource="{Binding ProjectGroups}">
                             <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ProjectGroupViewModel">
+                                <DataTemplate x:DataType="goals:ProjectGroupViewModel">
                                     <!-- 【2026-12-14 走查 #4】组头强化、去掉蓝框：
                                          蓝框+白底像"被选中的卡片"，和选中态撞脸；现在改成中性浅底，
                                          用左侧色条 + 加粗大一号的名字把"这是组名"说出来。 -->
@@ -842,7 +843,7 @@
                                                             </Border.StrokeShape>
                                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                                 <Grid.GestureRecognizers>
-                                                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ProjectGroupViewModel}}, Path=ToggleContainerCommand}" CommandParameter="{Binding .}" />
+                                                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type goals:ProjectGroupViewModel}}, Path=ToggleContainerCommand}" CommandParameter="{Binding .}" />
                                                                 </Grid.GestureRecognizers>
                                                                 <HorizontalStackLayout Grid.Column="0" Spacing="6">
                                                                     <Label Text="{Binding Title}" FontSize="14" />

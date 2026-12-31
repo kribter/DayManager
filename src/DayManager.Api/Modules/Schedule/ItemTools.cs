@@ -3,11 +3,13 @@ using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Data;
-using DayManager.Data.Repositories;
-using DayManager.Data.Snapshots;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Api.Modules.Chat;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Schedule;
 
 /// <summary>
 /// 执行 AI 要求写的动作（朋友核心第一刀后的工具集）。
@@ -29,8 +31,12 @@ namespace DayManager.Api.Services;
 ///   3. **整批共用一个批次号**。AI 一次动作改了五条，撤销必须能一次撤回来，
 ///      而不是让用户一条条点。
 /// </summary>
-public sealed partial class ItemTools
+public sealed partial class ItemTools : IToolHandler
 {
+    public string ModuleName => "schedule";
+
+    public bool CanHandle(string op) => op?.Trim().ToLowerInvariant() is
+        "create_item" or "update_item" or "set_status" or "delete_item";
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ItemRepository _items;
     private readonly ActionLogRepository _logs;

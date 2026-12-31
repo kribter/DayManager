@@ -3,7 +3,7 @@ using System.Text;
 using DayManager.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Export;
+namespace DayManager.Data.Modules.Settings;
 
 /// <summary>一次导出的结果。</summary>
 /// <param name="Directory">导出目录。</param>

@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DayManager.Core.Ai;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 把 Open-Meteo 的天气数据拼成中文。

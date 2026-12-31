@@ -1,4 +1,6 @@
-namespace DayManager.App.Services;
+using DayManager.App.Infrastructure;
+
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// 开机自启。

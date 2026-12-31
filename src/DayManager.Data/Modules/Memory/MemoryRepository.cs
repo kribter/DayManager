@@ -2,7 +2,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Memory;
 
 /// <summary>
 /// AI 记忆（语义条目）的读写。画像存数字、记忆存话——"管家记得你"的落点。

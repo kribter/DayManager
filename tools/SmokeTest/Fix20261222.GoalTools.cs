@@ -1,12 +1,15 @@
 using System.Text.RegularExpressions;
 using DayManager.Api.Models;
-using DayManager.Api.Services;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
+using DayManager.Api.Modules.Goals;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Schedule;
 
 namespace DayManager.SmokeTest;
 

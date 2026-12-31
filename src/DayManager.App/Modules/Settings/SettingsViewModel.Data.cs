@@ -1,10 +1,10 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayManager.App.Services;
-using DayManager.Data.DbBackup;
-using DayManager.Data.Export;
+using DayManager.App.Infrastructure;
+using DayManager.Data.Infrastructure;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Settings;
 
 /// <summary>
 /// SettingsViewModel 的一部分（数据：备份与导出）。

@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Core.Modules.Schedule;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Goals;
 
 /// <summary>
 /// 大任务详情页里「一层层往下挂」的那棵树，在内存里组装出来的一行。

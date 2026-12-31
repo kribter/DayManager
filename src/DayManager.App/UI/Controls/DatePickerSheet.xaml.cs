@@ -1,11 +1,12 @@
 using System.Windows.Input;
+using DayManager.App.Modules.Schedule;
 
 #if WINDOWS
 using WinCalendarDateChangedEventArgs = Microsoft.UI.Xaml.Controls.CalendarDatePickerDateChangedEventArgs;
 using WinCalendarDatePicker = Microsoft.UI.Xaml.Controls.CalendarDatePicker;
 #endif
 
-namespace DayManager.App.Controls;
+namespace DayManager.App.UI.Controls;
 
 /// <summary>
 /// 选目标日期的那块浮层（版式见 XAML 里的说明）。

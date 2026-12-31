@@ -1,9 +1,11 @@
-using System.Globalization;
-using DayManager.Core.Intervention;
-using DayManager.Core.Timing;
-using DayManager.Data.Repositories;
+﻿using System.Globalization;
+using DayManager.App.Infrastructure;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Proactive;
+using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Proactive;
 
 /// <summary>
 /// 起身提醒：连续在电脑前坐太久，弹一句「起来走走」。
@@ -36,7 +38,7 @@ public sealed class StandupReminderService : IDisposable
     private readonly PolicyRepository _policy;
     private readonly IInterventionNotifier? _notifier;
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private int _running;
     private bool _disposed;
 
@@ -71,7 +73,7 @@ public sealed class StandupReminderService : IDisposable
             return;
         }
 
-        _timer = new Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
+        _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
     }
 
     public async Task CheckAsync()

@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Entities;
-using DayManager.Data.Repositories;
+using DayManager.Data.Modules.Goals;
 
-namespace DayManager.App.ViewModels;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// 路标编辑里的一行：这一站叫什么、到没到、能不能上移 / 下移。

@@ -1,4 +1,4 @@
-namespace DayManager.Data;
+namespace DayManager.Core.Common;
 
 /// <summary>
 /// 把"某一天"换算成确切时刻的工具。

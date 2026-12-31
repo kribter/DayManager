@@ -1,7 +1,8 @@
 using DayManager.Core.Entities;
-using DayManager.Data.Repositories;
+using DayManager.App.Modules.Schedule;
+using DayManager.Data.Modules.Goals;
 
-namespace DayManager.App.Services.Data;
+namespace DayManager.App.Modules.Goals;
 
 /// <summary>
 /// <see cref="IProjectStore"/> 的「本机数据库」实现：一行一层转给 <see cref="ProjectRepository"/>。

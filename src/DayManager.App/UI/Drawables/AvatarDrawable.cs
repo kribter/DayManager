@@ -1,7 +1,7 @@
-using DayManager.App.Services;
-using Microsoft.Maui.Graphics;
+﻿using Microsoft.Maui.Graphics;
+using DayManager.App.UI;
 
-namespace DayManager.App.Drawables;
+namespace DayManager.App.UI.Drawables;
 
 /// <summary>
 /// 谈话某一侧的头像圆：选了图就画那张图，没选就画默认图形。

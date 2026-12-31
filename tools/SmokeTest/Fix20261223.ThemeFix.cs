@@ -8,10 +8,10 @@
 
 using DayManager.Core.Enums;
 using DayManager.Data;
-using DayManager.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.SmokeTest;
 

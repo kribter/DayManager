@@ -3,6 +3,9 @@
 // ③ 每日首次蒸馏触发（成功才记日期）；④ ApiClient 的 summary / distill 口径。
 
 using System.Text.RegularExpressions;
+using DayManager.Core.Modules.Memory;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.SmokeTest;
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DayManager.Api.Modules.Chat;
 
 namespace DayManager.Api.Models;
 

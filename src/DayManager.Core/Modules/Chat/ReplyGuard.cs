@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Chat;
 
 /// <summary>
 /// 把「嘴上说做了、实际没做」的句子拦下来。

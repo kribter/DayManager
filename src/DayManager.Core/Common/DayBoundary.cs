@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Common;
 
 /// <summary>
 /// 「一天」从几点算起。

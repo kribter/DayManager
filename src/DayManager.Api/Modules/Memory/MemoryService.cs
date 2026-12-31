@@ -1,14 +1,17 @@
 using System.Text.Json;
 using DayManager.Api.Models;
-using DayManager.Core.Ai;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Core.Planning;
-using DayManager.Data.Repositories;
 using ChatMessage = DayManager.Api.Models.ChatMessage;
 using CoreChatMessage = DayManager.Core.Entities.ChatMessage;
+using DayManager.Api.Modules.Chat;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Memory;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.Api.Services;
+namespace DayManager.Api.Modules.Memory;
 
 /// <summary>一次记忆整理的结果：落了几条 + 成功没有（AI 失败 / 解析失败 → Ok=false，App 据此决定今天要不要重试）。</summary>
 public sealed record MemoryDistillResult(int Added, bool Ok);
@@ -224,38 +227,21 @@ public sealed class MemoryService
 
     private static MemoryExtraction? TryParse(string body)
     {
-        if (string.IsNullOrWhiteSpace(body))
+        var content = AiProxy.ExtractContent(body);
+        if (string.IsNullOrWhiteSpace(content))
         {
             return null;
         }
 
         try
         {
-            using var doc = JsonDocument.Parse(body);
-
-            // 上游包一层 choices[0].message.content，content 里才是那个 JSON。
-            if (doc.RootElement.TryGetProperty("choices", out var choices) &&
-                choices.ValueKind == JsonValueKind.Array &&
-                choices.GetArrayLength() > 0)
-            {
-                var content = choices[0]
-                    .GetProperty("message")
-                    .GetProperty("content")
-                    .GetString();
-
-                if (!string.IsNullOrWhiteSpace(content))
-                {
-                    return JsonSerializer.Deserialize<MemoryExtraction>(
-                        content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                }
-            }
+            return JsonSerializer.Deserialize<MemoryExtraction>(
+                content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         }
         catch (JsonException)
         {
             return null;
         }
-
-        return null;
     }
 }
 

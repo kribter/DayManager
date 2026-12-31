@@ -1,4 +1,4 @@
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Time;
 
 /// <summary>
 /// 一段时间：从 Start（含）到 End（不含）。

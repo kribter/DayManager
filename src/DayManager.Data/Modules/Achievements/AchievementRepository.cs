@@ -1,7 +1,7 @@
 using DayManager.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Achievements;
 
 /// <summary>
 /// 成就的读写。

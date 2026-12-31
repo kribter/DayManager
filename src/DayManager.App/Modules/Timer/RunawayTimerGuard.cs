@@ -1,11 +1,13 @@
-using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using DayManager.Core.Entities;
-using DayManager.Core.Intervention;
-using DayManager.Core.Timing;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI.Messages;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Timer;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Time;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Timer;
 
 /// <summary>
 /// 忘停保护：表一直在走、人已经不在的时候，替他把表停掉。
@@ -67,7 +69,7 @@ public sealed class RunawayTimerGuard : IDisposable
     /// </remarks>
     private readonly Dictionary<Guid, Watch> _watches = new();
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private int _running;
     private bool _disposed;
 
@@ -98,7 +100,7 @@ public sealed class RunawayTimerGuard : IDisposable
             return;
         }
 
-        _timer = new Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
+        _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, FirstDelay, CheckInterval);
     }
 
     /// <summary>

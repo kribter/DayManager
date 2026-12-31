@@ -1,6 +1,6 @@
 using DayManager.Core.Enums;
 
-namespace DayManager.Core.Planning;
+namespace DayManager.Core.Modules.Schedule;
 
 /// <summary>
 /// AI 拆解出来的一个子任务（还没定哪天做）。

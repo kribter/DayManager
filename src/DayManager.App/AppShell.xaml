@@ -3,7 +3,13 @@
     x:Class="DayManager.App.AppShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:local="clr-namespace:DayManager.App"
+    xmlns:chat="clr-namespace:DayManager.App.Modules.Chat"
+    xmlns:schedule="clr-namespace:DayManager.App.Modules.Schedule"
+    xmlns:goals="clr-namespace:DayManager.App.Modules.Goals"
+    xmlns:time="clr-namespace:DayManager.App.Modules.Time"
+    xmlns:memory="clr-namespace:DayManager.App.Modules.Memory"
+    xmlns:plugins="clr-namespace:DayManager.App.Modules.Plugins"
+    xmlns:settings="clr-namespace:DayManager.App.Modules.Settings"
     FlyoutBehavior="Locked"
     FlyoutWidth="168"
     Title="DayManager">
@@ -115,38 +121,38 @@
          ⚠️ 第一个可见项是「对话」，不是默认页：打开默认落「日程」由 AppShell 构造函数
          `CurrentItem = ScheduleItem;` 显式决定（2026-12-23 晚）。 -->
     <FlyoutItem x:Name="ChatItem" Title="对话" Route="ChatPage">
-        <ShellContent ContentTemplate="{DataTemplate local:ChatPage}" />
+        <ShellContent ContentTemplate="{DataTemplate chat:ChatPage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="ScheduleItem" Title="日程" Route="MainPage">
-        <ShellContent ContentTemplate="{DataTemplate local:MainPage}" />
+        <ShellContent ContentTemplate="{DataTemplate schedule:MainPage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="GoalsItem" Title="目标" Route="GoalsPage">
-        <ShellContent ContentTemplate="{DataTemplate local:GoalsPage}" />
+        <ShellContent ContentTemplate="{DataTemplate goals:GoalsPage}" />
     </FlyoutItem>
 
     <!-- 2026-12-23 晚：时间页轻做回来，重新可见；入口在侧栏「目标」后、「我」前。 -->
     <FlyoutItem x:Name="TimeItem" Title="时间" Route="TimePage">
-        <ShellContent ContentTemplate="{DataTemplate local:TimePage}" />
+        <ShellContent ContentTemplate="{DataTemplate time:TimePage}" />
     </FlyoutItem>
 
     <!-- 2026-12-19 先收起：大任务页面与路由保留，默认不可见 / 入口不可达（2026-12-23 晚仍收起）。 -->
     <FlyoutItem x:Name="ProjectsItem" Title="大任务" Route="ProjectsPage" IsVisible="False">
-        <ShellContent ContentTemplate="{DataTemplate local:ProjectsPage}" />
+        <ShellContent ContentTemplate="{DataTemplate goals:ProjectsPage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="MeItem" Title="我" Route="MePage">
-        <ShellContent ContentTemplate="{DataTemplate local:MePage}" />
+        <ShellContent ContentTemplate="{DataTemplate memory:MePage}" />
     </FlyoutItem>
 
     <!-- 2026-12-23 记忆轮：插件页占位（标题「插件」；只读空态；页面在 PluginsPage.xaml）。 -->
     <FlyoutItem x:Name="PluginsItem" Title="插件" Route="PluginsPage">
-        <ShellContent ContentTemplate="{DataTemplate local:PluginsPage}" />
+        <ShellContent ContentTemplate="{DataTemplate plugins:PluginsPage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="SettingsItem" Title="设置" Route="SettingsPage">
-        <ShellContent ContentTemplate="{DataTemplate local:SettingsPage}" />
+        <ShellContent ContentTemplate="{DataTemplate settings:SettingsPage}" />
     </FlyoutItem>
 
 </Shell>

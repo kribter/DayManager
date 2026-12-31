@@ -1,11 +1,13 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
-using DayManager.Data.Snapshots;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Schedule;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Common;
 
 /// <summary>
 /// 写操作日志与撤销。

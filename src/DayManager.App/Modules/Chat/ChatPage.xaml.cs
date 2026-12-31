@@ -1,7 +1,8 @@
-﻿using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
+using CommunityToolkit.Mvvm.Messaging;
+using DayManager.App.UI;
+using DayManager.App.UI.Messages;
 
-namespace DayManager.App;
+namespace DayManager.App.Modules.Chat;
 
 /// <summary>
 /// 对话页的后台代码。刻意写得很薄：这里只处理"这一页自己的事"
@@ -15,7 +16,7 @@ namespace DayManager.App;
 /// </summary>
 public partial class ChatPage : ContentPage
 {
-    private readonly ViewModels.ChatViewModel _viewModel;
+    private readonly ChatViewModel _viewModel;
     private bool _serverChecked;
 
     /// <summary>
@@ -34,14 +35,14 @@ public partial class ChatPage : ContentPage
     private double _anchorHeight;
     private CancellationTokenSource? _anchorCts;
 
-    public ChatPage(ViewModels.ChatViewModel viewModel)
+    public ChatPage(ChatViewModel viewModel)
     {
         InitializeComponent();
 
         BindingContext = _viewModel = viewModel;
 
         // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
-        Services.ShellPageFrame.Fit(this);
+        UI.ShellPageFrame.Fit(this);
 
         // 新消息来了就滚到底（实现在下面）。
         _viewModel.Messages.CollectionChanged += (_, _) => ScrollToLast();

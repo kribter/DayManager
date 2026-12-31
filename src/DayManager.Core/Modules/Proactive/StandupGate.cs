@@ -1,6 +1,6 @@
 using System;
 
-namespace DayManager.Core.Timing;
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// 起身提醒的状态机：什么时候该开口、什么时候该闭嘴。

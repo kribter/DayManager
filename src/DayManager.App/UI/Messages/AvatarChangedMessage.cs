@@ -1,4 +1,4 @@
-namespace DayManager.App.Messages;
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 某个头像被换掉了（换成自定义图，或者恢复成默认的那个图形）。

@@ -2,7 +2,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayManager.Data.Repositories;
+namespace DayManager.Data.Modules.Proactive;
 
 /// <summary>
 /// 委托（旧名"承诺账"）的读写。

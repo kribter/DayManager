@@ -1,4 +1,4 @@
-namespace DayManager.App.Messages;
+namespace DayManager.App.UI.Messages;
 
 /// <summary>
 /// 深浅主题被切换了。

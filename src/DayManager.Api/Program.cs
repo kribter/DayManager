@@ -2,11 +2,29 @@ using System.Text.Json;
 using DayManager.Api;
 using DayManager.Api.Models;
 using DayManager.Api.Options;
-using DayManager.Api.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using DayManager.Api.Modules.Chat;
+using DayManager.Api.Modules.Goals;
+using DayManager.Api.Modules.Memory;
+using DayManager.Api.Modules.Proactive;
+using DayManager.Api.Modules.Profile;
+using DayManager.Api.Modules.Schedule;
+using DayManager.Core.Common;
+using DayManager.Core.Modules.Chat;
+using DayManager.Data.Common;
+using DayManager.Data.Modules.Achievements;
+using DayManager.Data.Modules.Chat;
+using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Profile;
+using DayManager.Data.Modules.Schedule;
+using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
+using DayManager.Data.Modules.Timer;
 
 // ==================================================================
 // DayManager 后端
@@ -97,47 +115,47 @@ builder.Services.AddDbContextFactory<DayManager.Data.AppDbContext>(options =>
     options.UseSqlite($"Data Source={dbPath}"));
 
 // Repository 内部通过工厂现造 DbContext，自己没有可变状态，做成单例最省。
-builder.Services.AddSingleton<DayManager.Data.Repositories.ItemRepository>();
-builder.Services.AddSingleton<DayManager.Data.Repositories.ActionLogRepository>();
-builder.Services.AddSingleton<DayManager.Data.Repositories.UsageRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Schedule.ItemRepository>();
+builder.Services.AddSingleton<DayManager.Data.Common.ActionLogRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Time.UsageRepository>();
 
 // 任务计时段。时间账的另一半分母——它在 UsageRepository 里并进统计。
-builder.Services.AddSingleton<DayManager.Data.Repositories.WorkSegmentRepository>();
-builder.Services.AddSingleton<DayManager.Data.Repositories.ChatRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Timer.WorkSegmentRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Chat.ChatRepository>();
 
 // AI 关于用户的记忆（语义条目）。画像存数字、记忆存话。
-builder.Services.AddSingleton<DayManager.Data.Repositories.MemoryRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Memory.MemoryRepository>();
 builder.Services.AddSingleton<MemoryService>();
 builder.Services.AddSingleton<MemorySummaryService>();
-builder.Services.AddSingleton<DayManager.Api.Services.TitleTidyService>();
+builder.Services.AddSingleton<DayManager.Api.Modules.Schedule.TitleTidyService>();
 
 // 工具注册表（2026-12-23 记忆轮，插件接口预留 §3.1）：核心工具 + 以后的插件工具同一张表；
 // AgentService 的 schema / 已知工具清单 / AgentPromptBuilder 都读它这一份。
-builder.Services.AddSingleton(_ => DayManager.Core.Ai.ToolRegistry.CreateCore());
+builder.Services.AddSingleton(_ => DayManager.Core.Modules.Chat.ToolRegistry.CreateCore());
 
 // AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。
-builder.Services.AddSingleton<DayManager.Data.Repositories.PromiseRepository>();
-builder.Services.AddSingleton<DayManager.Data.Repositories.AchievementRepository>();
-builder.Services.AddSingleton<DayManager.Data.Repositories.RuleRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Proactive.PromiseRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Achievements.AchievementRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Proactive.RuleRepository>();
 
 // 自定义人设（以及其它设置项）存在这张表里（设置页改，后端读）。
-builder.Services.AddSingleton<DayManager.Data.Repositories.PolicyRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Settings.PolicyRepository>();
 
 // AI 主动开口：它要自己读今天排了什么、做了多少、娱乐多久、昨天聊过什么。
 builder.Services.AddSingleton<ProactiveService>();
 
 // 画像：主动开口和对话页都要读它，所以注册成单例让两边共用一次计算结果。
 // 数据装配在共享层（时间页也用同一份），这里只注册。
-builder.Services.AddSingleton<DayManager.Data.Repositories.ProfileRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Profile.ProfileRepository>();
 builder.Services.AddSingleton<ProfileService>();
 
 // AI 建任务时要能把它挂到项目下（否则大任务页永远是空的）。
-builder.Services.AddSingleton<DayManager.Data.Repositories.ProjectRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Goals.ProjectRepository>();
 builder.Services.AddSingleton<ItemTools>();
 
 // 第二刀：目标（复用 projects 表 + 里程碑 / 下一段 / 已走过）。GoalTools 是 AI 的目标工具执行器，
 // 和 ItemTools 共用一个撤销批次（见 AgentService 的混排分支）。
-builder.Services.AddSingleton<DayManager.Data.Repositories.GoalRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Goals.GoalRepository>();
 builder.Services.AddSingleton<GoalTools>();
 
 // 【这一行是 11-23 00:05 补的，漏了它整条对话链路都是 500】
@@ -147,6 +165,10 @@ builder.Services.AddSingleton<GoalTools>();
 //   /api/ai/agent 直接 500、响应体还是空的（连报错都看不到）；
 //   而 /api/ai/chat 不走 AgentService，照样 401/200——于是看起来像"AI 连不上"，
 //   实际上 AI 一次都没被调用到，请求在 DI 那一步就炸了。
+// 统一工具执行器接口注册（便于后续插件工具按 IToolHandler 接入）。
+builder.Services.AddSingleton<IToolHandler>(sp => sp.GetRequiredService<ItemTools>());
+builder.Services.AddSingleton<IToolHandler>(sp => sp.GetRequiredService<GoalTools>());
+
 // 教训：拆出新类之后，除了改调用方，还要检查它是不是被注入的。
 // 冒烟测不到这一层（它不启动 ASP.NET、不跑容器），只有真发一次请求才炸得出来。
 builder.Services.AddSingleton<AgentPromptBuilder>();
@@ -189,14 +211,14 @@ using (var scope = app.Services.CreateScope())
 // 它是幂等的（昨天那条已经有后继就跳过），重复执行不会多出一条。
 using (var scope = app.Services.CreateScope())
 {
-    var items = scope.ServiceProvider.GetRequiredService<DayManager.Data.Repositories.ItemRepository>();
-    var policy = scope.ServiceProvider.GetRequiredService<DayManager.Data.Repositories.PolicyRepository>();
+    var items = scope.ServiceProvider.GetRequiredService<DayManager.Data.Modules.Schedule.ItemRepository>();
+    var policy = scope.ServiceProvider.GetRequiredService<DayManager.Data.Modules.Settings.PolicyRepository>();
     var dayStartHour = await policy.GetDayStartHourAsync();
 
     // 日界读设置：补「每天」的那一天必须和客户端算出来的是同一天，
     // 否则后端起得早时会多补一条、或者补到错的那天去。
     var created = await items.EnsureDailyInstancesAsync(
-        DayManager.Core.Planning.DayBoundary.Resolve(DateTimeOffset.Now, dayStartHour));
+        DayManager.Core.Common.DayBoundary.Resolve(DateTimeOffset.Now, dayStartHour));
 
     if (created > 0)
     {

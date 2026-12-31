@@ -1,6 +1,7 @@
-using DayManager.Core.Planning;
 
-namespace DayManager.Core.Profile;
+using DayManager.Core.Common;
+
+namespace DayManager.Core.Modules.Profile;
 
 /// <summary>
 /// 趋势：把两个周期的画像放在一起比，得出"他在变好还是变差"。

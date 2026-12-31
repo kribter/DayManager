@@ -1,6 +1,7 @@
-using DayManager.Core.Planning;
 
-namespace DayManager.Core.Proactive;
+using DayManager.Core.Common;
+
+namespace DayManager.Core.Modules.Proactive;
 
 /// <summary>
 /// AI 主动开口的六种场合。

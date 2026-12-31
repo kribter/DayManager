@@ -1,9 +1,10 @@
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Messages;
 using DayManager.Core.Enums;
-using DayManager.Data.Repositories;
+using DayManager.App.Infrastructure;
+using DayManager.App.UI.Messages;
+using DayManager.Data.Modules.Settings;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.UI;
 
 /// <summary>
 /// 界面深浅的开关。

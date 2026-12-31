@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using DayManager.Core.Entities;
-using DayManager.Core.Proactive;
+using DayManager.App.Infrastructure;
+using DayManager.App.Modules.Settings;
+using DayManager.Core.Modules.Proactive;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Modules.Timer;
 
 /// <summary>
 /// 提前向 AI 要一句话存着，到点取用。
