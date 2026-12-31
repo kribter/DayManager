@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -171,6 +171,7 @@ public partial class MainViewModel
             UpdateMissedStart(items);
 
             UpdateSummary();
+            await RefreshWeekAsync();
             // FloatingItems / DoneItems 都是 ObservableCollection，
             // CollectionChanged 不会自动通知下面这几个计算属性，改完内容得手动喊一声：
             // 不喊的后果分别是——翻回今天常驻带不出现、底部"做完的事"不出现、

@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -136,9 +136,9 @@ public partial class MainViewModel : ObservableObject
         SelectedDate = _clock.Today.ToDateTime(TimeOnly.MinValue);
         _lastSeenToday = _clock.Today;
 
-        // 折叠状态记住用户上次的选择（默认展开）。
+        // 记住各分组上次的展开状态，已完成默认收起。
         IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
-        IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, true);
+        IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, false);
         IsSkippedExpanded = Preferences.Default.Get(KeySkippedExpanded, true);
         IsTodayExpanded = Preferences.Default.Get(KeyTodayExpanded, true);
 
@@ -397,7 +397,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>「今天做完的事」是否展开。默认展开，记住用户的选择。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DoneToggleText))]
-    public partial bool IsDoneExpanded { get; set; } = true;
+    public partial bool IsDoneExpanded { get; set; } = false;
 
     public string FloatingToggleText => IsFloatingExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
     public string DoneToggleText => IsDoneExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;

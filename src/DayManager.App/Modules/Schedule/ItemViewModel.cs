@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.App.UI;
@@ -101,6 +101,51 @@ public partial class ItemViewModel : ObservableObject
 
     /// <summary>底层数据。ViewModel 不隐藏它，方便必要时直接读原始字段。</summary>
     public Item Item => _item;
+    public bool IsRoutine => _item.CompletionMode == CompletionMode.PerOccurrence;
+
+    // 仅用于时段排序。留空的开始时间不写入时刻，也不触发定点提醒。
+    public int DayOrder
+    {
+        get
+        {
+            if (_item.StartAt?.ToLocalTime() is { } start) return start.Hour * 60 + start.Minute;
+            if (_item.Shape == ItemShape.DeadlineOnly && _item.DueAt?.ToLocalTime() is { } due)
+                return due.Hour * 60 + due.Minute;
+            return DayPeriod.Read(_item.Notes) switch
+            {
+                "上午" => 6 * 60,
+                "中午" => 12 * 60,
+                "下午" => 13 * 60,
+                "课后" => 16 * 60,
+                "傍晚" => 17 * 60,
+                "晚上" => 19 * 60,
+                _ => 24 * 60
+            };
+        }
+    }
+    public string When
+    {
+        get
+        {
+            if (IsSkippedToday) return Subtitle;
+            if (IsCounting) return $"计时中 · {ElapsedMinutes} 分钟";
+            if (IsPaused) return $"{DayPeriod.Read(_item.Notes)} 已暂停".Trim();
+            if (_item.Shape == ItemShape.DeadlineOnly && _item.DueAt is { } deadline)
+            {
+                var local = deadline.ToLocalTime();
+                return local is { Hour: 23, Minute: 59 } ? "截止" : $"{local:HH:mm} 截止";
+            }
+            if (_item.StartAt is { } start)
+            {
+                var end = _item.EndAt?.ToLocalTime();
+                return start.ToLocalTime().ToString("HH:mm") + (end is null ? "" : $" – {end:HH:mm}");
+            }
+            return DayPeriod.Read(_item.Notes) ?? (_item.EstimateMinutes is > 0 ? $"约 {_item.EstimateMinutes} 分钟" : "");
+        }
+    }
+
+    partial void OnSubtitleChanged(string value) => OnPropertyChanged(nameof(When));
+
 
     public Guid Id => _item.Id;
 

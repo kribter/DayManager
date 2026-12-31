@@ -21,6 +21,34 @@ public partial class MainPage : ContentPage
     private readonly MainViewModel _viewModel;
     private double _maxTotalX;
 
+    private async void OpenRowMenu(object? sender, EventArgs args)
+    {
+        if (sender is not Button { BindingContext: ItemViewModel row }) return;
+        var options = new List<string> { "编辑" };
+        if (row.CanStartPause) options.Add(row.IsCounting ? "暂停计时" : "开始计时");
+        if (row.CanFocus) options.Add("先做 10 分钟");
+        options.Add(row.IsDone ? "改回待办" : "完成");
+        options.Add("更多操作");
+        var choice = await DisplayActionSheetAsync(row.Title, "取消", null, options.ToArray());
+        switch (choice)
+        {
+            case "编辑": await _viewModel.EditItemCommand.ExecuteAsync(row); break;
+            case "暂停计时":
+            case "开始计时": await _viewModel.ToggleStartPauseCommand.ExecuteAsync(row); break;
+            case "先做 10 分钟": await _viewModel.StartFocusCommand.ExecuteAsync(row); break;
+            case "改回待办":
+            case "完成": await _viewModel.ToggleCompleteCommand.ExecuteAsync(row); break;
+            case "更多操作": await _viewModel.ShowActionsCommand.ExecuteAsync(row); break;
+        }
+    }
+
+    private async void JumpToDay(object? sender, DateChangedEventArgs args)
+    {
+        if (_viewModel != null && args.NewDate is DateTime date)
+            await _viewModel.JumpToAsync(date);
+    }
+    private void GoGoals(object? sender, EventArgs e) => AppShell.GoGoals();
+
     public MainPage(MainViewModel viewModel)
     {
         InitializeComponent();

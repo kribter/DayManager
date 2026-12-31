@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayManager.Core.Entities;
@@ -28,9 +28,6 @@ namespace DayManager.App.Modules.Schedule;
 /// </summary>
 public partial class MainViewModel
 {
-    private const string KeyScheduleView = "ui.scheduleView";
-    private const string ScheduleViewList = "list";
-    private const string ScheduleViewMonth = "month";
 
     /// <summary>目标页在 AppShell 里的 Route（lead 在 AppShell 加的 FlyoutItem）。</summary>
     private const string GoalsRoute = "GoalsPage";
@@ -72,29 +69,23 @@ public partial class MainViewModel
     /// </summary>
     public IReadOnlyList<string> CalendarWeekdayHeaders { get; } = new[] { "一", "二", "三", "四", "五", "六", "日" };
 
-    /// <summary>
-    /// 构造时调用：按 Preferences 恢复上次的视图，并把「本月」定下来。
-    /// 只恢复视图，不恢复日期 / 月份（设计稿 §2.1：打开仍是今天 / 本月）。
-    /// </summary>
+    /// <summary>冷启动显示日界对应的今日清单。</summary>
     private void InitializeCalendarView()
     {
         var today = _clock.Today;
         CalendarMonth = new DateOnly(today.Year, today.Month, 1);
 
-        var saved = Preferences.Default.Get(KeyScheduleView, ScheduleViewList);
-        IsMonthView = string.Equals(saved, ScheduleViewMonth, StringComparison.OrdinalIgnoreCase);
+        IsMonthView = false;
     }
 
-    private static void SaveScheduleView(string view) => Preferences.Default.Set(KeyScheduleView, view);
 
     // ================= 视图切换 =================
 
-    /// <summary>点「今天清单」：回今天 + 清单视图 + 记住 list。</summary>
+    /// <summary>点「今天清单」：回今天 + 清单视图。</summary>
     [RelayCommand]
     private async Task ShowListViewAsync()
     {
         IsMonthView = false;
-        SaveScheduleView(ScheduleViewList);
 
         // 「今天清单」tab 的语义就是回今天，不只是切视图（设计稿 §2.1）。
         var today = _clock.Today;
@@ -105,7 +96,7 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// 点「月历」：视图切到月历 + 记住 month；显示 SelectedDay 所在月（初始即本月）。
+    /// 点「月历」：视图切到月历；显示 SelectedDay 所在月（初始即本月）。
     ///
     /// 【为什么先 CloseSearch】
     /// 搜索只在清单里有。留着跨日期搜索结果，切回清单时会突然又冒出来，
@@ -118,7 +109,6 @@ public partial class MainViewModel
 
         CalendarMonth = new DateOnly(SelectedDay.Year, SelectedDay.Month, 1);
         IsMonthView = true;
-        SaveScheduleView(ScheduleViewMonth);
 
         await LoadAsync();
     }
@@ -156,10 +146,6 @@ public partial class MainViewModel
     /// <summary>
     /// 点某格的日期数字（或 +N）：切到那天的清单。
     ///
-    /// 【为什么这里不 SaveScheduleView】
-    /// 这是在月历里「临时去看某一天」，不是「我以后都想用清单」。
-    /// 写偏好的话，用户只是点了一天看一眼，下次打开就再也回不到月历了——
-    /// 设计稿专门说了「只记视图，不记翻到的日期」。
     /// </summary>
     [RelayCommand]
     private async Task OpenCalendarDayAsync(CalendarDayViewModel? day)
