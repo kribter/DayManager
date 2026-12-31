@@ -1,3 +1,6 @@
+using DayManager.App.Modules.Timer;
+using DayManager.App.Modules.Schedule;
+using DayManager.Core.Common;
 using CommunityToolkit.Mvvm.Messaging;
 using DayManager.App.UI;
 using DayManager.App.UI.Messages;
@@ -43,6 +46,9 @@ public partial class ChatPage : ContentPage
 
         // 侧边栏占位补偿：见 UI/ShellPageFrame.cs
         UI.ShellPageFrame.Fit(this);
+        if (MauiProgram.Services.GetService<FocusSessionService>() is { } focus)
+            BindableLayout.SetItemsSource(FocusStrip, focus.Sessions);
+        ApplyScene(Preferences.Default.Get("LakeScene", "晚霞"));
 
         // 新消息来了就滚到底（实现在下面）。
         _viewModel.Messages.CollectionChanged += (_, _) => ScrollToLast();
@@ -82,9 +88,75 @@ public partial class ChatPage : ContentPage
     /// </summary>
     partial void AttachEnterToSend();
 
+    private async void PauseSession(object? sender, EventArgs args)
+    {
+        if (sender is not Button { BindingContext: FocusSession session } button) return;
+        button.IsEnabled = false;
+        try
+        {
+            await MauiProgram.Services.GetRequiredService<FocusSessionService>().EndAsync(session);
+        }
+        catch (Exception ex)
+        {
+            button.IsEnabled = true;
+            await DisplayAlertAsync("无法暂停", ex.Message, "好");
+        }
+    }
+
+    private void ContinueSession(object? sender, EventArgs args)
+    {
+        if (sender is Button { BindingContext: FocusSession session })
+            MauiProgram.Services.GetRequiredService<FocusSessionService>().Continue(session);
+    }
+
+    private async void PickScene(object? sender, EventArgs e)
+    {
+        var scene = await DisplayActionSheetAsync("聊天背景", "取消", null, "晴日", "晚霞", "星夜", "素色");
+        if (scene is null or "取消") return;
+        Preferences.Default.Set("LakeScene", scene);
+        ApplyScene(scene);
+    }
+
+    private void ApplyScene(string scene)
+    {
+        SceneButton.Text = scene;
+#if WINDOWS
+        if (Shell.Current?.CurrentPage == this)
+            Platforms.Windows.WindowsTitleBar.SetBackgroundScene(scene);
+#endif
+        Lake.Source = scene switch
+        {
+            "晴日" => "lake_day.png",
+            "星夜" => "lake_night.png",
+            _ => "lake_dusk.png"
+        };
+        Lake.IsVisible = scene != "素色";
+        var ink = scene == "星夜" || (scene == "素色" && AppColors.IsDark)
+            ? Colors.White : Color.FromArgb("#243F65");
+        BuddyTitle.TextColor = PromiseButton.TextColor = SceneButton.TextColor = ChatOptions.TextColor = ink;
+    }
+
+    private async void OpenOptions(object? sender, EventArgs e)
+    {
+        var choice = await DisplayActionSheetAsync("对话", "取消", null, "连接状态", "记一件事", "清空对话");
+        if (choice == "清空对话") await _viewModel.ClearHistoryCommand.ExecuteAsync(null);
+        if (choice == "记一件事") NewItem(sender, e);
+        if (choice == "连接状态") await DisplayAlertAsync("连接状态", _viewModel.StatusText, "好");
+    }
+
+    private void GoToday(object? sender, EventArgs e) => AppShell.OpenSchedule();
+
+    private async void NewItem(object? sender, EventArgs e)
+    {
+        var items = MauiProgram.Services.GetRequiredService<IItemStore>();
+        var today = MauiProgram.Services.GetRequiredService<DayClock>().Today;
+        await Navigation.PushModalAsync(new ItemEditPage(null, items, () => { }, initialDay: today));
+    }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        ApplyScene(SceneButton.Text);
 
         // 回来时也重画一次：切去设置页换头像的时候，这一页的画还是旧的，
         // 而 Shell 切回来不保证会重排这些圆。
@@ -107,11 +179,12 @@ public partial class ChatPage : ContentPage
         }
 
         _serverChecked = true;
-        await _viewModel.CheckServerCommand.ExecuteAsync(null);
+        var check = _viewModel.CheckServerCommand.ExecuteAsync(null);
 
         // 历史要在探活之后加载：万一加载失败，页面上的提示会盖在
         // "准备好了"这类状态后面，用户看到的最后一句话才是有用的那句。
         await _viewModel.LoadHistoryCommand.ExecuteAsync(null);
+        await check;
     }
 
     /// <summary>

@@ -22,7 +22,7 @@ namespace DayManager.App.Modules.Chat;
 public partial class ChatPage
 {
     /// <summary>已经接过一次就别再接——Handler 重建会再次触发事件，重挂会变成按一次发两条。</summary>
-    private bool _enterHooked;
+    private TextBox? _inputBox;
 
     /// <summary>
     /// 输入法是不是正在组字。
@@ -46,12 +46,26 @@ public partial class ChatPage
 
     private void Hookup(Editor editor)
     {
-        if (_enterHooked || editor.Handler?.PlatformView is not TextBox box)
+        if (editor.Handler?.PlatformView is not TextBox box || ReferenceEquals(_inputBox, box))
         {
             return;
         }
 
-        _enterHooked = true;
+        _inputBox = box;
+
+        // 焦点由整个输入栏的圆角边框表达，去掉 WinUI TextBox 的第二层下划线。
+        var clear = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        box.BorderThickness = new Microsoft.UI.Xaml.Thickness(0);
+        box.BorderBrush = clear;
+        // 让文本框按内容测量高度，由外层 Grid 居中，避免原生最小高度把首行推到上方。
+        box.MinHeight = 0;
+        box.VerticalContentAlignment = Microsoft.UI.Xaml.VerticalAlignment.Center;
+        box.Padding = new Microsoft.UI.Xaml.Thickness(3, 2, 3, 2);
+        foreach (var state in new[] { "", "PointerOver", "Focused" })
+        {
+            box.Resources["TextControlBorderBrush" + state] = clear;
+            box.Resources["TextControlBackground" + state] = clear;
+        }
 
         box.TextCompositionStarted += (_, _) => _composing = true;
         box.TextCompositionEnded += (_, _) => _composing = false;

@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DayManager.Core.Entities;
 using DayManager.App.Infrastructure;
@@ -79,7 +79,9 @@ public partial class ChatBubble : ObservableObject
     public bool ShowMyAvatar => IsUser;
 
     /// <summary>气泡底色与文字色成对从 AppColors 取，主题一变两个一起变。</summary>
-    public Color BubbleColor => IsUser ? AppColors.BubbleSelf : AppColors.BubbleAi;
+    public Color BubbleColor => AppColors.IsDark
+        ? Color.FromArgb(IsUser ? "#304B79" : "#202F48")
+        : Color.FromArgb(IsUser ? "#E9EEFF" : "#FCFFFFFF");
 
     public Color BubbleTextColor => AppColors.OnBubble;
 

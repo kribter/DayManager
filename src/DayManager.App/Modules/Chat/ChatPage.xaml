@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:timer="clr-namespace:DayManager.App.Modules.Timer"
              xmlns:vm="clr-namespace:DayManager.App.Modules.Chat"
              xmlns:svc="clr-namespace:DayManager.App.Infrastructure"
              xmlns:controls="clr-namespace:DayManager.App.UI.Controls"
@@ -8,108 +9,49 @@
              x:Class="DayManager.App.Modules.Chat.ChatPage"
              x:DataType="vm:ChatViewModel"
              Title="对话">
-
-    <!--
-      ============================================================
-      对话页是 DayManager 的核心界面。
-
-      【它和之前「拆解」页的区别】
-      拆解页是表单：填一件事 → 点按钮 → 拿到一份计划。它能做的事只有一件。
-      这一页没有这个限制：你说一句，AI 可以新建、改期、改状态、改名、删除，
-      也可以什么都不改，只是回你一句话。
-      所以这一页刻意做得简单——上面是聊天的记录，下面是一行输入框。
-      越是这样"什么都能做"的入口，越不能摆一堆控件在旁边，
-      否则人一打开就先被界面问住了。
-
-      【为什么改数据不用先弹确认】
-      每改一条都问一次"确定吗"，用起来像在填审批单。
-      改成：直接改 → 把改了哪几条列出来 → 每条下面给一个「撤回」。
-      事后撤回的代价，比事前拦一道低得多。
-      ============================================================
-
-      页面分六行：
-        第 0 行 Auto  状态条        —— 后端和 AI 在不在
-        第 1 行 *     消息列表      —— 吃掉剩余空间
-        第 2 行 Auto  思考中        —— 只在等 AI 时出现
-        第 3 行 Auto  已附图片      —— 截图/粘贴进来的图，发送时一起给 AI（可移除）
-        第 4 行 Auto  候选回复      —— AI 猜你会说什么，点一下就发出去
-        第 5 行 Auto  输入区        —— 固定在底部
-    -->
-
-    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto"
-          RowSpacing="8"
-          Padding="14">
-
-        <!-- ================= 第 0 行：状态条 =================
-             只显示一句话，但它决定用户会不会白等一次。
-             连不上后端的时候，最差的结果是他说完一整段才发现没人在听。 -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
-            <!-- 左上角圆形图标：点开委托浮层（0 条时不显示） -->
-            <Button Grid.Column="0"
-                    Text="&#xE700;"
-                    FontFamily="Segoe MDL2 Assets"
-                    Style="{StaticResource RoundIconButton}"
-                    ToolTipProperties.Text="委托"
-                    IsVisible="{Binding HasDelegations}"
-                    Command="{Binding OpenPromisesCommand}" />
-            <BoxView Grid.Column="1"
-                     WidthRequest="8"
-                     HeightRequest="8"
-                     CornerRadius="4"
-                     VerticalOptions="Center"
-                     Color="{Binding StatusColor}" />
-            <Label Grid.Column="2"
-                   Text="{Binding StatusText}"
-                   Style="{StaticResource Caption}"
-                   VerticalOptions="Center" />
-
-            <!-- 聊过才出现。留着对话就必须能清掉它，否则越攒越长。 -->
-            <Button Grid.Column="3"
-                    Text="清空"
-                    Style="{StaticResource ChipButton}"
-                    Command="{Binding ClearHistoryCommand}"
-                    IsVisible="{Binding HasMessages}"
-                    ToolTipProperties.Text="把之前的对话从界面上清掉" />
-        </Grid>
-
-        <!-- ================= 第 1 行：消息列表 =================
-
-             【为什么用 ScrollView 而不是 CollectionView】
-             原来是 CollectionView，新消息总是滚不到位——用户得手动划到底才看得见。
-             根子在"什么时候滚"：气泡的高度要等文字**排完版**才知道，
-             而 AI 一句话能占半屏。在高度还未知的时候滚，位置是照旧布局算的，
-             于是停在半路；等高度定了，已经没有人再滚一次。
-             CollectionView 只有一个"滚到某一项"的接口，项有多大它自己管，
-             外面插不上手。
-
-             ScrollView 给的是一个**确定性的**接口：直接说"滚到 y = 内容总高"。
-             这个动作跟排版无关，什么时候调都是到底——
-             多调几次无非是重复一次同样的结果，不会越滚越偏。
-
-             【不用虚拟化的代价】
-             ScrollView 会把列表里每一条都实例化出来，不像 CollectionView 只渲染看得见的几条。
-             这里的量是可控的：历史一次只加载最近 50 条（ChatViewModel.LoadLimit），
-             而一屏能显示的气泡撑死十来条。五十个气泡的布局开销，换一个滚得准的界面，值。
-             等哪天真的要翻几百条历史，再上分页或换回 CollectionView 也不迟。
-
-             【和时间页是一致的】
-             时间页的应用排行走的就是 ScrollView + BindableLayout 这套，
-             理由也相似：整页要滚动时，里面再嵌一个自己会滚的列表，
-             滚动手势会打架（滚到列表上就滚不动页面了）。 -->
-        <ScrollView x:Name="MessageScroll"
-                    Grid.Row="1">
-            <VerticalStackLayout x:Name="MessageStack"
-                                 Padding="0,0,0,8">
-
-                <!-- 空状态写清楚"这里能干什么"。
-                     只写"还没有对话"，用户不知道能拿它做什么。 -->
-                <Label Text="直接说你想做的事就行。&#10;&#10;比如：&#10;· 两周内把开题报告弄出来&#10;· 今天没做完的都推到明天"
-                       Style="{StaticResource Caption}"
-                       FontSize="13"
-                       HorizontalTextAlignment="Center"
-                       Margin="0,40,0,0"
-                       IsVisible="{Binding HasMessages, Converter={StaticResource Not}}" />
-
+    <Grid>
+        <Image x:Name="Lake" Margin="-1,-1,-1,-1" Source="lake_dusk.png" Aspect="Fill" InputTransparent="True" />
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowSpacing="8" Padding="{OnIdiom Desktop='32,18,32,24', Default='10,12,10,15'}">
+            <VerticalStackLayout Spacing="10">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="9">
+                <Image Source="island_bird.png" HeightRequest="44" WidthRequest="44" />
+                <BoxView Grid.Column="2" WidthRequest="7" HeightRequest="7" CornerRadius="4" HorizontalOptions="Start" VerticalOptions="Center" Color="{Binding StatusColor}" ToolTipProperties.Text="{Binding StatusText}"/>
+                <Label Grid.Column="1" ToolTipProperties.Text="{Binding StatusText}" Text="小屿" FontSize="19" FontAttributes="Bold" TextColor="#243F65" VerticalOptions="Center" x:Name="BuddyTitle"/>
+                <Button Grid.Column="3" Text="约定" Command="{Binding OpenPromisesCommand}" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="14" TextColor="#243F65" x:Name="PromiseButton" />
+                <Button Grid.Column="4" x:Name="SceneButton" Text="晚霞" Clicked="PickScene" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="14" TextColor="#243F65"/>
+                <Button Grid.Column="5" Text="•••" x:Name="ChatOptions" Clicked="OpenOptions" ToolTipProperties.Text="对话选项" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="14" TextColor="#243F65"/>
+            </Grid>
+                <VerticalStackLayout x:Name="FocusStrip" Spacing="4">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="timer:FocusSession">
+                            <Border BackgroundColor="{AppThemeBinding Light=#F1F7FF, Dark=#22324A}" StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 12" Padding="15,6">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <Label Text="{Binding RunningText}" LineBreakMode="TailTruncation" IsVisible="{Binding IsActive}" VerticalOptions="Center"/>
+                                    <Label Text="{Binding PromptText}" LineBreakMode="TailTruncation" IsVisible="{Binding IsFinished}" VerticalOptions="Center"/>
+                                    <Button Grid.Column="1" Text="再来十分钟" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="13" Clicked="ContinueSession" IsVisible="{Binding IsFinished}"/>
+                                    <Button Grid.Column="2" Text="暂停" Style="{StaticResource ChipButton}" FontSize="13" BorderWidth="0" Clicked="PauseSession"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+            <ScrollView x:Name="MessageScroll" Grid.Row="1" Margin="{OnIdiom Desktop='30,14,30,60', Default='4,8,4,16'}">
+                <VerticalStackLayout x:Name="MessageStack" Padding="0,0,0,10">
+                    <VerticalStackLayout IsVisible="{Binding HasMessages, Converter={StaticResource Not}}" Spacing="12" Margin="0,25,0,0" HorizontalOptions="Start">
+                        <Border BackgroundColor="#FAFFFFFF" StrokeThickness="0" StrokeShape="RoundRectangle 18,18,18,4" Padding="19,15">
+                            <VerticalStackLayout Spacing="9">
+                                <Label Text="今天过得怎么样？" TextColor="#192C4F" FontSize="16" FontAttributes="Bold" />
+                                <Label Text="想聊聊，还是一起看看接下来的安排？" TextColor="#33496A" FontSize="14" />
+                                <BoxView HeightRequest="1" Color="#E3EAF5" Margin="0,4" />
+                                <HorizontalStackLayout Spacing="10">
+                                    <Button Text="看看今天" Clicked="GoToday" BackgroundColor="#EDF3FF" TextColor="#345FD3" CornerRadius="10" FontSize="13" Padding="13,6"/>
+                                    <Button Text="＋ 记一件事" Clicked="NewItem" BackgroundColor="#365FD2" TextColor="White" CornerRadius="10" FontSize="13" Padding="13,6"/>
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </VerticalStackLayout>
                 <!--
                   翻更早的历史。放在列表最上面：滚到顶自然就看见，
                   不占底部输入区那一排，也不会挡住刚发的话。
@@ -118,7 +60,7 @@
                   一个明确的按钮更好控制，也更符合这软件"少替你做决定"的性子。
                 -->
                 <Button Text="加载更早的消息"
-                        Style="{StaticResource ChipButton}"
+                        Style="{StaticResource ChipButton}" BorderWidth="0"
                         HorizontalOptions="Center"
                         Margin="0,4,0,10"
                         Command="{Binding LoadMoreHistoryCommand}"
@@ -145,7 +87,7 @@
                     -->
                     <VerticalStackLayout Spacing="0">
 
-                    <Label Text="{Binding DayDividerText}"
+                    <Label Text="{Binding DayDividerText}" Padding="9,3" BackgroundColor="{AppThemeBinding Light=#EAF2F6FF, Dark=#EA21314B}"
                            Style="{StaticResource Caption}"
                            FontSize="11"
                            HorizontalOptions="Center"
@@ -181,7 +123,7 @@
                                           Drawable="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=AiAvatar}" />
 
                         <VerticalStackLayout Spacing="4"
-                                             MaximumWidthRequest="520"
+                                             MaximumWidthRequest="{OnIdiom Desktop=400, Default=240}"
                                              HorizontalOptions="{Binding Align}">
 
                             <!--
@@ -200,12 +142,12 @@
                               反而把"这是一句话"这件事冲淡了。
                               复制改成自己选中，删除收进右键菜单，平时一个按钮都不露。
                             -->
-                            <Border Padding="10,8"
+                            <Border Padding="16,12"
                                     BackgroundColor="{Binding BubbleColor}"
                                     Stroke="Transparent"
                                     IsVisible="{Binding ShowAsBubble}">
                                 <Border.StrokeShape>
-                                    <RoundRectangle CornerRadius="12" />
+                                    <RoundRectangle CornerRadius="16" />
                                 </Border.StrokeShape>
 
                                 <!--
@@ -229,8 +171,8 @@
                             <!-- 系统提示：不装进气泡，直接一行橙字。
                                  把它做得像 AI 说的话，用户会把故障当成内容。
                                  报错常常要复制出去查，所以它也是可选中的。 -->
-                            <controls:SelectableLabel Text="{Binding Text}"
-                                                      FontSize="12"
+                            <controls:SelectableLabel Text="{Binding Text}" BackgroundColor="{AppThemeBinding Light=#FFFAF2, Dark=#24314A}" Padding="9,5"
+                                                      FontSize="13"
                                                       TextColor="{AppThemeBinding Light={StaticResource WarnOrange}, Dark={StaticResource WarnOrangeDark}}"
                                                       IsVisible="{Binding IsSystem}"
                                                       LineBreakMode="WordWrap" />
@@ -239,7 +181,9 @@
                                  【为什么必须逐条列出来】
                                  一次改十条却只说一句"已更新"，用户根本来不及看清改了什么。
                                  那不叫乐观更新，叫敷衍。 -->
-                            <VerticalStackLayout Spacing="2"
+                            <Border StrokeThickness="0" StrokeShape="RoundRectangle 12" Padding="11,7" IsVisible="{Binding HasOutcomes}"
+                                    BackgroundColor="{AppThemeBinding Light=#F4F7FC, Dark=#24314A}">
+                            <VerticalStackLayout Spacing="4"
                                                  BindableLayout.ItemsSource="{Binding Outcomes}"
                                                  IsVisible="{Binding HasOutcomes}">
                                 <BindableLayout.ItemTemplate>
@@ -251,16 +195,17 @@
                                          类型也能编过去（我拿一个瞎编的类型试过，0 错 0 警），
                                          只是强类型绑定悄悄失效。所以这类错只能靠人对。 -->
                                     <DataTemplate x:DataType="svc:ActionOutcomeDto">
-                                        <Label Text="{Binding Display}"
+                                        <Label Text="{Binding Display}" FontSize="12"
                                                Style="{StaticResource Caption}" />
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
 
+                            </Border>
                             <!-- 撤回。就地解决：发现它改错的那一刻你就在这一屏上，
                                  最不想做的事就是再跟它聊一轮说"帮我撤回"。 -->
-                            <Button Text="{Binding UndoText}"
-                                    Style="{StaticResource ChipButton}"
+                            <Button Text="{Binding UndoText}" BackgroundColor="{AppThemeBinding Light=#F1F5FF, Dark=#2A3953}" TextColor="{AppThemeBinding Light=#335EC9, Dark=#BACFFF}"
+                                    Style="{StaticResource ChipButton}" BorderWidth="0"
                                     HorizontalOptions="Start"
                                     IsVisible="{Binding CanUndo}"
                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=UndoCommand}"
@@ -274,11 +219,10 @@
                               装进气泡里会被读成正文的一部分，
                               用比正文弱的字号贴在下面，"这是关于它的信息"不用解释就成立。
                             -->
-                            <Label Text="{Binding TimeText}"
-                                   FontSize="10"
-                                   TextColor="{StaticResource MutedText}"
-                                   HorizontalOptions="{Binding Align}"
-                                   IsVisible="{Binding HasTime}" />
+                            <Border HorizontalOptions="{Binding Align}" IsVisible="{Binding HasTime}" Padding="6,1"
+                                    StrokeThickness="0" StrokeShape="RoundRectangle 6" BackgroundColor="#DFF5F8FF">
+                                <Label Text="{Binding TimeText}" FontSize="11" TextColor="#485D7B"/>
+                            </Border>
                         </VerticalStackLayout>
 
                             <!-- 你自己那侧，排在内容的右边（气泡本来就靠右），
@@ -298,80 +242,44 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <!-- ================= 第 2 行：思考中 =================
-             【为什么非要这一行】
-             状态条在顶部，字号 11、灰色，而且离输入框很远。
-             AI 一轮要跑二三十秒（拆一整批任务时更久），
-             这二三十秒里如果界面上唯一的变化是顶部一行小字，
-             用户的判断是"卡住了 / 没发出去"，然后要么狂点发送、要么直接关掉。
-             （2026-12-15 UI 瘦身：顶部状态条只表达连接状态，不再重复写"AI 正在想……"，
-             这句话只在这里出现。）
+        <!-- 等待和附件状态共用输入区左边线，避免浅色文字落在湖面。 -->
+        <Border Grid.Row="2" HorizontalOptions="Start" IsVisible="{Binding IsBusy}"
+                Margin="{OnIdiom Desktop='28,0,28,0', Default='0'}"
+                BackgroundColor="{AppThemeBinding Light=#F9FBFF, Dark=#23334D}"
+                StrokeThickness="0" StrokeShape="RoundRectangle 16,16,16,5" Padding="12,8">
+            <HorizontalStackLayout Spacing="8">
+                <ActivityIndicator IsRunning="{Binding IsBusy}" VerticalOptions="Center"
+                                   Color="{AppThemeBinding Light=#4167CE, Dark=#A7C1FF}"
+                                   WidthRequest="16" HeightRequest="16"/>
+                <Label Text="小屿正在想…" FontSize="13" VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light=#324B70, Dark=#E0E9FF}"/>
+            </HorizontalStackLayout>
+        </Border>
 
-             转圈这个动作本身信息量为零，但它回答了用户此刻唯一关心的问题：
-             "它到底还在不在跑？"
-             放在紧贴输入区上方的位置，是因为发完消息后视线就停在那里。 -->
-        <Grid Grid.Row="2"
-              ColumnDefinitions="Auto,Auto"
-              ColumnSpacing="6"
-              IsVisible="{Binding IsBusy}">
-            <ActivityIndicator Grid.Column="0"
-                               IsRunning="{Binding IsBusy}"
-                               WidthRequest="14"
-                               HeightRequest="14"
-                               VerticalOptions="Center" />
-            <Label Grid.Column="1"
-                   Text="AI 正在想……"
-                   Style="{StaticResource Caption}"
-                   VerticalOptions="Center" />
-        </Grid>
+        <Border Grid.Row="3" IsVisible="{Binding HasPendingImage}" HorizontalOptions="Start"
+                Margin="{OnIdiom Desktop='28,0,28,0', Default='0'}" Padding="12,4,5,4"
+                BackgroundColor="{AppThemeBinding Light=#F9FBFF, Dark=#23334D}"
+                StrokeThickness="0" StrokeShape="RoundRectangle 13">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Label Text="{Binding PendingImageText}" FontSize="13" LineBreakMode="TailTruncation" VerticalOptions="Center"/>
+                <Button Grid.Column="1" Text="移除" Style="{StaticResource ChipButton}"
+                        Command="{Binding RemovePendingImageCommand}" />
+            </Grid>
+        </Border>
 
-        <!-- ================= 第 3 行：候选回复（AI 猜你会说什么） =================
-
-             【为什么在这里，而不是回复下面】
-             它最早是回复下方的一组预填输入框（那时候叫"AI 还想确认几件事"）。
-             实测的问题是：问完一句想看 AI 说什么，结果先看见三行要填的框——
-             话说被表单挤出了屏幕。追问用嘴问就行，不值得占掉回话的位置。
-             移到输入框上方之后，视线正好从"它说了什么"走到"我要说什么"的路上经过它，
-             既挡不住回复，也让按钮落在手要按的地方。
-
-             【为什么点一下就发出去，而不是填进输入框再让他按发送】
-             他点这个按钮的时候就已经确认了要说的是这句，再按一次发送是多余的确认。
-             多一次点击，就多一个可以放弃的路口。
-
-             【为什么用 FlexLayout】
-             候选句子的长短差得远（"好" 和 "今天先做第一条吧"），
-             横着排一行放不下，却又不能像列表那样一条一行——那会把输入框顶出去。
-             FlexLayout 的 Wrap 正好是"排满一行自动换行"，
-             比 CollectionView 轻，也不用管高度。 -->
-        <!-- ================= 第 3 行：已附图片（截图 / 粘贴） =================
-             图挂着、发送时一起发给 AI；不想发就点「移除」。只留一张，再截/再贴会替换。 -->
-        <Grid Grid.Row="3"
-              ColumnDefinitions="*,Auto"
-              ColumnSpacing="8"
-              IsVisible="{Binding HasPendingImage}">
-            <Label Grid.Column="0"
-                   Text="{Binding PendingImageText}"
-                   Style="{StaticResource Caption}"
-                   VerticalOptions="Center" />
-            <Button Grid.Column="1"
-                    Text="移除"
-                    Style="{StaticResource ChipButton}"
-                    Command="{Binding RemovePendingImageCommand}" />
-        </Grid>
-
-        <!-- ================= 第 4 行：候选回复 ================= -->
+        <!-- 快捷回复 -->
         <FlexLayout Grid.Row="4"
                     Wrap="Wrap"
                     Direction="Row"
                     JustifyContent="Start"
                     AlignItems="Start"
-                    Margin="0,0,0,2"
+                    Margin="{OnIdiom Desktop='28,0,28,0', Default='0'}"
                     IsVisible="{Binding HasSuggestions}"
                     BindableLayout.ItemsSource="{Binding Suggestions}">
             <BindableLayout.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
                     <Button Text="{Binding .}"
-                            Style="{StaticResource SuggestionChip}"
+                            Style="{StaticResource SuggestionChip}" BackgroundColor="{AppThemeBinding Light=#F5F8FF, Dark=#23334D}"
                             Margin="0,0,6,6"
                             ToolTipProperties.Text="{Binding .}"
                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=PickSuggestionCommand}"
@@ -381,65 +289,46 @@
         </FlexLayout>
 
         <!-- ================= 第 5 行：输入区 ================= -->
-        <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <!--
-              【为什么把快捷键写进 Placeholder】
-              Enter 发送、Shift+Enter 换行是看不见的功能——
-              不给提示的话，多数人要么一辈子不知道能换行，
-              要么按了 Enter 发现发出去了才知道规矩。
-              写进 Placeholder 而不是在旁边加一行小字，是因为它有内容就自动消失，
-              不占本来就紧张的输入区空间。
-            -->
-            <Editor x:Name="InputEditor"
-                    Grid.Column="0"
-                    Text="{Binding InputText}"
-                    Placeholder="说点什么……（Enter 发送，Shift+Enter 换行）"
-                    FontSize="14"
-                    AutoSize="TextChanges"
-                    MaximumHeightRequest="120" />
-
-            <!--
-              等 AI 的时候禁用发送按钮。
-              【为什么必须禁用，SendAsync 里不是已经判了 IsBusy 吗】
-              内部判断只能保证"不会真的发出去第二次"，
-              但按钮看起来还是能点的——点下去毫无反应，
-              用户分不清是"点了没生效"还是"程序卡了"。
-              灰色不可点是一个明确的答复：现在不行，稍等。
-            -->
-            <!-- 「+」：选图片 / 文件 / 截图 / 粘贴图片（2026-12-14 走查 #15）。
-                 原来的「读文件」按钮并入菜单，而且选到图片（png/jpg/webp/gif）时直接当图发给 AI 看。
-                 截图/粘贴/选图片都直接传图给模型（deepseek-flash 支持图文），不做本地 OCR。 -->
-            <Button Grid.Column="1"
-                    Text="+"
-                    FontSize="18"
-                    ToolTipProperties.Text="添加内容：选图片 / 文件 / 截图 / 粘贴图片"
-                    Command="{Binding OpenAttachMenuCommand}"
-                    IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
-                    VerticalOptions="Start" />
-            <Button Grid.Column="2"
-                    Text="发送"
-                    Command="{Binding SendCommand}"
-                    IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
-                    VerticalOptions="Start" />
-        </Grid>
-
-        <!-- 委托浮层（原承诺账；2026-12-03 只装"用户让它到点做的事"） -->
+        <Border Grid.Row="5" StrokeThickness="1.5" Stroke="Transparent" StrokeShape="RoundRectangle 20"
+                Padding="9,7" BackgroundColor="{AppThemeBinding Light=White, Dark=#202D45}"
+                Margin="{OnIdiom Desktop='28,0', Default='0'}">
+            <Border.Triggers>
+                <DataTrigger TargetType="Border" Binding="{Binding Source={x:Reference InputEditor}, Path=IsFocused}" Value="True">
+                    <Setter Property="Stroke" Value="#94B4FB" />
+                </DataTrigger>
+            </Border.Triggers>
+            <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="10">
+                <Button Text="＋" Command="{Binding OpenAttachMenuCommand}" HeightRequest="40"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" VerticalOptions="Center"
+                        ToolTipProperties.Text="添加图片、截图或文件" BackgroundColor="{AppThemeBinding Light=#EDF3FF, Dark=#32446B}"
+                        TextColor="{AppThemeBinding Light=#365FD2, Dark=#C6D8FF}" FontSize="19" CornerRadius="13" Padding="0"/>
+                <Editor x:Name="InputEditor" Grid.Column="1" Text="{Binding InputText}" VerticalOptions="Center"
+                        VerticalTextAlignment="Center" MinimumHeightRequest="0"
+                        Placeholder="说点什么，或粘贴群通知…" BackgroundColor="Transparent" FontSize="14"
+                        PlaceholderColor="{AppThemeBinding Light=#657894, Dark=#A9BCDA}"
+                        TextColor="{AppThemeBinding Light=#192C4F, Dark=#ECF2FF}"
+                        SemanticProperties.Hint="Enter 发送，Shift + Enter 换行" AutoSize="TextChanges" MaximumHeightRequest="108"/>
+                <Button Grid.Column="2" Text="发送" HeightRequest="40" Padding="14,0" CornerRadius="14" VerticalOptions="Center"
+                        FontSize="14" TextColor="White" BackgroundColor="#365FD2" Command="{Binding SendCommand}"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" />
+            </Grid>
+        </Border>
         <Grid Grid.RowSpan="6"
               IsVisible="{Binding IsPromisesOpen}"
               BackgroundColor="#66000000">
             <Border Style="{StaticResource CardStyle}"
                     Padding="16"
-                    VerticalOptions="Center"
-                    HorizontalOptions="Center"
+                    VerticalOptions="Fill"
+                    HorizontalOptions="End"
                     MaximumWidthRequest="420">
                 <Border.StrokeShape>
                     <RoundRectangle CornerRadius="12" />
                 </Border.StrokeShape>
                 <VerticalStackLayout Spacing="10">
-                    <Label Text="委托" Style="{StaticResource CardTitle}" FontSize="15" />
-                    <Label Text="你让它到点问你的事。到点它会主动开口，问完这条就算完。"
+                    <Label Text="约定" Style="{StaticResource CardTitle}" FontSize="15" />
+                    <Label Text="在对话里告诉小屿，想让它什么时候问你。"
                            Style="{StaticResource Caption}" />
-                    <Label Text="没有未完成的委托。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
+                    <Label Text="没有未完成的约定。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
                     <VerticalStackLayout Spacing="8"
                                          IsVisible="{Binding HasPromises}"
                                          BindableLayout.ItemsSource="{Binding Promises}">
@@ -456,7 +345,7 @@
                                            VerticalOptions="Center" />
                                     <Button Grid.Column="2"
                                             Text="不用了"
-                                            Style="{StaticResource ChipButton}"
+                                            Style="{StaticResource ChipButton}" BorderWidth="0"
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatViewModel}}, Path=CancelPromiseCommand}"
                                             CommandParameter="{Binding .}" />
                                 </Grid>
@@ -464,11 +353,12 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
                     <Button Text="关闭"
-                            Style="{StaticResource ChipButton}"
+                            Style="{StaticResource ChipButton}" BorderWidth="0"
                             HorizontalOptions="End"
                             Command="{Binding ClosePromisesCommand}" />
                 </VerticalStackLayout>
             </Border>
         </Grid>
+    </Grid>
     </Grid>
 </ContentPage>
