@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 
 // 【2026-12-15 手机端 M0】ThemeService 在 #if 外也要用（CreateWindow 里应用深浅色），
 // 所以它的命名空间不能只在 #if WINDOWS 里引入。Platforms.Windows 仍只在 Windows 编。
@@ -35,6 +35,18 @@ public partial class App : Application
 		}
 
 		var window = new Window(new AppShell());
+#if WINDOWS
+        var display = DeviceDisplay.Current.MainDisplayInfo;
+        var screenWidth = display.Width / display.Density;
+        var screenHeight = display.Height / display.Density;
+        var height = Math.Min(760, Math.Min(screenHeight - 86, (screenWidth - 60) / 1.6));
+        window.Width = Math.Max(860, Math.Round(height * 1.6));
+        window.Height = Math.Max(600, Math.Round(height));
+        window.MinimumWidth = 860;
+        window.MinimumHeight = 600;
+        window.X = Math.Max(0, (screenWidth - window.Width) / 2);
+        window.Y = Math.Max(0, (screenHeight - window.Height - 44) / 2);
+#endif
 
 #if WINDOWS
 		// 托盘：窗口可以不见，采集和提醒不能停。

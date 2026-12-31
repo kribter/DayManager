@@ -30,4 +30,5 @@ public partial class GoalsPage : ContentPage
         base.OnAppearing();
         await _viewModel.LoadAsync();
     }
+    private void BackToSchedule(object? sender, EventArgs e) => AppShell.OpenSchedule();
 }

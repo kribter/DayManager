@@ -33,7 +33,7 @@
       ============================================================
     -->
 
-    <Grid Padding="18,14,18,0">
+    <Grid Padding="26,22,26,0">
 
         <Grid RowDefinitions="Auto,*">
 
@@ -41,7 +41,8 @@
                  用和「时间」页跨度选择同一套 chip 按钮：选中的填主色，其余描边。
                  固定在滚动区上方：切段不用先滚回页顶。 -->
             <HorizontalStackLayout Grid.Row="0" Spacing="8">
-                <Button Text="AI"
+                <Label Text="设置" FontSize="21" FontAttributes="Bold" Margin="0,0,24,0" VerticalOptions="Center"/>
+                <Button Text="AI 接入"
                         Style="{StaticResource ChipButton}"
                         Command="{Binding SelectTabCommand}"
                         CommandParameter="ai">

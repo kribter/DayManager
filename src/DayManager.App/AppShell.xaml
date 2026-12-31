@@ -12,132 +12,94 @@
     xmlns:settings="clr-namespace:DayManager.App.Modules.Settings"
     FlyoutBehavior="Locked"
     FlyoutWidth="168"
-    Title="DayManager">
+    Title="DayManager" Shell.NavBarIsVisible="False">
 
-    <!--
-      ============================================================
-      自绘侧边栏。
-
-      【2026-12-23 晚：使用时间轻做回来 + 导航改序】
-      用户 12-23 20:4x 定：对话放最前、时间放在「我」前面。
-      侧栏顺序：对话 → 日程 → 目标 → 时间 → 我 → 插件 → 设置（底部齿轮）。
-      「大任务」继续收起（FlyoutItem IsVisible=False，页面、路由、数据都保留）；
-      「时间」重新可见（时间页 2026-12-23 轻做为今天 / 这周两档）。
-      设置仍是侧栏底部的一枚齿轮（仍切到 SettingsItem，不占标签位）。
-
-      【打开默认落「日程」不能再靠"第一个可见 FlyoutItem"】
-      对话挪到第一位后，第一个可见项是 ChatItem。默认页由 AppShell 构造函数显式
-      `CurrentItem = ScheduleItem` 决定（见 AppShell.xaml.cs）；FlyoutItem 的顺序也按
-      导航顺序排（对话 / 日程 / 目标 / 时间 / 我 / 插件 / 设置），两者不混为一谈。
-      当前项蓝色高亮、顶格。默认 TabBar 渲染在顶部、默认 Flyout 列表样式不可控，
-      所以用 FlyoutContent 把整块侧边栏换成自己写的。
-
-      页面仍是 ContentPage（ShellContent 承载），所以各页的 OnAppearing 照常触发——
-      这是刻意选的：改成 ContentView 会把 OnAppearing 全部换成 Loaded，
-      而那几处加载逻辑是每页的数据入口，迁移风险远大于收益。
-      ============================================================
-    -->
     <Shell.FlyoutContent>
-        <Grid RowDefinitions="Auto,*,Auto" BackgroundColor="{AppThemeBinding Light=#F4F6FA, Dark=#141414}">
-            <Label Grid.Row="0"
-                   Text="DayManager"
-                   FontSize="13"
-                   FontAttributes="Bold"
-                   TextColor="{StaticResource Primary}"
-                   Padding="18,16,18,12" />
-
-            <VerticalStackLayout Grid.Row="1" Spacing="2">
-                <!-- 2026-12-23 晚：对话放最前（用户 20:4x 定）。 -->
-                <Border x:Name="NavChat" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnNavChat" />
-                    </Border.GestureRecognizers>
-                    <Label x:Name="NavChatText" Text="对话" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
-                </Border>
-
-                <!-- 打开默认仍落「日程」；它在侧栏排第二（由 AppShell 构造函数显式设 CurrentItem）。 -->
-                <Border x:Name="NavSchedule" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+        <Grid RowDefinitions="Auto,*,Auto" BackgroundColor="{AppThemeBinding Light=#F1F5FF, Dark=#1D2639}">
+            <HorizontalStackLayout Margin="16,5,0,24" Spacing="9">
+                <Image Source="day_mark.png" WidthRequest="26" HeightRequest="26" />
+                <Label Text="DayManager" FontSize="17" FontAttributes="Bold" VerticalOptions="Center" />
+            </HorizontalStackLayout>
+            <VerticalStackLayout Grid.Row="1" Margin="10,0" Spacing="6">
+                <Border x:Name="NavSchedule" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnNavSchedule" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavScheduleText" Text="日程" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <HorizontalStackLayout VerticalOptions="Center" Spacing="14">
+                        <Label Text="&#xE787;" FontFamily="Segoe MDL2 Assets" VerticalOptions="Center" FontSize="17" TextColor="{Binding Source={x:Reference NavScheduleText}, Path=TextColor}" />
+                        <Label x:Name="NavScheduleText" Text="日程" FontSize="15" />
+                    </HorizontalStackLayout>
                 </Border>
-
-                <Border x:Name="NavGoals" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                <Border x:Name="NavChat" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
                     <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnNavGoals" />
+                        <TapGestureRecognizer Tapped="OnNavChat" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavGoalsText" Text="目标" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <HorizontalStackLayout VerticalOptions="Center" Spacing="14">
+                        <Label Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" VerticalOptions="Center" FontSize="17" TextColor="{Binding Source={x:Reference NavChatText}, Path=TextColor}" />
+                        <Label x:Name="NavChatText" Text="对话" FontSize="15" />
+                    </HorizontalStackLayout>
                 </Border>
-
-                <!-- 2026-12-23 晚：时间轻做回来，入口放回侧栏、排在「我」前面（对话/日程/目标/时间/我/插件/设置）。 -->
-                <Border x:Name="NavTime" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                <Border x:Name="NavTime" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnNavTime" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavTimeText" Text="时间" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <HorizontalStackLayout VerticalOptions="Center" Spacing="14">
+                        <Grid WidthRequest="17" HeightRequest="17" VerticalOptions="Center" InputTransparent="True">
+                            <Ellipse Stroke="{Binding Source={x:Reference NavTimeText}, Path=TextColor}" StrokeThickness="1.4" Margin="1" />
+                            <Path Data="M 8.5,4.5 L 8.5,8.5 L 11.5,10.5" StrokeThickness="1.4" StrokeLineCap="Round"
+                                  Stroke="{Binding Source={x:Reference NavTimeText}, Path=TextColor}" />
+                        </Grid>
+                        <Label x:Name="NavTimeText" Text="时间" FontSize="15" />
+                    </HorizontalStackLayout>
                 </Border>
-
-                <Border x:Name="NavMe" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                <Border x:Name="NavMe" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnNavMe" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavMeText" Text="我" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <HorizontalStackLayout VerticalOptions="Center" Spacing="14">
+                        <Label Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" VerticalOptions="Center" FontSize="17" TextColor="{Binding Source={x:Reference NavMeText}, Path=TextColor}" />
+                        <Label x:Name="NavMeText" Text="我" FontSize="15" />
+                    </HorizontalStackLayout>
                 </Border>
-
-                <!-- 2026-12-23 记忆轮：插件独立入口，排在「我」后、设置齿轮上（设计总览 §2.6 / 插件预留设计 §2）。 -->
-                <Border x:Name="NavPlugins" Padding="14,10" StrokeThickness="0" BackgroundColor="Transparent">
+                <BoxView Margin="8,12" HeightRequest="1" Color="{AppThemeBinding Light=#D6DEEC, Dark=#303F58}" />
+                <Border x:Name="NavPlugins" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnNavPlugins" />
                     </Border.GestureRecognizers>
-                    <Label x:Name="NavPluginsText" Text="插件" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
+                    <HorizontalStackLayout VerticalOptions="Center" Spacing="14">
+                        <Label Text="&#xEA86;" FontFamily="Segoe MDL2 Assets" VerticalOptions="Center" FontSize="17" TextColor="{Binding Source={x:Reference NavPluginsText}, Path=TextColor}" />
+                        <Label x:Name="NavPluginsText" Text="扩展" FontSize="15" />
+                    </HorizontalStackLayout>
+                </Border>
+                <Border x:Name="NavSettings" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnNavSettings" />
+                    </Border.GestureRecognizers>
+                    <HorizontalStackLayout VerticalOptions="Center" Spacing="14">
+                        <Label Text="&#xE713;" FontFamily="Segoe MDL2 Assets" VerticalOptions="Center" FontSize="17" TextColor="{Binding Source={x:Reference NavSettingsText}, Path=TextColor}" />
+                        <Label x:Name="NavSettingsText" Text="设置" FontSize="15" />
+                    </HorizontalStackLayout>
                 </Border>
             </VerticalStackLayout>
-
-            <!-- 设置 = 侧栏底部的齿轮，不占标签位（2026-12-20 第二刀） -->
-            <Border Grid.Row="2"
-                    x:Name="NavSettings"
-                    Padding="14,10,14,16"
-                    StrokeThickness="0"
-                    BackgroundColor="Transparent">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Tapped="OnNavSettings" />
-                </Border.GestureRecognizers>
-                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                    <Label x:Name="NavSettingsIcon"
-                           Text="&#xE713;"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="14"
-                           TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}"
-                           VerticalOptions="Center" />
-                    <Label x:Name="NavSettingsText" Text="设置" FontSize="14" TextColor="{AppThemeBinding Light=#6E6E6E, Dark=#A2A2A2}" />
-                </HorizontalStackLayout>
-            </Border>
+            <Image x:Name="Hills" Grid.Row="2" Source="paper_hills.png" Aspect="Fill" HeightRequest="219" VerticalOptions="End" Margin="0,0,0,-1" InputTransparent="True" />
         </Grid>
     </Shell.FlyoutContent>
-
-    <!-- FlyoutItem 顺序也按导航顺序：对话 / 日程 / 目标 / 时间 / 我 / 插件 / 设置。
-         大任务仍收起（IsVisible=False，页面与路由保留），放在时间后、我前，不占侧栏。
-         ⚠️ 第一个可见项是「对话」，不是默认页：打开默认落「日程」由 AppShell 构造函数
-         `CurrentItem = ScheduleItem;` 显式决定（2026-12-23 晚）。 -->
-    <FlyoutItem x:Name="ChatItem" Title="对话" Route="ChatPage">
-        <ShellContent ContentTemplate="{DataTemplate chat:ChatPage}" />
-    </FlyoutItem>
-
     <FlyoutItem x:Name="ScheduleItem" Title="日程" Route="MainPage">
         <ShellContent ContentTemplate="{DataTemplate schedule:MainPage}" />
+    </FlyoutItem>
+
+    <FlyoutItem x:Name="ChatItem" Title="对话" Route="ChatPage">
+        <ShellContent ContentTemplate="{DataTemplate chat:ChatPage}" />
     </FlyoutItem>
 
     <FlyoutItem x:Name="GoalsItem" Title="目标" Route="GoalsPage">
         <ShellContent ContentTemplate="{DataTemplate goals:GoalsPage}" />
     </FlyoutItem>
 
-    <!-- 2026-12-23 晚：时间页轻做回来，重新可见；入口在侧栏「目标」后、「我」前。 -->
     <FlyoutItem x:Name="TimeItem" Title="时间" Route="TimePage">
         <ShellContent ContentTemplate="{DataTemplate time:TimePage}" />
     </FlyoutItem>
 
-    <!-- 2026-12-19 先收起：大任务页面与路由保留，默认不可见 / 入口不可达（2026-12-23 晚仍收起）。 -->
     <FlyoutItem x:Name="ProjectsItem" Title="大任务" Route="ProjectsPage" IsVisible="False">
         <ShellContent ContentTemplate="{DataTemplate goals:ProjectsPage}" />
     </FlyoutItem>
@@ -146,8 +108,7 @@
         <ShellContent ContentTemplate="{DataTemplate memory:MePage}" />
     </FlyoutItem>
 
-    <!-- 2026-12-23 记忆轮：插件页占位（标题「插件」；只读空态；页面在 PluginsPage.xaml）。 -->
-    <FlyoutItem x:Name="PluginsItem" Title="插件" Route="PluginsPage">
+    <FlyoutItem x:Name="PluginsItem" Title="扩展" Route="PluginsPage">
         <ShellContent ContentTemplate="{DataTemplate plugins:PluginsPage}" />
     </FlyoutItem>
 
