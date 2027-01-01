@@ -10,6 +10,18 @@
              x:Class="DayManager.App.Modules.Chat.ChatPage"
              x:DataType="vm:ChatViewModel"
              Title="对话">
+    <ContentPage.Resources>
+        <Style x:Key="ChatHeaderButton" TargetType="Button" BasedOn="{StaticResource ChipButton}">
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="BorderColor" Value="#6E86AE" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="BackgroundColor" Value="#F0F5FF" />
+            <Setter Property="TextColor" Value="#243F65" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="HeightRequest" Value="34" />
+            <Setter Property="Padding" Value="10,0" />
+        </Style>
+    </ContentPage.Resources>
     <Grid>
         <Image x:Name="Lake" Margin="-1,-1,-1,-1" Source="lake_dusk.png" Aspect="Fill" InputTransparent="True" />
         <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowSpacing="8" Padding="{OnIdiom Desktop='32,18,32,24', Default='10,12,10,15'}">
@@ -18,11 +30,11 @@
                 <Image Source="island_bird.png" HeightRequest="44" WidthRequest="44" />
                 <BoxView Grid.Column="2" WidthRequest="7" HeightRequest="7" CornerRadius="4" HorizontalOptions="Start" VerticalOptions="Center" Color="{Binding StatusColor}" ToolTipProperties.Text="{Binding StatusText}"/>
                 <Label Grid.Column="1" ToolTipProperties.Text="{Binding StatusText}" Text="小屿" FontSize="19" FontAttributes="Bold" TextColor="#243F65" VerticalOptions="Center" x:Name="BuddyTitle"/>
-                <Button Grid.Column="3" Text="{Binding PromisesButtonText}" Command="{Binding OpenPromisesCommand}" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="13" TextColor="#243F65" x:Name="PromiseButton" />
-                <Button Grid.Column="4" Text="{Binding DndButtonText}" Command="{Binding OpenDndMenuCommand}" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="13" TextColor="#243F65" />
-                <Button Grid.Column="5" Text="搜索" Command="{Binding SearchHistoryCommand}" ToolTipProperties.Text="搜索聊天记录" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="13" TextColor="#243F65" />
-                <Button Grid.Column="6" x:Name="SceneButton" Text="晚霞" Clicked="PickScene" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="13" TextColor="#243F65"/>
-                <Button Grid.Column="7" Text="•••" x:Name="ChatOptions" Clicked="OpenOptions" ToolTipProperties.Text="对话选项" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="13" TextColor="#243F65"/>
+                <Button Grid.Column="3" Text="{Binding PromisesButtonText}" Command="{Binding OpenPromisesCommand}" Style="{StaticResource ChatHeaderButton}" x:Name="PromiseButton" />
+                <Button Grid.Column="4" Text="{Binding DndButtonText}" Command="{Binding OpenDndMenuCommand}" Style="{StaticResource ChatHeaderButton}" />
+                <Button Grid.Column="5" Text="搜索" Command="{Binding SearchHistoryCommand}" ToolTipProperties.Text="搜索聊天记录" Style="{StaticResource ChatHeaderButton}" />
+                <Button Grid.Column="6" x:Name="SceneButton" Text="晚霞" Clicked="PickScene" Style="{StaticResource ChatHeaderButton}"/>
+                <Button Grid.Column="7" Text="•••" x:Name="ChatOptions" Clicked="OpenOptions" ToolTipProperties.Text="对话选项" Style="{StaticResource ChatHeaderButton}"/>
             </Grid>
                 <VerticalStackLayout x:Name="FocusStrip" Spacing="4">
                     <BindableLayout.ItemTemplate>
@@ -378,9 +390,13 @@
                         IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" />
             </Grid>
         </Border>
-        <Grid Grid.RowSpan="6"
-              IsVisible="{Binding IsPromisesOpen}"
-              BackgroundColor="#66000000">
+            </Grid>
+    <Grid IsVisible="{Binding IsPromisesOpen}">
+        <BoxView Color="#240B182C">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding ClosePromisesCommand}" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
             <Border Style="{StaticResource CardStyle}"
                     Padding="16"
                     VerticalOptions="Fill"
@@ -444,6 +460,5 @@
                 </VerticalStackLayout>
             </Border>
         </Grid>
-    </Grid>
     </Grid>
 </ContentPage>

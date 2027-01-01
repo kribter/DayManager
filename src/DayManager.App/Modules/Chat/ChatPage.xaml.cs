@@ -144,7 +144,7 @@ public partial class ChatPage : ContentPage
         Lake.IsVisible = scene != "素色";
         var ink = scene == "星夜" || (scene == "素色" && AppColors.IsDark)
             ? Colors.White : Color.FromArgb("#243F65");
-        BuddyTitle.TextColor = PromiseButton.TextColor = SceneButton.TextColor = ChatOptions.TextColor = ink;
+        BuddyTitle.TextColor = ink;
     }
 
     private async void OpenOptions(object? sender, EventArgs e)
