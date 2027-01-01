@@ -116,6 +116,10 @@ public sealed class UpdateMemoryRequest
 {
     public string? Content { get; set; }
     public string? Reason { get; set; }
+    public string? Category { get; set; }
+    public string? Lifecycle { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public bool? ClearExpiresAt { get; set; }
 }
 
 /// <summary>手动触发记忆提炼（筛最近 N 天）。</summary>

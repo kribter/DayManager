@@ -63,4 +63,10 @@ public class ChatMessage : SyncEntityBase
     /// 点下去什么都不会发生——"按钮能点但没反应"比没有按钮更让人困惑。
     /// </summary>
     public bool IsUndone { get; set; }
+
+    /// <summary>WP2：主动消息的「依据」JSON（来源约定/原话/事实，供气泡下极淡 [依据] 展开查看）。</summary>
+    public string? WhyRefJson { get; set; }
+
+    /// <summary>WP3：多模态附件解析后的文字/结论摘要（原图只在当轮送模型，后续轮次只带此摘要）。</summary>
+    public string? AttachmentSummary { get; set; }
 }

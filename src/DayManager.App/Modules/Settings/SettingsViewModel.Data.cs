@@ -33,6 +33,34 @@ public partial class SettingsViewModel
     /// <summary>这台机器上有没有可用的数据读写能力（没有时这一节整个不显示）。</summary>
     public bool HasDataTools => _export is not null || _backup is not null;
 
+    /// <summary>WP6：当前账号状态展示（单机默认免登录 / 云端登录态）。</summary>
+    [ObservableProperty]
+    public partial string AccountStatusText { get; set; } = "本地默认账号（单机免登录）";
+
+    /// <summary>WP2/WP6：后台主动调模型每日熔断上限输入（默认 30 次/天，不含手动聊天）。</summary>
+    [ObservableProperty]
+    public partial string WakeupDailyLimitInput { get; set; } = "30";
+
+    [ObservableProperty]
+    public partial string WakeupLimitStatusText { get; set; } = string.Empty;
+
+    [RelayCommand]
+    private async Task SaveWakeupDailyLimitAsync()
+    {
+        if (!int.TryParse(WakeupDailyLimitInput?.Trim(), out var limit) || limit < 1 || limit > 500)
+        {
+            WakeupLimitStatusText = "请输入 1–500 之间的整数。";
+            return;
+        }
+
+        await _policy.SetAsync(
+            PolicyKeys.WakeupDailyLimit,
+            limit.ToString(),
+            DayManager.Core.Enums.PolicySource.User,
+            "设置页调整后台主动每日熔断上限");
+        WakeupLimitStatusText = $"已保存：每日最多后台主动调模型 {limit} 次。";
+    }
+
     /// <summary>导出全部数据为 CSV。</summary>
     [RelayCommand]
     private async Task ExportDataAsync()

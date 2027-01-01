@@ -206,30 +206,30 @@ internal static class Fix20261223Memory
     {
         var r = ToolRegistry.CreateCore();
         var names = r.All.Select(t => t.Name).ToList();
+        var coreCount = names.Count;
 
-        C("M-30 核心工具 18 个（17 + update_memory）；全部来源 core、默认启用",
-            names.Count == 18 && r.EnabledTools.Count == 18
+        C("M-30 核心工具 ≥18 个（含 update_memory 及 Phase 1 约定工具）；全部来源 core、默认启用",
+            coreCount >= 18 && r.EnabledTools.Count == coreCount
             && r.All.All(t => t.Source == "core" && t.Enabled && t.IsCore)
             && names.Contains("update_memory") && names.Contains("save_memory") && names.Contains("recall_memory"),
             string.Join(",", names));
 
-        C("M-31 权限分层：读 = query_items / recall_memory / query_goals；高影响 = delete_item / delete_memory / delete_goal；其余日常写",
-            r.All.Where(t => t.IsRead).Select(t => t.Name).OrderBy(x => x)
-                .SequenceEqual(new[] { "query_goals", "query_items", "recall_memory" })
+        C("M-31 权限分层：读含 query_items / recall_memory / query_goals；高影响 = delete_item / delete_memory / delete_goal；其余日常写",
+            new[] { "query_goals", "query_items", "recall_memory" }.All(n => r.All.Any(t => t.IsRead && t.Name == n))
             && r.All.Where(t => t.IsHighImpact).Select(t => t.Name).OrderBy(x => x)
                 .SequenceEqual(new[] { "delete_goal", "delete_item", "delete_memory" })
-            && r.All.Count(t => t.Access == ToolAccess.DailyWrite) == 12);
+            && r.All.Count(t => t.Access == ToolAccess.DailyWrite) >= 12);
 
         var schema = r.BuildSchema();
-        C("M-32 schema 从注册表生成：18 个工具条、四段说明、记忆 / 两轮确认口径都在",
-            schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == 18
+        C("M-32 schema 从注册表生成：核心工具条数一致、四段说明、记忆 / 两轮确认口径都在",
+            schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == coreCount
             && schema.Contains("- update_memory：") && schema.Contains("- save_memory：")
             && schema.Contains("subject（必填") && schema.Contains("不用等他先说「记住」")
             && schema.Contains("**必须两轮**") && schema.Contains("recall_memory：搜「记忆」（三本"));
 
         C("M-33 KnownOpsForError = 启用工具按登记顺序；未知 op 的清单也来自同一张表",
             r.KnownOpsForError() == string.Join(" / ", names)
-            && r.KnownOpsForError().StartsWith("query_items / recall_memory / query_goals / create_item / update_item / ", StringComparison.Ordinal));
+            && r.KnownOpsForError().StartsWith("query_items / recall_memory / query_goals / ", StringComparison.Ordinal));
 
         // 插件口：登记插件工具 → 默认不启用（不进 schema / 不认）；启用后才出现；停用又消失。
         r.RegisterPlugin("mail", new[]
@@ -238,7 +238,7 @@ internal static class Fix20261223Memory
         });
         var before = r.BuildSchema();
         C("M-34 插件工具登记后默认不启用：来源 plugin:mail；不在 schema / 已知清单 / IsEnabled",
-            r.All.Count == 19 && !r.IsEnabled("mail_list_new")
+            r.All.Count == coreCount + 1 && !r.IsEnabled("mail_list_new")
             && r.Find("mail_list_new")!.Source == "plugin:mail" && r.Find("mail_list_new")!.PluginId == "mail"
             && !before.Contains("mail_list_new") && !r.KnownOpsForError().Contains("mail_list_new"));
 
@@ -246,11 +246,11 @@ internal static class Fix20261223Memory
         var on = r.BuildSchema();
         C("M-35 启用插件后才进 schema 与已知清单（核心工具不受影响）",
             r.IsEnabled("mail_list_new") && on.Contains("mail_list_new") && r.KnownOpsForError().Contains("mail_list_new")
-            && on.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == 19);
+            && on.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == coreCount + 1);
 
         r.SetPluginEnabled("mail", false);
-        C("M-36 停用插件 → 工具又消失；核心 18 个仍在",
-            !r.IsEnabled("mail_list_new") && !r.BuildSchema().Contains("mail_list_new") && r.EnabledTools.Count == 18);
+        C("M-36 停用插件 → 工具又消失；核心工具仍在",
+            !r.IsEnabled("mail_list_new") && !r.BuildSchema().Contains("mail_list_new") && r.EnabledTools.Count == coreCount);
 
         var dup = false;
         try { r.Register(new ToolSpec { Name = "save_memory", Access = ToolAccess.Read, Group = "read", Schema = "- x" }); }

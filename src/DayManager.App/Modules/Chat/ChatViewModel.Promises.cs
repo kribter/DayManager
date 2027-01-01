@@ -47,12 +47,111 @@ public partial class ChatViewModel
     [ObservableProperty]
     public partial bool HasDelegations { get; set; }
 
-    /// <summary>点左上角圆形图标：加载并打开委托浮层。</summary>
+    /// <summary>WP2：顶栏「约定 · N」按钮文案。</summary>
+    [ObservableProperty]
+    public partial string PromisesButtonText { get; set; } = "约定 · 0";
+
+    /// <summary>WP2：约定总暂停开关。</summary>
+    [ObservableProperty]
+    public partial bool AllPromisesPaused { get; set; }
+
+    public string PauseAllPromisesText => AllPromisesPaused ? "已全部暂停（点此恢复）" : "全部暂停";
+
+    /// <summary>WP2：勿扰按钮文案。</summary>
+    [ObservableProperty]
+    public partial string DndButtonText { get; set; } = "勿扰";
+
+    /// <summary>点顶栏「约定 · N」：加载并打开约定抽屉浮层。</summary>
     [RelayCommand]
     private async Task OpenPromisesAsync()
     {
         await LoadPromisesAsync();
+        await RefreshPolicyStateAsync();
         IsPromisesOpen = true;
+    }
+
+    /// <summary>WP2：切换全部暂停总开关。</summary>
+    [RelayCommand]
+    private async Task TogglePauseAllPromisesAsync()
+    {
+        AllPromisesPaused = !AllPromisesPaused;
+        OnPropertyChanged(nameof(PauseAllPromisesText));
+        if (_policy is not null)
+        {
+            await _policy.SetAsync(
+                DayManager.Data.Modules.Settings.PolicyKeys.PromisesPausedAll,
+                AllPromisesPaused ? "true" : "false",
+                PolicySource.User,
+                "用户在约定列表切换全部暂停");
+        }
+    }
+
+    /// <summary>WP2：单条约定静默/恢复切换。</summary>
+    [RelayCommand]
+    private async Task ToggleSilencePromiseAsync(Promise promise)
+    {
+        if (promise is null) return;
+        await _promises.UpdateRulesAsync(promise.Id, isSilenced: !promise.IsSilenced);
+        await LoadPromisesAsync();
+    }
+
+    /// <summary>WP2：顶栏「勿扰」菜单（1 小时 / 今日 / 至明早 / 关闭勿扰）。</summary>
+    [RelayCommand]
+    private async Task OpenDndMenuAsync()
+    {
+        var page = Application.Current?.Windows.FirstOrDefault()?.Page;
+        if (page is null || _policy is null) return;
+
+        var choice = await page.DisplayActionSheetAsync(
+            "勿扰模式（强提醒不受拦截，结束后合并补说）",
+            "取消", null, "1 小时", "今日", "至明早 08:00", "关闭勿扰");
+
+        DateTimeOffset? until = choice switch
+        {
+            "1 小时" => DateTimeOffset.Now.AddHours(1),
+            "今日" => new DateTimeOffset(DateTime.Today.AddDays(1).AddMinutes(-1), TimeZoneInfo.Local.GetUtcOffset(DateTime.Now)),
+            "至明早 08:00" => new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(8), TimeZoneInfo.Local.GetUtcOffset(DateTime.Now)),
+            "关闭勿扰" => null,
+            _ => DateTimeOffset.MinValue
+        };
+
+        if (until == DateTimeOffset.MinValue) return;
+
+        await _policy.SetAsync(
+            DayManager.Data.Modules.Settings.PolicyKeys.DndUntil,
+            until is { } u ? u.ToUniversalTime().ToString("O") : string.Empty,
+            PolicySource.User,
+            "用户切换勿扰");
+        await RefreshPolicyStateAsync();
+    }
+
+    /// <summary>WP2：点击气泡下极淡 [依据]，弹窗显示触发来源。</summary>
+    [RelayCommand]
+    private async Task ShowWhyRefAsync(ChatBubble? bubble)
+    {
+        if (bubble is null || string.IsNullOrWhiteSpace(bubble.WhyRefJson)) return;
+        var page = Application.Current?.Windows.FirstOrDefault()?.Page;
+        if (page is null) return;
+
+        await page.DisplayAlertAsync("消息依据", bubble.WhyRefJson, "知道了");
+    }
+
+    private async Task RefreshPolicyStateAsync()
+    {
+        if (_policy is null) return;
+        AllPromisesPaused = await _policy.GetBoolAsync(
+            DayManager.Data.Modules.Settings.PolicyKeys.PromisesPausedAll, false);
+        OnPropertyChanged(nameof(PauseAllPromisesText));
+
+        var dndRaw = await _policy.GetRawAsync(DayManager.Data.Modules.Settings.PolicyKeys.DndUntil);
+        if (DateTimeOffset.TryParse(dndRaw, out var until) && DateTimeOffset.Now < until)
+        {
+            DndButtonText = $"勿扰至 {until.LocalDateTime:HH:mm}";
+        }
+        else
+        {
+            DndButtonText = "勿扰";
+        }
     }
 
     /// <summary>关闭委托浮层。</summary>
@@ -88,24 +187,25 @@ public partial class ChatViewModel
 
     private async Task LoadPromisesAsync()
     {
-        // 【为什么不再取"最近 N 条再自己过滤"】
-        // 委托本来就只有几条，直接按挂起状态取更准确，也不会被几十条历史挤掉。
         var list = await _promises.GetPendingAsync();
 
         Promises.Clear();
-        foreach (var p in list.Where(x => x.DueAt is not null))
+        foreach (var p in list)
         {
             Promises.Add(p);
         }
 
         RefreshDelegationFlags();
+        await RefreshPolicyStateAsync();
     }
 
     private void RefreshDelegationFlags()
     {
+        var activeCount = Promises.Count(p => !p.IsSilenced);
         HasPromises = Promises.Count > 0;
         HasNoPromises = !HasPromises;
         HasDelegations = HasPromises;
+        PromisesButtonText = $"约定 · {activeCount}";
     }
 
     /// <summary>

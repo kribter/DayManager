@@ -95,6 +95,150 @@ public class PromiseRepository
         return promise;
     }
 
+    /// <summary>WP2：创建带 3 行规则（触发/动作/边界）和强弱时效的「约定」。</summary>
+    public async Task<Promise> AddStructuredPromiseAsync(
+        string content,
+        string triggerRule,
+        string actionRule,
+        string boundaryRule,
+        PromiseUrgency urgency = PromiseUrgency.Weak,
+        DateTimeOffset? dueAt = null,
+        bool isRecurring = false,
+        string? scheduleExpr = null,
+        Guid? memoryRefId = null,
+        Guid? relatedItemId = null,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var promise = new Promise
+        {
+            Content = content,
+            TriggerRule = triggerRule,
+            ActionRule = actionRule,
+            BoundaryRule = boundaryRule,
+            Urgency = urgency,
+            DueAt = dueAt,
+            IsRecurring = isRecurring,
+            ScheduleExpr = scheduleExpr,
+            MemoryRefId = memoryRefId,
+            RelatedItemId = relatedItemId,
+            Source = DelegationSource,
+            Status = PromiseStatus.Pending,
+            IsSilenced = false
+        };
+        db.Promises.Add(promise);
+        await db.SaveChangesAsync(ct);
+        return promise;
+    }
+
+    /// <summary>WP2：仅取「进行中」（未静默且 Pending）约定列表。</summary>
+    public async Task<List<Promise>> GetActiveAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        return await db.Promises
+            .Where(x => x.Status == PromiseStatus.Pending && !x.IsSilenced)
+            .OrderBy(x => x.DueAt)
+            .ThenByDescending(x => x.CreatedAt)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>WP2：仅取「已静默」约定列表。</summary>
+    public async Task<List<Promise>> GetSilencedAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        return await db.Promises
+            .Where(x => x.Status == PromiseStatus.Pending && x.IsSilenced)
+            .OrderByDescending(x => x.UpdatedAt)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>WP2：按 id 取单条约定。</summary>
+    public async Task<Promise?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.Promises.FirstOrDefaultAsync(x => x.Id == id, ct);
+    }
+
+    /// <summary>WP2：修改第 2 行「动作」规则（或顺手更新触发/边界/静默态）。</summary>
+    public async Task<bool> UpdateRulesAsync(
+        Guid id,
+        string? actionRule = null,
+        string? triggerRule = null,
+        string? boundaryRule = null,
+        bool? isSilenced = null,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var row = await db.Promises.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (row is null)
+        {
+            return false;
+        }
+
+        if (actionRule is not null) row.ActionRule = actionRule;
+        if (triggerRule is not null) row.TriggerRule = triggerRule;
+        if (boundaryRule is not null) row.BoundaryRule = boundaryRule;
+        if (isSilenced is not null)
+        {
+            row.IsSilenced = isSilenced.Value;
+            if (!isSilenced.Value)
+            {
+                row.ConsecutiveIgnored = 0;
+                row.ConsecutiveErrors = 0;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>WP2：记录周期性约定一次未回应；达到 3 次自动切入已静默并返回 true。</summary>
+    public async Task<bool> RecordIgnoredAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var row = await db.Promises.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (row is null)
+        {
+            return false;
+        }
+
+        var silenced = DayManager.Core.Modules.Proactive.WakeupRules.RecordIgnored(row);
+        await db.SaveChangesAsync(ct);
+        return silenced;
+    }
+
+    /// <summary>WP2：记录周期性约定一次报错；达到 3 次自动切入已静默并返回 true。</summary>
+    public async Task<bool> RecordErrorAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var row = await db.Promises.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (row is null)
+        {
+            return false;
+        }
+
+        var silenced = DayManager.Core.Modules.Proactive.WakeupRules.RecordError(row);
+        await db.SaveChangesAsync(ct);
+        return silenced;
+    }
+
+    /// <summary>WP2：记录已触发并重置报错计数。</summary>
+    public async Task MarkTriggeredAsync(Guid id, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var row = await db.Promises.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (row is null) return;
+        row.LastTriggeredAt = now;
+        row.ConsecutiveErrors = 0;
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>落一条承诺。返回存好的实体。</summary>
     public async Task<Promise> AddAsync(string content, DateTimeOffset? dueAt, string source, Guid? relatedItemId = null, CancellationToken ct = default)
     {

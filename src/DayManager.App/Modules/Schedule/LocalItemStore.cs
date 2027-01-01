@@ -86,4 +86,7 @@ public sealed class LocalItemStore(ItemRepository items, DayClock clock) : IItem
     public Task<Item?> SaveScheduleAsync(Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
         ItemShape shape, bool daily, string? rrule = null, CancellationToken ct = default) =>
         items.SaveScheduleAsync(id, day, startTime, endTime, shape, daily, rrule, ct);
+
+    public Task<Item?> AddRetroactiveMinutesAsync(Guid id, int minutes, CancellationToken ct = default) =>
+        items.AddRetroactiveMinutesAsync(id, minutes, ct);
 }

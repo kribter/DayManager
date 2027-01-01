@@ -200,7 +200,22 @@ public partial class MainViewModel
             // 恰好是这条日程自动推进出来的 step 的目标，把手动「做完了」写进去的已走过原样留着。
             if (updated.Status == ItemStatus.Done && _goals is not null)
             {
-                await _goals.OnItemCompletedAsync(item.Id);
+                var advanced = await _goals.OnItemCompletedAsync(item.Id);
+                if (advanced.Count > 0)
+                {
+                    var goalName = advanced[0].After.Name;
+                    ShowTimedToast(
+                        DayManager.Core.Modules.Goals.GoalSplitRules.BuildNextStepCompletedToast(goalName),
+                        "排下一段",
+                        DayManager.Core.Modules.Goals.GoalSplitRules.NextStepToastSeconds,
+                        async () =>
+                        {
+                            if (Shell.Current is not null)
+                            {
+                                await Shell.Current.GoToAsync("//Goals");
+                            }
+                        });
+                }
             }
             else if (_goals is not null)
             {

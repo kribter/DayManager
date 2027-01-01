@@ -614,6 +614,28 @@
 
                                 <Label Text="藏起来后照常记录和提醒；点托盘图标能叫回来。"
                                        Style="{StaticResource Caption}" />
+
+                                <!-- WP6 极简账号状态行 + WP2/WP6 后台主动每日上限 -->
+                                <BoxView HeightRequest="1"
+                                         Margin="0,6"
+                                         Color="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+                                <Label Text="{Binding AccountStatusText, StringFormat='当前账号：{0}'}"
+                                       FontSize="13" />
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <Label Text="后台主动每日上限（次/天）"
+                                           VerticalOptions="Center"
+                                           FontSize="13" />
+                                    <Entry Grid.Column="1"
+                                           Text="{Binding WakeupDailyLimitInput}"
+                                           WidthRequest="64"
+                                           Keyboard="Numeric" />
+                                    <Button Grid.Column="2"
+                                            Text="保存"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding SaveWakeupDailyLimitCommand}" />
+                                </Grid>
+                                <Label Text="{Binding WakeupLimitStatusText}"
+                                       Style="{StaticResource Caption}" />
                             </VerticalStackLayout>
                         </Border>
 

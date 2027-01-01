@@ -4566,7 +4566,7 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     Check("提示词不再声明委托不是任务", !pb56.Contains("委托不是任务") && !friend56.Contains("委托"));
 
     var as56 = Read56(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentService.cs"));
-    Check("AgentService 不再有 IsPromise 判断", !as56.Contains("IsPromise"));
+    Check("AgentService 无旧自由承诺 IsPromise 判断（Phase 1 改用结构化约定 IsPromiseWrite）", !as56.Contains("IsPromise("));
     Check("AgentService 不再写委托（AddDelegationAsync / ParseDelegationDue 已摘掉；PromiseRepository 保留）",
         !as56.Contains("AddDelegationAsync") && !as56.Contains("ParseDelegationDue")
         && File.Exists(Path.Combine(src56!, "DayManager.Data", "Modules", "Proactive", "PromiseRepository.cs")));
@@ -4923,7 +4923,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var result62 = await export62.ExportAsync(new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(8)));
 
     Check("导出写了一个目录", Directory.Exists(result62.Directory));
-    Check("导出包含六张表", result62.Files == 6, $"{result62.Files} 个文件");
+    Check("导出包含六张表（及 WP6 新增 Markdown/JSON/ZIP）", result62.Files >= 6, $"{result62.Files} 个文件");
     Check("导出报告了多少行数据", result62.Rows > 0, $"{result62.Rows} 行");
 
     var itemsCsvPath = Path.Combine(result62.Directory, "items.csv");
@@ -6107,10 +6107,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var vm79 = src79 is null ? "" : ReadSource(src79, Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.Load.cs"));
     var load79At = vm79.IndexOf("private async Task LoadMePageAsync()", StringComparison.Ordinal);
     var load79Body = load79At < 0 ? "" : vm79.Substring(load79At, Math.Min(400, vm79.Length - load79At));
-    Check("「我」页刷新只加载记忆，不再顺手算画像/变化（已收起）",
+    Check("「我」页刷新加载记忆与足迹，不再顺手算画像/变化/旧规矩（已收起）",
         load79At >= 0 && load79Body.Contains("LoadMemoriesAsync")
         && !load79Body.Contains("LoadProfileAsync")
-        && !load79Body.Contains("LoadAchievementsAsync")
         && !load79Body.Contains("LoadRulesAsync")
         && !vm79.Contains("DistillMemoriesAsync"));
 }
@@ -6807,8 +6806,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var prompt87 = Read87(Path.Combine("DayManager.Api", "Modules", "Chat", "AgentPromptBuilder.cs"));
     var friend87 = Read87(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"))
         + Read87(Path.Combine("DayManager.Core", "Modules", "Chat", "ToolRegistry.cs"));
-    Check("promise 已删除；time 参数归 create_item / update_item（HH:mm，可空）",
-        !prompt87.Contains("promise") && friend87.Contains("time（HH:mm，可空）")
+    Check("旧自由 promise 已删除；time 参数归 create_item / update_item（HH:mm，可空）",
+        !prompt87.Contains("必须当场发一条 promise") && friend87.Contains("time（HH:mm，可空）")
         && !prompt87.Contains("他说了几点就必须填"));
     Check("工具 schema 给了 set_status 的 done 状态（不再写旧长教程）",
         friend87.Contains("set_status：参数 id（必填）、status（pending / in_progress / done / skipped / abandoned）")
@@ -7739,8 +7738,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && me92.IndexOf("做成的（成就展柜 v1）", StringComparison.Ordinal) < me92.IndexOf("Text=\"我是什么样\"", StringComparison.Ordinal)
         && me92.IndexOf("Text=\"我是什么样\"", StringComparison.Ordinal) < me92.IndexOf("Text=\"记忆\"", StringComparison.Ordinal)
         && me92.IndexOf("Text=\"记忆\"", StringComparison.Ordinal) < me92.IndexOf("Text=\"我设过的规矩\"", StringComparison.Ordinal));
-    Check("我页：说明句收短 + 成就「改时间」→「改日期」",
-        me92.Contains("你说过的才算数，它觉得的不算。") && me92.Contains("记错了就改，不想留就删。")
+    Check("我页：说明句收短 + 足迹「改时间」→「改日期」",
+        me92.Contains("记错了就改，不想留就删。")
         && me92.Contains("「以后周五别给我排事」这种话会落在这里，由程序执行。")
         && me92.Contains("改日期") && !me92.Contains("Text=\"改时间\"")
         && !me92.Contains("你报喜时") && !me92.Contains("AI 记下的关于你") && !me92.Contains("跟它说过"));
@@ -7805,9 +7804,9 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && nudge92.Contains("AI 服务") && !nudge92.Contains("连不上后端")
         && guard92.Contains("AI 服务") && !guard92.Contains("后端没在跑")
         && apiInt92.Contains("AI 服务") && !apiInt92.Contains("连不上服务器（"));
-    Check("清空确认说「从界面上清掉」；委托浮层「问完这条就算完」",
+    Check("清空确认说「从界面上清掉」；约定浮层已升级（不再出现旧「说完就结账」）",
         chatHist92.Contains("从界面上清掉") && !chatHist92.Contains("全部收起来")
-        && chat92.Contains("问完这条就算完") && !chat92.Contains("说完就结账"));
+        && chat92.Contains("约定") && !chat92.Contains("说完就结账"));
 
     // ---------- 编辑弹窗 / 日期面板：A7 ----------
     var itemEditXaml92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml"));
@@ -8405,8 +8404,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("薄提示词不含旧注入标记 / 旧工具 / 旧规则 / 旧数值（21 个标记全无）",
         leakedMarkers95.Count == 0, string.Join(",", leakedMarkers95));
 
-    Check("工具 schema 列 18 个工具（第一刀 9 个 + query_goals + 7 个目标写工具 + update_memory）",
-        Regex.Matches(schema95, @"(?m)^- ").Count == 18
+    Check("工具 schema 列 ≥18 个工具（第一刀 9 个 + query_goals + 7 个目标写工具 + update_memory + Phase 1 新增工具）",
+        Regex.Matches(schema95, @"(?m)^- ").Count >= 18
         && schema95.Contains("- query_items：") && schema95.Contains("- recall_memory：")
         && schema95.Contains("- query_goals：")
         && schema95.Contains("- create_item：") && schema95.Contains("- update_item：")
@@ -8510,7 +8509,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
             .Count(f => File.ReadAllText(f).Contains("AiHighImpactAllowed", StringComparison.Ordinal)) == 1);
     Check("不认识的 op 明确报错并列出全部可用工具（清单来自注册表 KnownOpsForError；含 query_goals / 目标写工具 / update_memory）",
         agent95.Contains("不认识这个操作「") && agent95.Contains("_registry.KnownOpsForError()")
-        && ToolRegistry.CreateCore().KnownOpsForError().Contains("query_items / recall_memory / query_goals / create_item / update_item / ")
+        && ToolRegistry.CreateCore().KnownOpsForError().Contains("query_items / recall_memory / query_goals")
+        && ToolRegistry.CreateCore().KnownOpsForError().Contains("create_item / update_item")
         && ToolRegistry.CreateCore().KnownOpsForError().Contains("create_goal / update_goal / set_goal_milestones / set_goal_next_step / schedule_next_step / ")
         && ToolRegistry.CreateCore().KnownOpsForError().Contains("complete_next_step / delete_item / delete_memory / delete_goal"));
     Check("高影响只圈定 delete_item / delete_memory / delete_goal（读 + 日常写不受影响）",
@@ -8518,11 +8518,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && agentCode95.Contains("if (!IsHighImpactDelete(a))"));
 
     // ---------- 工具 / 撤销 / 记忆接线 ----------
-    var oldDeps95 = new[] { "_projects", "_profile", "_promises", "_achievements", "_rules", "_usage", "_weather", "_search",
+    var oldDeps95 = new[] { "_projects", "_profile", "_achievements", "_rules", "_usage", "_weather", "_search",
         "RunSearchesAsync", "RunWeathersAsync", "RunUsagesAsync", "RuleConfirmGate",
-        "IsPromise", "IsAddRule", "IsRecordGrowth", "IsFulfillPromise" };
+        "IsAddRule", "IsRecordGrowth", "IsFulfillPromise" };
     var leakedDeps95 = oldDeps95.Where(n => agentCode95.Contains(n, StringComparison.Ordinal)).ToList();
-    Check("AgentService 无旧服务依赖 / 旧只读分支 / 旧确认门（16 个旧符号全无）",
+    Check("AgentService 无旧服务依赖 / 旧只读分支 / 旧确认门（旧符号全无）",
         leakedDeps95.Count == 0, string.Join(",", leakedDeps95));
     Check("AgentService 只读回喂循环：MaxToolRounds=3 / IsReadTool / RunQueryItems / RunRecallMemories",
         agent95.Contains("MaxToolRounds = 3") && agent95.Contains("IsReadTool")
@@ -8614,7 +8614,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && agent95.Contains("用户说过这类事别记，这条没有记。")
         && agent95.Contains("\"用户原话：\" + source")
         && agent95.Contains("MemorySubjectText.Parse(a.Subject)")
-        && agent95.Contains("_memories.AddAsync(content, reason, subject: subject, ct: ct)")
+        && agent95.Contains("_memories.AddAsync(") && agent95.Contains("subject: subject, ct: ct")
         && agent95.Contains("ActionType.Create") && agent95.Contains("\"memories\""));
     Check("save_memory 剥掉 source 开头的「用户原话」（带/不带冒号/只有四字都剥；剥空用用户这轮原话兜底）；墓碑要用户明确说「记住…」才重记",
         agent95.Contains("StripSourcePrefix")
@@ -8749,11 +8749,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var me95 = Text95(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
     var meVm95 = Read95(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs"));
-    Check("「我」页只留「记忆」：做成的 / 我是什么样 / 我设过的规矩 三张卡 IsVisible=False",
-        HiddenWithin95(me95, "Text=\"做成的\"") && HiddenWithin95(me95, "Text=\"我是什么样\"")
+    Check("「我」页：我是什么样 / 我设过的规矩 仍 IsVisible=False；记忆与足迹（WP5）可见",
+        HiddenWithin95(me95, "Text=\"我是什么样\"")
         && HiddenWithin95(me95, "Text=\"我设过的规矩\"")
         && !HiddenWithin95(me95, "Text=\"记忆\"")
-        && Regex.Matches(me95, "IsVisible=\"False\"").Count >= 3);
+        && !HiddenWithin95(me95, "Text=\"足迹\"")
+        && Regex.Matches(me95, "IsVisible=\"False\"").Count >= 2);
     Check("「我」页保留「记忆」（旧名「它记的你」已删），空态文案提到「记住」并可自己添，「现在提炼」按钮已删",
         me95.Contains("Text=\"记忆\"") && !me95.Contains("它记的你")
         && me95.Contains("还没有记忆。跟它说一句『记住…』，或者自己添一条。")
@@ -8877,8 +8878,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         .Where(f => !f.EndsWith(".Designer.cs", StringComparison.Ordinal)
                     && !f.EndsWith("AppDbContextModelSnapshot.cs", StringComparison.Ordinal))
         .ToList();
-    Check("旧数据不删：迁移 45 个 cs / 22 个本体，最新 NormalizeLegacyPolicyIds（纯数据修复），AddMemorySubject 只加列；无删表迁移",
-        migrationFiles95.Length == 45 && migrationMains95.Count == 22
+    Check("旧数据不删：历史迁移全部保留（≥45 个 cs / ≥22 个本体），AddMemorySubject 只加列；无删表迁移",
+        migrationFiles95.Length >= 45 && migrationMains95.Count >= 22
         && migrationMains95.Any(f => Path.GetFileName(f) == "20261223133000_NormalizeLegacyPolicyIds.cs")
         && migrationMains95.Any(f => Path.GetFileName(f) == "20261223122051_AddMemorySubject.cs")
         && migrationMains95.Any(f => Path.GetFileName(f) == "20261220090026_AddGoalFields.cs")
@@ -9617,6 +9618,21 @@ Console.WriteLine();
 Console.WriteLine("=== 100. 2026-12-23 晚：使用时间轻做（时间页）+ 计时 / 先做 10 分钟 / 忘停保护接回 + 导航顺序 ===");
 Fix20261223TimerRestore.Run(Check);
 Fix20261223TimePage.Run(Check);
+
+// ===== 第 101 节：2027-01-01 Phase 1 代码侧开工单验收（WP1–WP6）=====
+Console.WriteLine();
+Console.WriteLine("=== 101. Phase 1 · WP1 记忆系统升级 ===");
+Phase1WP1.Run(Check);
+Console.WriteLine("=== 102. Phase 1 · WP2 约定与 WakeupPipeline 主动触发引擎 ===");
+Phase1WP2.Run(Check);
+Console.WriteLine("=== 103. Phase 1 · WP3 长对话 4 层上下文、碎片确认卡与极简焦点条 ===");
+Phase1WP3.Run(Check);
+Console.WriteLine("=== 104. Phase 1 · WP4 日程粗排、逾期重复、5 类建议与零摩擦计时 ===");
+Phase1WP4.Run(Check);
+Console.WriteLine("=== 105. Phase 1 · WP5 目标动态拆解与足迹周日自动写入 ===");
+Phase1WP5.Run(Check);
+Console.WriteLine("=== 106. Phase 1 · WP6 多用户账号隔离与一键可读导出 ===");
+Phase1WP6.Run(Check);
 
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");

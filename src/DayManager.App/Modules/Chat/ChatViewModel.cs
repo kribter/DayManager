@@ -12,6 +12,7 @@ using DayManager.App.UI.Messages;
 using DayManager.Core.Common;
 using DayManager.Data.Modules.Chat;
 using DayManager.Data.Modules.Proactive;
+using DayManager.Data.Modules.Settings;
 
 namespace DayManager.App.Modules.Chat;
 
@@ -73,6 +74,7 @@ public partial class ChatViewModel : ObservableObject
     private readonly ChatRepository _chat;
     private readonly AiSettings _ai;
     private readonly PromiseRepository _promises;
+    private readonly PolicyRepository? _policy;
 
     /// <summary>对话「+」的剪贴板 / 截图能力（Windows 有实现；没有时菜单只剩读文件）。</summary>
     private readonly IChatAttachmentService? _attachments;
@@ -113,7 +115,7 @@ public partial class ChatViewModel : ObservableObject
     /// <summary>正在往列表**顶部**插旧消息。页面读到它就跳过"新消息滚到底"。</summary>
     public bool IsPrepending { get; private set; }
 
-    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises, DayClock clock, IChatAttachmentService? attachments = null)
+    public ChatViewModel(ApiClient api, BackendGuard guard, ChatRepository chat, AiSettings ai, AvatarService avatars, PromiseRepository promises, DayClock clock, IChatAttachmentService? attachments = null, PolicyRepository? policy = null)
     {
         _clock = clock;
         _api = api;
@@ -122,6 +124,7 @@ public partial class ChatViewModel : ObservableObject
         _ai = ai;
         _promises = promises;
         _attachments = attachments;
+        _policy = policy;
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
 

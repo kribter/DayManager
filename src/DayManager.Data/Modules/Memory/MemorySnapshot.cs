@@ -24,6 +24,21 @@ public sealed record MemorySnapshot
     /// <summary>主体：你 / 它 / 你们（撤销时一起还原）。</summary>
     public MemorySubject Subject { get; init; } = MemorySubject.You;
 
+    /// <summary>三分类（WP1）：偏好 / 规矩 / 近况。</summary>
+    public MemoryCategory Category { get; init; } = MemoryCategory.Preference;
+
+    /// <summary>四档生命周期（WP1）：常驻 / 阶段 / 短期 / 待确认。</summary>
+    public MemoryLifecycle Lifecycle { get; init; } = MemoryLifecycle.Permanent;
+
+    /// <summary>到期时间（可空）。</summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
+
+    /// <summary>连续否掉次数。</summary>
+    public int RejectCount { get; init; }
+
+    /// <summary>用户是否手动编辑过。</summary>
+    public bool UserEdited { get; init; }
+
     /// <summary>软删了没有（墓碑）。墓碑时刻不进快照，和 ItemSnapshot.IsDeleted 同一套做法。</summary>
     public bool IsDeleted { get; init; }
 
@@ -32,6 +47,11 @@ public sealed record MemorySnapshot
         Content = memory.Content,
         Reason = memory.Reason,
         Subject = memory.Subject,
+        Category = memory.Category,
+        Lifecycle = memory.Lifecycle,
+        ExpiresAt = memory.ExpiresAt,
+        RejectCount = memory.RejectCount,
+        UserEdited = memory.UserEdited,
         IsDeleted = memory.DeletedAt != null
     };
 
@@ -40,6 +60,11 @@ public sealed record MemorySnapshot
         memory.Content = Content;
         memory.Reason = Reason;
         memory.Subject = Subject;
+        memory.Category = Category;
+        memory.Lifecycle = Lifecycle;
+        memory.ExpiresAt = ExpiresAt;
+        memory.RejectCount = RejectCount;
+        memory.UserEdited = UserEdited;
         memory.DeletedAt = IsDeleted ? (memory.DeletedAt ?? DateTimeOffset.Now) : null;
     }
 }

@@ -242,6 +242,54 @@ public class ActionLogRepository
     }
 
     /// <summary>
+    /// WP3：整批撤回（不限时间），若部分条目其间被用户手动改过，跳过冲突条、撤回其余无冲突项并轻提示，绝不硬覆盖用户修改。
+    /// </summary>
+    public async Task<UndoResult> UndoBatchSkipConflictsAsync(Guid batchId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var logs = await db.ActionLogs
+            .Where(x => x.BatchId == batchId && x.UndoneAt == null)
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(ct);
+
+        if (logs.Count == 0)
+        {
+            return new UndoResult { Message = "这一批已经撤过了，或者找不到记录。" };
+        }
+
+        var conflicts = new List<string>();
+        var undone = 0;
+        var now = DateTimeOffset.UtcNow;
+
+        foreach (var log in logs)
+        {
+            if (await ApplyUndoAsync(db, log, force: false, now, conflicts, ct))
+            {
+                undone++;
+            }
+        }
+
+        if (undone > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        var msg = conflicts.Count == 0
+            ? $"已撤回 {undone} 条改动。"
+            : undone > 0
+                ? $"已撤回 {undone} 条，跳过 {conflicts.Count} 条你后来手动改过的记录。"
+                : $"这 {conflicts.Count} 条都被你后来手动改过，已全部跳过未覆盖。";
+
+        return new UndoResult
+        {
+            UndoneCount = undone,
+            Conflicts = conflicts,
+            Message = msg
+        };
+    }
+
+    /// <summary>
     /// 撤销批次里的**单条**（把一批展开后，只撤其中一条时用）。
     ///
     /// 【为什么不复用 UndoBatchAsync】
@@ -308,6 +356,29 @@ public class ActionLogRepository
         if (log.TargetType == "memories")
         {
             return await ApplyMemoryUndoAsync(db, log, force, now, conflicts, ct);
+        }
+
+        // 【2027-01-01 WP5】AI 周日回顾自动写入的「足迹」支持整批撤回还原。
+        if (log.TargetType == "achievements")
+        {
+            var ach = await db.Achievements.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(x => x.Id == log.TargetId, ct);
+            if (ach is null)
+            {
+                return false;
+            }
+
+            if (log.BeforeJson is null)
+            {
+                ach.DeletedAt = now;
+            }
+            else
+            {
+                ach.DeletedAt = null;
+            }
+
+            log.UndoneAt = now;
+            return true;
         }
 
         if (log.TargetType != "items")

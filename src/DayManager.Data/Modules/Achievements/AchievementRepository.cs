@@ -1,4 +1,8 @@
+using System.Text.Json;
 using DayManager.Core.Entities;
+using DayManager.Core.Enums;
+using DayManager.Core.Modules.Achievements;
+using DayManager.Data.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayManager.Data.Modules.Achievements;
@@ -20,7 +24,7 @@ public class AchievementRepository
         _factory = factory;
     }
 
-    /// <summary>记一条成就。标题为空时返回 null（调用方负责回一句"没记下来"）。</summary>
+    /// <summary>记一条成就/足迹。标题为空时返回 null（调用方负责回一句"没记下来"）。</summary>
     public async Task<Achievement?> AddAsync(
         string title,
         string? rank = null,
@@ -29,7 +33,10 @@ public class AchievementRepository
         DateTimeOffset? achievedAt = null,
         Guid? relatedItemId = null,
         AchievementKind kind = AchievementKind.SelfClaimed,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        AchievementSource source = AchievementSource.User,
+        AchievementCategory category = AchievementCategory.DoneThing,
+        Guid? batchId = null)
     {
         var cleanTitle = title?.Trim() ?? string.Empty;
 
@@ -48,13 +55,76 @@ public class AchievementRepository
             Topic = Blank(topic),
             Note = Blank(note),
             AchievedAt = achievedAt ?? DateTimeOffset.Now,
-            RelatedItemId = relatedItemId
+            RelatedItemId = relatedItemId,
+            Source = source,
+            Category = category,
+            BatchId = batchId
         };
 
         db.Achievements.Add(achievement);
         await db.SaveChangesAsync(ct);
 
         return achievement;
+    }
+
+    /// <summary>
+    /// WP5：周日回顾 AI 自动批量写入「足迹」（只增不改删，全部带 AI 角标 + 统一 BatchId 留痕，支持对话气泡一键整批撤回）。
+    /// </summary>
+    public async Task<(List<Achievement> Added, Guid? BatchId)> AddAiFootprintsBatchAsync(
+        IReadOnlyList<FootprintCandidate> candidates,
+        ActionLogRepository logs,
+        CancellationToken ct = default)
+    {
+        if (candidates.Count == 0)
+        {
+            return (new List<Achievement>(), null);
+        }
+
+        var batchId = Guid.NewGuid();
+        var added = new List<Achievement>();
+        var entries = new List<ActionLogRepository.ActionEntry>();
+
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        foreach (var c in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(c.Title)) continue;
+
+            var row = new Achievement
+            {
+                Title = c.Title.Trim(),
+                Kind = AchievementKind.SelfClaimed,
+                Topic = Blank(c.Topic),
+                Note = Blank(c.Note),
+                AchievedAt = c.AchievedAt,
+                RelatedItemId = c.RelatedItemId,
+                Source = AchievementSource.Ai,
+                Category = c.Category,
+                BatchId = batchId
+            };
+            db.Achievements.Add(row);
+            added.Add(row);
+            entries.Add(new ActionLogRepository.ActionEntry(
+                ActionType.Create,
+                row.Id,
+                null,
+                JsonSerializer.Serialize(new { row.Title, row.Source, row.Category }),
+                "achievements"));
+        }
+
+        if (added.Count == 0)
+        {
+            return (added, null);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await logs.LogBatchAsync(
+            ActionActor.Ai,
+            entries,
+            $"周日回顾自动写入 {added.Count} 条足迹",
+            ct,
+            batchId);
+
+        return (added, batchId);
     }
 
     /// <summary>
@@ -118,6 +188,7 @@ public class AchievementRepository
         await using var db = await _factory.CreateDbContextAsync(ct);
 
         return await db.Achievements
+            .Where(x => x.DeletedAt == null)
             .OrderByDescending(x => x.AchievedAt)
             .Take(count)
             .ToListAsync(ct);

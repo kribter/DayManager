@@ -37,7 +37,18 @@ internal static class ProgramEndpointsMemory
             DayManager.Data.Modules.Memory.MemoryRepository memories,
             CancellationToken ct) =>
         {
-            var ok = await memories.UpdateAsync(id, request.Content ?? string.Empty, request.Reason ?? string.Empty, ct: ct);
+            DayManager.Core.Enums.MemoryCategory? cat = Enum.TryParse<DayManager.Core.Enums.MemoryCategory>(request.Category, true, out var parsedCat) ? parsedCat : null;
+            DayManager.Core.Enums.MemoryLifecycle? life = Enum.TryParse<DayManager.Core.Enums.MemoryLifecycle>(request.Lifecycle, true, out var parsedLife) ? parsedLife : null;
+            var ok = await memories.UpdateAsync(
+                id,
+                request.Content ?? string.Empty,
+                request.Reason ?? string.Empty,
+                ct: ct,
+                category: cat,
+                lifecycle: life,
+                expiresAt: request.ExpiresAt,
+                clearExpiresAt: request.ClearExpiresAt == true,
+                userEdited: true);
             return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "找不到这条记忆" });
         });
 
@@ -48,6 +59,35 @@ internal static class ProgramEndpointsMemory
         {
             var ok = await memories.DeleteAsync(id, ct);
             return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "找不到这条记忆" });
+        });
+
+        // WP1：待确认记忆点击「继续有效」
+        app.MapPost("/api/memories/{id:guid}/confirm", async (
+            Guid id,
+            DayManager.Data.Modules.Memory.MemoryRepository memories,
+            CancellationToken ct) =>
+        {
+            var ok = await memories.ConfirmValidAsync(id, ct: ct);
+            return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "找不到这条记忆" });
+        });
+
+        // WP1：日程建议或提醒中否掉某条记忆（连否 2 次自动转待确认）
+        app.MapPost("/api/memories/{id:guid}/reject", async (
+            Guid id,
+            DayManager.Data.Modules.Memory.MemoryRepository memories,
+            CancellationToken ct) =>
+        {
+            var downgraded = await memories.RecordRejectionAsync(id, ct);
+            return Results.Ok(new { ok = true, downgraded });
+        });
+
+        // WP1：手动/定时触发一次生命周期到期巡检
+        app.MapPost("/api/memories/maintenance", async (
+            DayManager.Data.Modules.Memory.MemoryRepository memories,
+            CancellationToken ct) =>
+        {
+            var (deleted, moved) = await memories.RunLifecycleMaintenanceAsync(DateTimeOffset.Now, ct);
+            return Results.Ok(new { ok = true, deleted, movedToNeedsConfirm = moved });
         });
 
         // 手动触发一次提炼（筛最近 N 天的对话）。平时靠晚间总结自动触发，这里给"想立刻看到效果"用。

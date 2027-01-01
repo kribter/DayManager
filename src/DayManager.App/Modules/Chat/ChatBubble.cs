@@ -23,6 +23,11 @@ public partial class ChatBubble : ObservableObject
 
     public Guid? BatchId { get; private init; }
 
+    /// <summary>WP2：主动消息的「依据」JSON，点击气泡下极淡 [依据] 查看来源。</summary>
+    public string? WhyRefJson { get; private init; }
+
+    public bool HasWhyRef => !IsUser && !IsSystem && !string.IsNullOrWhiteSpace(WhyRefJson);
+
     /// <summary>库里那条记录的 id。还没落库时是 Guid.Empty。删除按 id 删，不靠文本找。</summary>
     public Guid Id { get; private set; }
 
@@ -86,9 +91,27 @@ public partial class ChatBubble : ObservableObject
     /// <summary>没被撤回、且确实有改动时才显示撤回按钮。</summary>
     public bool CanUndo => BatchId is not null && !IsUndone;
 
+    /// <summary>WP1：本轮 AI 顺手记入的记忆条数。</summary>
+    public int MemorySavedCount => Outcomes.Count(o =>
+        o.Ok && (string.Equals(o.Op, "save_memory", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(o.Op, "update_memory", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>WP1：气泡下是否显示极淡「已记 N 条记忆 · 撤回」提示。</summary>
+    public bool HasMemorySavedHint => MemorySavedCount > 0 && BatchId is not null;
+
+    public string MemorySavedHintText => IsUndone
+        ? $"已撤回 {MemorySavedCount} 条记忆"
+        : $"已记 {MemorySavedCount} 条记忆 · 撤回";
+
     public string UndoText => IsUndone ? "已撤回" : $"撤回这 {Outcomes.Count} 条改动";
 
-    public void MarkUndone() => IsUndone = true;
+    public void MarkUndone()
+    {
+        IsUndone = true;
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(UndoText));
+        OnPropertyChanged(nameof(MemorySavedHintText));
+    }
 
     /// <summary>主题换过后叫一次，让绑定重新来取 BubbleColor / BubbleTextColor。</summary>
     public void RefreshTheme()
@@ -138,6 +161,7 @@ public partial class ChatBubble : ObservableObject
             Text = record.Text,
             Outcomes = outcomes,
             BatchId = record.BatchId,
+            WhyRefJson = record.WhyRefJson,
             IsUndone = record.IsUndone,
             CreatedAt = record.CreatedAt
         };

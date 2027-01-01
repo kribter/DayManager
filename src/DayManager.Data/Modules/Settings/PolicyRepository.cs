@@ -128,6 +128,44 @@ public static class PolicyKeys
     /// </summary>
     public const string CapacityManualMinutes = "capacity.manual_minutes";
 
+    // ================= Phase 1 · WP2 约定与 WakeupPipeline =================
+    /// <summary>「约定」全部暂停总开关。"true"/"false"，默认 false。开启后拦截全部约定（含强时效）。</summary>
+    public const string PromisesPausedAll = "promises.paused_all";
+
+    /// <summary>「勿扰」截止时刻（ISO 8601 UTC 字符串，空 = 未开勿扰）。</summary>
+    public const string DndUntil = "wakeup.dnd_until";
+
+    /// <summary>后台主动调模型每日熔断上限（默认 30，不含用户手动聊天，设置页可调）。</summary>
+    public const string WakeupDailyLimit = "wakeup.daily_limit";
+
+    /// <summary>当日后台主动调模型计数前缀（后接 yyyy-MM-dd）。</summary>
+    public const string WakeupDailyCountPrefix = "wakeup.daily_count.";
+
+    /// <summary>勿扰期间暂存的弱时效候选 JSON 队列（勿扰结束立刻合并补发 1 条）。</summary>
+    public const string WakeupDndQueue = "wakeup.dnd_queue";
+
+    /// <summary>主动招呼连续未回应次数（≥3 次自动退避为每 3 天最多 1 次）。</summary>
+    public const string GreetingConsecutiveIgnored = "wakeup.greeting_ignored";
+
+    /// <summary>上次主动招呼日期（yyyy-MM-dd）。</summary>
+    public const string GreetingLastDay = "wakeup.greeting_last_day";
+
+    /// <summary>一般作息起始时刻（HH:mm，默认 08:00）。</summary>
+    public const string WorkHoursStart = "schedule.work_start";
+
+    /// <summary>一般作息结束时刻（HH:mm，默认 23:00）。</summary>
+    public const string WorkHoursEnd = "schedule.work_end";
+
+    // ================= Phase 1 · WP3 长对话滚动摘要 =================
+    /// <summary>滚动摘要正文（≤200 字）。</summary>
+    public const string ChatRollingSummary = "chat.rolling_summary";
+
+    /// <summary>滚动摘要已覆盖到的最新消息 Id。</summary>
+    public const string ChatRollingSummaryUptoId = "chat.rolling_summary_upto_id";
+
+    /// <summary>冷启动示范短句是否已完成（发完第一句后永久为 true）。</summary>
+    public const string ChatColdStartDone = "chat.cold_start_done";
+
     /// <summary>手动锚点的期限（yyyy-MM-dd，含当天）；空 = 没设期限。</summary>
     public const string CapacityManualUntil = "capacity.manual_until";
 

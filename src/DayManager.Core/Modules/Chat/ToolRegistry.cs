@@ -209,6 +209,20 @@ public sealed class ToolRegistry
                 + "status（可空：active / paused / achieved / all，默认 all）。"
                 + "返回：id、名称、状态、截止、为什么、你在这 第 x/y 站、路标（顺序 + ✓/●/○；已完成的三站带 id 用来保留）、已走过、下一段（含是否已排进日程）。"
         });
+        r.Register(new ToolSpec
+        {
+            Name = "query_promises",
+            Access = ToolAccess.Read,
+            Group = "read",
+            Schema = "- query_promises：查「约定」清单（返回每条的 id、状态与完整 3 行规则：触发 / 动作 / 边界）。参数 status（active / silenced / all，默认 active）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "search_chat_history",
+            Access = ToolAccess.Read,
+            Group = "read",
+            Schema = "- search_chat_history：按关键词或日期翻旧账检索历史对话（第 4 层按需回忆）。参数 keyword（可空）、date（起始 yyyy-MM-dd，可空）、dateTo（结束 yyyy-MM-dd，可空）。"
+        });
 
         // ---------- 日常写 ----------
         r.Register(new ToolSpec
@@ -245,6 +259,23 @@ public sealed class ToolRegistry
             Group = "daily",
             Schema = "- undo_last：撤销上一批 AI 改动（和界面「撤回」同效；覆盖日程 / 目标 / 记忆 / 它的小日程 / 做成的）。无参数；单独发，不要和其它动作混用。"
         });
+        r.Register(new ToolSpec
+        {
+            Name = "create_promise",
+            Access = ToolAccess.DailyWrite,
+            Group = "daily",
+            Schema = "- create_promise：建立「约定」（用户明确交代时直接建；随口提及只提议、点头才建）。"
+                + "参数 title（必填）、triggerRule（触发）、actionRule（动作）、boundaryRule（边界）、"
+                + "urgency（strong 强提醒 / weak 弱时效，默认 weak）、date / time（可空）、isRecurring（bool）、scheduleExpr（可空）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "update_promise",
+            Access = ToolAccess.DailyWrite,
+            Group = "daily",
+            Schema = "- update_promise：修改已有「约定」（纠正第 2 行动作规则或切入已静默/停用）。"
+                + "参数 id（必填，先 query_promises 拿真实 id）、actionRule（可空）、triggerRule（可空）、boundaryRule（可空）、isSilenced（bool，可空）。"
+        });
 
         // ---------- 记忆 ----------
         r.Register(new ToolSpec
@@ -254,7 +285,9 @@ public sealed class ToolRegistry
             Group = "memory",
             Schema = "- save_memory：记一条记忆。**不用等他先说「记住」**——聊天里听到关于他 / 你们、以后用得上的，就顺手记。"
                 + "参数 content（必填，一句事实，平实的话）、source（必填：他说的原话——直接抄他这句，或写清是哪件事；**不要只写「他的原话」三个字**）、"
-                + "subject（必填：you = 关于他的真实事实；we = 你们真实的约定 / 共同经历；ai = 你自己角色的小事，可以虚构、从人设出发）。"
+                + "subject（必填：you = 关于他的真实事实；we = 你们真实的约定 / 共同经历；ai = 你自己角色的小事，可以虚构、从人设出发）、"
+                + "category（可选：preference 偏好 / rule 规矩 / recent 近况）、lifecycle（可选：permanent 常驻 / phase 阶段 / short_term 短期）、"
+                + "eventDate（可选，yyyy-MM-dd：短期/阶段记忆的事件日或结束日）。"
                 + "不记：一次性的琐事、你猜的「他总…」统计规律、调软件 / 测试的对话、他说别记的、没让记的敏感事。"
                 + "you / we 必须来自他真实说过的话或真实发生的事，不能编；重复的不要重复记。"
         });
@@ -263,9 +296,11 @@ public sealed class ToolRegistry
             Name = "update_memory",
             Access = ToolAccess.DailyWrite,
             Group = "memory",
-            Schema = "- update_memory：改一条已经记下的记忆（记错了 / 他纠正了 / 同一件事有新说法）。"
-                + "参数 id（必填，先 recall_memory 或本轮「它记得的」拿真实 id）、content（必填，新的内容）、"
-                + "source（可空，新的出处——他说的原话；不要只写「他的原话」）、subject（可空，一般不动）。"
+            Schema = "- update_memory：改一条已经记下的记忆（记错了 / 他纠正了 / 同一件事有新说法 / 短期事件提前结案）。"
+                + "参数 id（必填，先 recall_memory 或本轮「它记得的」拿真实 id）、content（必填，新的内容；earlyClose=true 时可空）、"
+                + "source（可空，新的出处——他说的原话；不要只写「他的原话」）、subject（可空，一般不动）、"
+                + "category（可选：preference / rule / recent）、lifecycle（可选：permanent / phase / short_term / needs_confirm）、"
+                + "eventDate（可选，yyyy-MM-dd）、earlyClose（可选 bool：短期近况已结束时传 true 提前结案删除）。"
         });
 
         // ---------- 目标 ----------

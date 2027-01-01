@@ -38,6 +38,7 @@ public partial class MeViewModel
     private async Task LoadMePageAsync()
     {
         await LoadMemoriesAsync();
+        await LoadAchievementsAsync();
 
         // 2026-12-23 记忆轮：摘要先用缓存（本机库，毫秒级）把「它现在眼里的你」显示出来，
         // 再在后台向 API 要最新的一份（条目变了才重算）。刷新不 await：打开这一页不该等一次模型调用；

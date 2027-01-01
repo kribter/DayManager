@@ -71,7 +71,9 @@ public class ChatRepository
         string text,
         Guid? batchId = null,
         string? outcomesJson = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? whyRefJson = null,
+        string? attachmentSummary = null)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
@@ -80,13 +82,61 @@ public class ChatRepository
             Role = role,
             Text = text,
             BatchId = batchId,
-            OutcomesJson = outcomesJson
+            OutcomesJson = outcomesJson,
+            WhyRefJson = whyRefJson,
+            AttachmentSummary = attachmentSummary
         };
 
         db.ChatMessages.Add(message);
         await db.SaveChangesAsync(ct);
 
         return message;
+    }
+
+    /// <summary>WP3：按关键词和日期范围搜索历史对话（永久存库，按需翻旧账）。</summary>
+    public async Task<List<ChatMessage>> SearchAsync(
+        string? keyword = null,
+        DateOnly? fromDay = null,
+        DateOnly? toDay = null,
+        int limit = 50,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        IQueryable<ChatMessage> query = db.ChatMessages.Where(x => x.DeletedAt == null);
+
+        if (fromDay is { } fd)
+        {
+            var localStart = fd.ToDateTime(TimeOnly.MinValue);
+            var start = new DateTimeOffset(localStart, TimeZoneInfo.Local.GetUtcOffset(localStart));
+            query = query.Where(x => x.CreatedAt >= start);
+        }
+
+        if (toDay is { } td)
+        {
+            var localEnd = td.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            var end = new DateTimeOffset(localEnd, TimeZoneInfo.Local.GetUtcOffset(localEnd));
+            query = query.Where(x => x.CreatedAt < end);
+        }
+
+        var list = await query
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .Take(string.IsNullOrWhiteSpace(keyword) ? limit : 500)
+            .ToListAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim();
+            list = list
+                .Where(x => x.Text.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                            || (x.AttachmentSummary?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true))
+                .Take(limit)
+                .ToList();
+        }
+
+        list.Reverse();
+        return list;
     }
 
     /// <summary>

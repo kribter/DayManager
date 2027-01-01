@@ -77,4 +77,10 @@ public abstract class SyncEntityBase
     /// 用途是事后排查"这条记录到底是被谁改的"，排查同步问题时非常有用。
     /// </summary>
     public string? DeviceId { get; set; }
+
+    /// <summary>
+    /// WP6 多用户隔离标识：null 表示本地单机默认账号（向后兼容旧库）；
+    /// 登录多用户账号后写入对应 UserAccount.Id，并在 DbContext 全局查询过滤器中按 UserId 严格隔离。
+    /// </summary>
+    public Guid? UserId { get; set; }
 }

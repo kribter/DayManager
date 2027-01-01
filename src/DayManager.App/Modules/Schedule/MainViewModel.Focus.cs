@@ -68,13 +68,9 @@ public partial class MainViewModel
 
         try
         {
+            // WP4 零摩擦计时：点「今天先到这」立刻暂停结算，绝不弹窗逼填停在哪。
             await _focus.EndAsync(session);
             await LoadAsync();
-
-            // 【停在哪：这时候问最有价值】
-            // 刚做完一轮 10 分钟、脑子还在这件事里，"停在哪里"一句话就能写出来；
-            // 等晚上再问，他只能回一句"写了一些"。而且是可选的——跳过不影响任何东西。
-            await PromptProgressAsync(session.ItemId, session.ItemTitle);
         }
         catch (Exception ex)
         {

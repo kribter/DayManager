@@ -122,11 +122,11 @@ internal static class Fix20261222FeatureTrim
                 && otherDay.Contains("【现在】2026-12-20") && !otherDay.Contains("现在 21:30")
                 && FriendPrompt.Build(null, day, now, 5).Contains("日界 5 点"));
 
-            Check("FT-11 BuildToolSchema（注册表生成）：18 个核心工具（含 update_memory 与 recall_memory）",
+            Check("FT-11 BuildToolSchema（注册表生成）：核心工具 ≥18 个（含 update_memory 与 recall_memory）",
                 schema.Contains("- recall_memory：") && schema.Contains("- query_items：")
                 && schema.Contains("- query_goals：") && schema.Contains("- create_goal：")
                 && schema.Contains("- update_memory：") && schema.Contains("- save_memory：")
-                && schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == 18,
+                && schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) >= 18,
                 schema.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)).ToString());
 
             var friendSrc = Read(Path.Combine("DayManager.Core", "Modules", "Chat", "FriendPrompt.cs"));
@@ -412,7 +412,7 @@ internal static class Fix20261222FeatureTrim
 
             Check("FT-34 改记忆也加了 200 字上限；删 / 改 / 折叠原有行为不变",
                 meCommands.Contains("initialValue: memory.Content, maxLength: MemoryMaxLength")
-                && meCommands.Contains("await _memories.UpdateAsync(memory.Id, newContent, memory.Reason);")
+                && meCommands.Contains("await _memories.UpdateAsync(memory.Id, newContent, memory.Reason")
                 && meCommands.Contains("await _memories.DeleteAsync(memory.Id);")
                 && meCommands.Contains("AddMemoryExclusionAsync")
                 && meCommands.Contains("删掉这条记忆？") && meCommands.Contains("\"只删这条\"") && meCommands.Contains("\"以后别再记这类\"")

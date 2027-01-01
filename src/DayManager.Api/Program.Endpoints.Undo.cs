@@ -29,9 +29,16 @@ internal static class ProgramEndpointsUndo
         app.MapPost("/api/undo/{batchId:guid}", async (
             Guid batchId,
             bool? force,
+            bool? skipConflicts,
             DayManager.Data.Common.ActionLogRepository logs,
             CancellationToken ct) =>
         {
+            if (skipConflicts == true)
+            {
+                var skippedResult = await logs.UndoBatchSkipConflictsAsync(batchId, ct);
+                return Results.Ok(skippedResult);
+            }
+
             var result = await logs.UndoBatchAsync(batchId, force ?? false, ct);
             return Results.Ok(result);
         });

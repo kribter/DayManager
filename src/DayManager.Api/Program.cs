@@ -140,9 +140,12 @@ builder.Services.AddSingleton<DayManager.Data.Modules.Proactive.RuleRepository>(
 
 // 自定义人设（以及其它设置项）存在这张表里（设置页改，后端读）。
 builder.Services.AddSingleton<DayManager.Data.Modules.Settings.PolicyRepository>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Settings.UserAccountRepository>();
 
 // AI 主动开口：它要自己读今天排了什么、做了多少、娱乐多久、昨天聊过什么。
 builder.Services.AddSingleton<ProactiveService>();
+builder.Services.AddSingleton<DayManager.Api.Modules.Proactive.WakeupPipeline>();
+builder.Services.AddSingleton<DayManager.Api.Modules.Proactive.SundayReviewService>();
 
 // 画像：主动开口和对话页都要读它，所以注册成单例让两边共用一次计算结果。
 // 数据装配在共享层（时间页也用同一份），这里只注册。
@@ -243,14 +246,36 @@ using (var scope = app.Services.CreateScope())
 // ------------------------------------------------------------------
 app.Use(async (context, next) =>
 {
-    // 健康检查放行：客户端要靠它自动探测"服务器在不在"。
-    // 它只返回一个 ok 和时间戳，不含任何数据，没有泄露风险。
-    if (context.Request.Path.StartsWithSegments("/api/health"))
+    // 健康检查与注册/登录放行
+    if (context.Request.Path.StartsWithSegments("/api/health")
+        || context.Request.Path.StartsWithSegments("/api/auth/register")
+        || context.Request.Path.StartsWithSegments("/api/auth/login"))
     {
         await next();
         return;
     }
 
+    // WP6 多用户模式：优先校验 Authorization: Bearer <userToken>，按 UserId 严格隔离
+    var bearer = ProgramEndpointsAuth.ExtractBearer(context);
+    if (!string.IsNullOrWhiteSpace(bearer))
+    {
+        var accounts = context.RequestServices.GetRequiredService<DayManager.Data.Modules.Settings.UserAccountRepository>();
+        var user = await accounts.ValidateTokenAsync(bearer, context.RequestAborted);
+        if (user is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsync("用户 token 无效或已过期", context.RequestAborted);
+            return;
+        }
+
+        using (DayManager.Core.Common.UserContext.BeginScope(user.Id))
+        {
+            await next();
+        }
+        return;
+    }
+
+    // 本地单机模式：沿用本机共享密钥 X-DM-Token（免反复登录）
     var authOptions = context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value;
 
     if (string.IsNullOrWhiteSpace(authOptions.Token))
@@ -284,10 +309,12 @@ app.Use(async (context, next) =>
 // 端点按主题分组，各自一个文件（Program.Endpoints.*.cs）：
 // 「改哪一块就开哪个文件」，这里只留组合顺序。
 app.MapHealthEndpoints();
+app.MapAuthEndpoints();
 app.MapAiEndpoints();
 app.MapItemEndpoints();
 app.MapUndoEndpoints();
 app.MapMemoryEndpoints();
+app.MapCompanionEndpoints();
 
 app.Run();
 

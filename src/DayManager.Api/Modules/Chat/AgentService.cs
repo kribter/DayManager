@@ -11,8 +11,10 @@ using DayManager.Core.Common;
 using DayManager.Core.Modules.Chat;
 using DayManager.Core.Modules.Memory;
 using DayManager.Data.Common;
+using DayManager.Data.Modules.Chat;
 using DayManager.Data.Modules.Goals;
 using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Proactive;
 using DayManager.Data.Modules.Schedule;
 using DayManager.Data.Modules.Settings;
 
@@ -56,6 +58,12 @@ public sealed partial class AgentService
     /// <summary>「它现在眼里的你」摘要：每次对话前确保跟上条目（2026-12-23 记忆轮）。测试里可不传。</summary>
     private readonly MemorySummaryService? _summary;
 
+    /// <summary>WP2：「约定」仓储（可选注入，兼容旧单测）。</summary>
+    private readonly PromiseRepository? _promises;
+
+    /// <summary>WP3：对话历史仓储（用于 search_chat_history 翻旧账，可选注入）。</summary>
+    private readonly ChatRepository? _chatRepo;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -98,7 +106,9 @@ public sealed partial class AgentService
         AgentPromptBuilder promptBuilder,
         ILogger<AgentService> logger,
         ToolRegistry? registry = null,
-        MemorySummaryService? summary = null)
+        MemorySummaryService? summary = null,
+        PromiseRepository? promises = null,
+        ChatRepository? chatRepo = null)
     {
         _proxy = proxy;
         _tools = tools;
@@ -112,6 +122,8 @@ public sealed partial class AgentService
         _logger = logger;
         _registry = registry ?? ToolRegistry.CreateCore();
         _summary = summary;
+        _promises = promises;
+        _chatRepo = chatRepo;
     }
 
     /// <summary>一轮对话：说完话，该动手的顺便动手。</summary>
@@ -147,13 +159,23 @@ public sealed partial class AgentService
             }
         }
 
-        var recentHistory = history.Skip(Math.Max(0, history.Count - 20)).ToList();
+        var (rollingSummary, recentHistory) = await PrepareFourLayerWindowAsync(history, ai, ct);
 
         var messages = new List<ChatMessage>
         {
             new() { Role = "system", Content = await _promptBuilder.Build(day, nowOffset, ct) },
             new() { Role = "system", Content = _promptBuilder.BuildToolSchema() }
         };
+
+        // 第 2 层（滚动摘要）：超过 20 轮后压成的 ≤200 字较老对话摘要，放稳定前缀之后、滑动窗口之前。
+        if (!string.IsNullOrWhiteSpace(rollingSummary))
+        {
+            messages.Add(new ChatMessage
+            {
+                Role = "system",
+                Content = "【较早对话的滚动摘要】" + rollingSummary
+            });
+        }
 
         // 只带最近几轮历史；每条打时间标注（口径同旧版 ChatTime）。
         foreach (var m in recentHistory)
@@ -461,6 +483,18 @@ public sealed partial class AgentService
                 gathered.Add(await RunQueryGoalsAsync(goalQueries, day, ct));
             }
 
+            var promiseQueries = reads.Where(IsQueryPromises).ToList();
+            if (promiseQueries.Count > 0)
+            {
+                gathered.Add(await RunQueryPromisesAsync(promiseQueries, ct));
+            }
+
+            var historyQueries = reads.Where(IsSearchChatHistory).ToList();
+            if (historyQueries.Count > 0)
+            {
+                gathered.Add(await RunSearchChatHistoryAsync(historyQueries, ct));
+            }
+
             // 读工具确实执行了（结果马上回喂给模型）→ 最终答复可以说「我帮你查了 / 看了」。
             hasReadSuccess = true;
 
@@ -523,11 +557,13 @@ public sealed partial class AgentService
         var itemActions = new List<AiAction>();
         var goalActions = new List<AiAction>();
         var memoryActions = new List<AiAction>();
+        var promiseActions = new List<AiAction>();
 
         foreach (var a in allowed)
         {
             var op = a.Op?.Trim() ?? string.Empty;
             if (IsSaveMemory(a) || IsUpdateMemory(a) || IsDeleteMemory(a)) memoryActions.Add(a);
+            else if (IsPromiseWrite(a)) promiseActions.Add(a);
             else if (IsGoalWrite(a)) goalActions.Add(a);
             else if (known.Contains(op)) itemActions.Add(a);
             else
@@ -614,6 +650,14 @@ public sealed partial class AgentService
 
             outcomes.Add(outcome);
             batchId = memBatch ?? batchId;
+        }
+
+        // 5b) WP2 约定：create_promise / update_promise（写 ActionLog 留痕）
+        foreach (var a in promiseActions)
+        {
+            var (outcome, pBatch) = await RunPromiseWriteAsync(a, batchId, day, ct);
+            outcomes.Add(outcome);
+            batchId = pBatch ?? batchId;
         }
 
         // 删除成功 → 清掉这条可能刚记下的 pending（本轮 AskFirst / NotAgreed / NotAsked 留下的，

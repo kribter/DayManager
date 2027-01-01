@@ -106,18 +106,42 @@ public partial class MeViewModel
         }
     }
 
+    /// <summary>WP1：当前选中的分类筛选（null = 全部；否则按偏好/规矩/近况筛选）。</summary>
+    [ObservableProperty]
+    public partial MemoryCategory? SelectedMemoryCategory { get; set; }
+
+    public string SelectedCategoryFilterText => SelectedMemoryCategory is { } c
+        ? $"当前筛选：{c.Label()}"
+        : "全部";
+
+    [RelayCommand]
+    private void FilterMemoryCategory(string? key)
+    {
+        SelectedMemoryCategory = string.IsNullOrWhiteSpace(key) || key == "all"
+            ? null
+            : MemoryLifecycleRules.ParseCategory(key);
+        OnPropertyChanged(nameof(SelectedCategoryFilterText));
+        RebuildMemoryGroups();
+    }
+
     /// <summary>
-    /// 按当前 <see cref="Memories"/> 重算三块：只收有内容的块，顺序固定；每块按主体取条目
-    /// （列表本身已按时间倒序，所以块内也是新条在最上，折叠时新添的仍看得见）。
+    /// 按当前 <see cref="Memories"/> 重算分组：支持 WP1 三分类筛选，同时保留原三主体分组折叠。
     /// 展开状态按 <see cref="_expandedMemorySubjects"/> 还原。
     /// </summary>
     private void RebuildMemoryGroups()
     {
         MemoryGroups.Clear();
 
+        IEnumerable<AiMemory> source = Memories;
+        if (SelectedMemoryCategory is { } filter)
+        {
+            source = source.Where(m => m.Category == filter);
+        }
+
+        var filtered = source.ToList();
         foreach (var subject in MemorySubjectText.DisplayOrder)
         {
-            var items = Memories.Where(m => m.Subject == subject).ToList();
+            var items = filtered.Where(m => m.Subject == subject).ToList();
             if (items.Count == 0)
             {
                 continue;

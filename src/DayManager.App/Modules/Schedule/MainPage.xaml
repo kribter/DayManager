@@ -1087,6 +1087,47 @@
             </Border>
         </Grid>
 
+        <!-- WP4：5 类安静日程建议顶部条（最多 1 条，绝不弹系统通知） -->
+        <Border Grid.RowSpan="6"
+                VerticalOptions="Start"
+                HorizontalOptions="Center"
+                Margin="16,44,16,0"
+                Padding="12,8"
+                Style="{StaticResource CardStyle}"
+                IsVisible="{Binding HasScheduleAdvice}">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="10" />
+            </Border.StrokeShape>
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="{Binding ScheduleAdviceText}" FontSize="13" VerticalOptions="Center" />
+                <Button Text="{Binding ScheduleAdviceActionText}"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding ExecuteScheduleAdviceCommand}" />
+                <Button Text="忽略"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding DismissScheduleAdviceCommand}" />
+            </HorizontalStackLayout>
+        </Border>
+
+        <!-- WP4/WP5：底部 5 秒轻 Toast（补录专注时长 / 目标下一段衔接，不点自动消失） -->
+        <Border Grid.RowSpan="6"
+                VerticalOptions="End"
+                HorizontalOptions="Center"
+                Margin="16,0,16,64"
+                Padding="12,8"
+                Style="{StaticResource CardStyle}"
+                IsVisible="{Binding HasBottomToast}">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="10" />
+            </Border.StrokeShape>
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="{Binding BottomToastText}" FontSize="13" VerticalOptions="Center" />
+                <Button Text="{Binding BottomToastActionText}"
+                        Style="{StaticResource ChipButton}"
+                        Command="{Binding AcceptBottomToastCommand}" />
+            </HorizontalStackLayout>
+        </Border>
+
     </Grid>
 
 </ContentPage>

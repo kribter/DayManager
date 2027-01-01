@@ -22,12 +22,14 @@ public static class MemorySummaryText
     /// <summary>摘要硬上限（设计：建议 200–300 字，上限约 400）。</summary>
     public const int MaxLength = 400;
 
-    /// <summary>进摘要的只有「你」和「你们」那两本；「它自己的事」是角色补充，不进「他眼里的你」。</summary>
+    /// <summary>进摘要的只有有效（非待确认）的「你」和「你们」那两本；「它自己的事」和待确认条目不进摘要。</summary>
     public static bool IsSummarySource(AiMemory m) =>
-        m.DeletedAt == null && m.Subject != MemorySubject.Ai;
+        m.DeletedAt == null
+        && m.Subject != MemorySubject.Ai
+        && m.Lifecycle != MemoryLifecycle.NeedsConfirm;
 
     /// <summary>
-    /// 条目集合签名：所有进摘要的条目的 id + 主体 + 内容，按 id 排序后取 SHA-256。
+    /// 条目集合签名：所有进摘要的条目的 id + 主体 + 分类 + 生命周期 + 内容，按 id 排序后取 SHA-256。
     /// 任一内容改了、增删了条目，签名就变 → 下次 EnsureFresh 重算。
     /// </summary>
     public static string ComputeSignature(IEnumerable<AiMemory> memories)
@@ -35,7 +37,7 @@ public static class MemorySummaryText
         var lines = memories
             .Where(IsSummarySource)
             .OrderBy(m => m.Id.ToString("N"), StringComparer.Ordinal)
-            .Select(m => $"{m.Id:N}|{(int)m.Subject}|{m.Content}");
+            .Select(m => $"{m.Id:N}|{(int)m.Subject}|{(int)m.Category}|{(int)m.Lifecycle}|{m.Content}");
 
         var text = string.Join("\n", lines);
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(text));

@@ -101,4 +101,7 @@ public interface IItemStore
 
     Task<Item?> SaveScheduleAsync(Guid id, DateOnly day, TimeSpan? startTime, TimeSpan? endTime,
         ItemShape shape, bool daily, string? rrule = null, CancellationToken ct = default);
+
+    /// <summary>WP4：0 分钟任务勾完成时的零摩擦 5 秒 Toast 补录专注时长。</summary>
+    Task<Item?> AddRetroactiveMinutesAsync(Guid id, int minutes, CancellationToken ct = default);
 }

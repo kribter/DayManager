@@ -277,6 +277,71 @@ public partial class ItemRepository
         return item;
     }
 
+    /// <summary>WP4：修改重复事项实例时二选一（仅本次 vs 以后全部），改单次不污染母版与后续周期。</summary>
+    public async Task<Item?> UpdateRecurrenceScopeAsync(
+        Guid id,
+        bool applyToFuture,
+        string? newTitle = null,
+        TimeSpan? newTime = null,
+        TimePeriod? newPeriod = null,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var instance = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (instance is null)
+        {
+            return null;
+        }
+
+        ApplyInstanceEdit(instance, newTitle, newTime, newPeriod);
+
+        if (applyToFuture && instance.RecurrenceParentId is { } parentId)
+        {
+            var parent = await db.Items.FirstOrDefaultAsync(x => x.Id == parentId, ct);
+            if (parent is not null)
+            {
+                ApplyInstanceEdit(parent, newTitle, newTime, newPeriod);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return instance;
+    }
+
+    private static void ApplyInstanceEdit(Item target, string? newTitle, TimeSpan? newTime, TimePeriod? newPeriod)
+    {
+        if (!string.IsNullOrWhiteSpace(newTitle))
+        {
+            target.Title = newTitle.Trim();
+        }
+
+        if (newPeriod is { } period)
+        {
+            target.TimePeriod = period;
+        }
+
+        if (newTime is { } time && target.StartAt is { } start)
+        {
+            var localDate = start.LocalDateTime.Date;
+            var nextLocal = localDate + time;
+            target.StartAt = new DateTimeOffset(nextLocal, TimeZoneInfo.Local.GetUtcOffset(nextLocal));
+            target.Shape = ItemShape.Timed;
+        }
+    }
+
+    /// <summary>WP4：0 分钟任务勾完成时，零摩擦 5 秒 Toast 补录专注时长。</summary>
+    public async Task<Item?> AddRetroactiveMinutesAsync(Guid id, int minutes, CancellationToken ct = default)
+    {
+        if (minutes <= 0) return null;
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var item = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null) return null;
+        item.ActualMinutes = (item.ActualMinutes ?? 0) + minutes;
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
     public async Task<Item?> UpdateDetailsAsync(
         Guid id, string title, string? notes, int? estimateMinutes, Priority priority, CancellationToken ct = default)
     {

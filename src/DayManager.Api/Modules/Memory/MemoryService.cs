@@ -56,6 +56,9 @@ public sealed class MemoryService
     {
         var dayStartHour = await _policy.GetDayStartHourAsync(ct);
 
+        // WP1：每日整理前先巡检一次生命周期（到期短期自动软删留墓碑、到期阶段转待确认）
+        await _memories.RunLifecycleMaintenanceAsync(DateTimeOffset.Now, ct);
+
         // ① 取对话（按日界归属到 day 的那一天）+ 已有记忆 + 墓碑 / 排除表
         var recent = await _chat.GetRecentAsync(100, ct);
         var dayMsgs = recent
@@ -142,6 +145,21 @@ public sealed class MemoryService
             }
 
             var subject = MemorySubjectText.Parse(entry.Subject) ?? MemorySubject.You;
+            var category = MemoryLifecycleRules.ParseCategory(entry.Category)
+                ?? (subject == MemorySubject.We ? MemoryCategory.Rule : MemoryCategory.Preference);
+            var lifecycle = MemoryLifecycleRules.ParseLifecycle(entry.Lifecycle)
+                ?? MemoryLifecycleRules.DefaultLifecycleFor(category);
+
+            DateTimeOffset? expiresAt = null;
+            if (!string.IsNullOrWhiteSpace(entry.EventDate)
+                && DateOnly.TryParse(entry.EventDate.Trim(), out var evDay))
+            {
+                expiresAt = MemoryLifecycleRules.ComputeShortTermExpiry(evDay, DateTimeOffset.Now);
+            }
+            else if (lifecycle == MemoryLifecycle.ShortTerm)
+            {
+                expiresAt = MemoryLifecycleRules.ComputeShortTermExpiry(null, DateTimeOffset.Now);
+            }
 
             if (!string.IsNullOrWhiteSpace(entry.ReplacesId) && Guid.TryParse(entry.ReplacesId, out var oldId))
             {
@@ -152,7 +170,15 @@ public sealed class MemoryService
                     continue;
                 }
 
-                await _memories.UpdateAsync(oldId, content, reason, subject, ct);
+                // WP1 红线：每日整理绝不改写用户手动编辑过的条目。
+                if (!MemoryLifecycleRules.CanAutoDistillOverwrite(old))
+                {
+                    _logger.LogInformation("记忆整理：跳过用户手动编辑过的记忆 {Id}", oldId);
+                    continue;
+                }
+
+                await _memories.UpdateAsync(oldId, content, reason, subject, ct,
+                    category: category, lifecycle: lifecycle, expiresAt: expiresAt);
             }
             else
             {
@@ -162,8 +188,17 @@ public sealed class MemoryService
                     continue;
                 }
 
-                await _memories.AddAsync(content, reason, subject: subject, ct: ct);
-                existing.Add(new AiMemory { Id = Guid.NewGuid(), Content = content, Subject = subject });
+                // WP1 晋升路径①：同类短期近况高频重复 → 转为待确认，不擅自改常驻规矩。
+                if (lifecycle == MemoryLifecycle.ShortTerm
+                    && MemoryLifecycleRules.ShouldProposePromotion(existing, content))
+                {
+                    lifecycle = MemoryLifecycle.NeedsConfirm;
+                }
+
+                var created = await _memories.AddAsync(
+                    content, reason, subject: subject, ct: ct,
+                    category: category, lifecycle: lifecycle, expiresAt: expiresAt);
+                existing.Add(created);
             }
 
             added++;
@@ -262,4 +297,13 @@ public sealed class MemoryEntry
 
     /// <summary>要顶掉的旧记忆 id。空 = 全新的。</summary>
     public string? ReplacesId { get; set; }
+
+    /// <summary>三分类（WP1）：preference / rule / recent。</summary>
+    public string? Category { get; set; }
+
+    /// <summary>四档生命周期（WP1）：permanent / phase / short_term / needs_confirm。</summary>
+    public string? Lifecycle { get; set; }
+
+    /// <summary>事件日或阶段结束日（yyyy-MM-dd，可空）。</summary>
+    public string? EventDate { get; set; }
 }

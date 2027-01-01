@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using DayManager.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -141,7 +144,66 @@ public sealed class DataExportService
         }));
         files++;
 
-        return new ExportResult(dir, files, rows);
+        // ---- WP6：足迹 + 完整可读 Markdown + JSON + ZIP 一键备份包 ----
+        var achievements = await db.Achievements.AsNoTracking()
+            .Where(x => x.DeletedAt == null)
+            .OrderByDescending(x => x.AchievedAt)
+            .ToListAsync(ct);
+
+        var jsonOpts = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        var bundle = new
+        {
+            exportedAt = now.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            items = items.Select(x => new { x.Id, x.Title, status = x.Status.ToString(), period = x.TimePeriod.ToString(), startAt = Time(x.StartAt), dueAt = Time(x.DueAt), x.EstimateMinutes, x.ActualMinutes, x.Notes }),
+            goals = projects.Select(x => new { x.Id, x.Name, x.Description, status = x.Status.ToString(), targetDate = Time(x.TargetDate), x.GoalMilestonesJson, x.GoalNextStepJson }),
+            memories = memories.Select(x => new { x.Id, x.Content, category = x.Category.ToString(), lifecycle = x.Lifecycle.ToString(), x.Reason, createdAt = Time(x.CreatedAt) }),
+            promises = promises.Select(x => new { x.Id, x.Content, x.TriggerRule, x.ActionRule, x.BoundaryRule, urgency = x.Urgency.ToString(), x.IsSilenced, dueAt = Time(x.DueAt) }),
+            footprints = achievements.Select(x => new { x.Id, x.Title, source = x.Source.ToString(), category = x.Category.ToString(), x.Topic, x.Note, achievedAt = Time(x.AchievedAt) })
+        };
+        var jsonPath = Path.Combine(dir, "daymanager-backup.json");
+        await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(bundle, jsonOpts), new UTF8Encoding(false), ct);
+        files++;
+
+        var md = new StringBuilder();
+        md.AppendLine($"# DayManager 数据可读备份（{now.ToLocalTime():yyyy-MM-dd HH:mm}）");
+        md.AppendLine();
+        md.AppendLine($"## 日程（{items.Count} 条）");
+        foreach (var it in items)
+            md.AppendLine($"- [{it.Status}] {it.Title}（开始：{Time(it.StartAt)} / 截止：{Time(it.DueAt)}）");
+        md.AppendLine();
+        md.AppendLine($"## 目标（{projects.Count} 条）");
+        foreach (var p in projects)
+            md.AppendLine($"- [{p.Status}] {p.Name}：{p.Description}");
+        md.AppendLine();
+        md.AppendLine($"## 记忆（{memories.Count} 条）");
+        foreach (var m in memories)
+            md.AppendLine($"- [{m.CategoryLabel}/{m.LifecycleLabel}] {m.Content}（{m.CreatedText}）");
+        md.AppendLine();
+        md.AppendLine($"## 约定（{promises.Count} 条）");
+        foreach (var pr in promises)
+            md.AppendLine($"- [{pr.StateLabel}] {pr.Content}（触发：{pr.TriggerRule} / 动作：{pr.ActionRule}）");
+        md.AppendLine();
+        md.AppendLine($"## 足迹（{achievements.Count} 条）");
+        foreach (var a in achievements)
+            md.AppendLine($"- [{a.AchievedAt.LocalDateTime:yyyy-MM-dd}]{(a.IsAiGenerated ? " [AI]" : "")} {a.Title} {a.Note}");
+
+        var mdPath = Path.Combine(dir, "daymanager-readable.md");
+        await File.WriteAllTextAsync(mdPath, md.ToString(), new UTF8Encoding(false), ct);
+        files++;
+
+        // 打包为完整 ZIP 压缩包（放在导出目录同级或内部，避免打包自身循环引用）
+        var zipTemp = Path.Combine(BaseDirectory, $"export-{now:yyyyMMdd-HHmmss}.zip");
+        if (File.Exists(zipTemp)) File.Delete(zipTemp);
+        ZipFile.CreateFromDirectory(dir, zipTemp, CompressionLevel.Optimal, includeBaseDirectory: false);
+        var zipTarget = Path.Combine(dir, "daymanager-backup.zip");
+        File.Move(zipTemp, zipTarget, overwrite: true);
+        files++;
+
+        return new ExportResult(dir, files, rows + achievements.Count);
     }
 
     /// <summary>时间一律转本地时区再写：导出来给人看的东西，"差 8 小时"没有任何解释余地。</summary>

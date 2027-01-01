@@ -208,8 +208,11 @@ public class Item : SyncEntityBase
 
     // ---------- 估算与实际：AI 排程的校准依据 ----------
 
-    /// <summary>你预估要花多久。</summary>
+    /// <summary>预计用时（分钟）。</summary>
     public int? EstimateMinutes { get; set; }
+
+    /// <summary>WP4 粗颗粒度排程时段：无 / 上午(08:00–12:00) / 下午(13:00–18:00) / 晚上(18:00–23:00)。</summary>
+    public TimePeriod TimePeriod { get; set; } = TimePeriod.None;
 
     /// <summary>
     /// 实际花了多久。

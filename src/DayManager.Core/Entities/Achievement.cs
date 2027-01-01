@@ -61,6 +61,23 @@ public class Achievement : SyncEntityBase
     /// </summary>
     public string? AttachmentPath { get; set; }
 
+    /// <summary>WP5 写入来源：用户自记无角标，AI 周日自动写入带 AI 角标且 AI 只增不改删。</summary>
+    public AchievementSource Source { get; set; } = AchievementSource.User;
+
+    /// <summary>WP5 双维度分类：做成的事 / 非例行生活时刻。</summary>
+    public AchievementCategory Category { get; set; } = AchievementCategory.DoneThing;
+
+    /// <summary>WP5 周日回顾自动写入的撤销批次号（气泡下 [撤回] 整批还原）。</summary>
+    public Guid? BatchId { get; set; }
+
+    public bool IsAiGenerated => Source == AchievementSource.Ai;
+
+    public string AiBadgeText => IsAiGenerated ? "AI" : string.Empty;
+
+    public string MonthGroupKey => AchievedAt == default
+        ? string.Empty
+        : AchievedAt.LocalDateTime.ToString("yyyy年M月");
+
     /// <summary>有没有凭证。界面上用它决定要不要显示缩略图（空路径不占位）。</summary>
     public bool HasAttachment => !string.IsNullOrWhiteSpace(AttachmentPath);
 

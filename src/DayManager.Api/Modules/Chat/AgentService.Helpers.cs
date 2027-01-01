@@ -450,7 +450,25 @@ public partial class AgentService
         }
 
         var reason = subject == MemorySubject.Ai ? source : "用户原话：" + source;
-        var created = await _memories.AddAsync(content, reason, subject: subject, ct: ct);
+        var category = MemoryLifecycleRules.ParseCategory(a.Category)
+            ?? (subject == MemorySubject.We ? MemoryCategory.Rule : MemoryCategory.Preference);
+        var lifecycle = MemoryLifecycleRules.ParseLifecycle(a.Lifecycle)
+            ?? MemoryLifecycleRules.DefaultLifecycleFor(category);
+
+        DateTimeOffset? expiresAt = null;
+        if (!string.IsNullOrWhiteSpace(a.EventDate)
+            && DateOnly.TryParse(a.EventDate.Trim(), out var evDay))
+        {
+            expiresAt = MemoryLifecycleRules.ComputeShortTermExpiry(evDay, DateTimeOffset.Now);
+        }
+        else if (lifecycle == MemoryLifecycle.ShortTerm)
+        {
+            expiresAt = MemoryLifecycleRules.ComputeShortTermExpiry(null, DateTimeOffset.Now);
+        }
+
+        var created = await _memories.AddAsync(
+            content, reason, subject: subject, ct: ct,
+            category: category, lifecycle: lifecycle, expiresAt: expiresAt);
 
         var after = MemorySnapshot.From(created);
         var batch = await _logs.LogBatchAsync(
@@ -469,8 +487,8 @@ public partial class AgentService
     }
 
     /// <summary>
-    /// update_memory：改一条已经记下的记忆（记错了 / 他纠正了）。日常写、留痕可撤。
-    /// 只改给了的字段：content 必填；source 不给 → 沿用原出处；subject 不给 → 沿用原主体。
+    /// update_memory：改一条已经记下的记忆（记错了 / 他纠正了 / 短期近况提前结案）。日常写、留痕可撤。
+    /// 只改给了的字段：content 必填（earlyClose=true 时除外）；source 不给 → 沿用原出处；subject 不给 → 沿用原主体。
     /// </summary>
     private async Task<(ActionOutcome Outcome, Guid? Batch)> UpdateMemoryAsync(
         AiAction a, Guid? batchId, CancellationToken ct)
@@ -486,6 +504,34 @@ public partial class AgentService
             return (Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。"), batchId);
         }
 
+        var before = MemorySnapshot.From(target);
+
+        // WP1：事件驱动提前结案短期记忆
+        if (a.EarlyClose == true)
+        {
+            await _memories.EarlyCloseShortTermAsync(target.Id, DateTimeOffset.UtcNow, ct);
+            var closedAfter = before with { IsDeleted = true };
+            var closeBatch = await _logs.LogBatchAsync(
+                ActionActor.Ai,
+                new[]
+                {
+                    new ActionLogRepository.ActionEntry(
+                        ActionType.SoftDelete, target.Id,
+                        JsonSerializer.Serialize(before, JsonOpts),
+                        JsonSerializer.Serialize(closedAfter, JsonOpts), "memories")
+                },
+                MemorySummaryOf(target.Content, "结案了一条短期记忆："), ct, batchId);
+
+            return (new ActionOutcome
+            {
+                Op = "update_memory",
+                Ok = true,
+                Id = target.Id,
+                Title = target.Content,
+                Detail = "已提前结案并清理这条短期记忆：" + target.Content
+            }, closeBatch);
+        }
+
         var content = a.Content?.Trim() ?? string.Empty;
         if (content.Length == 0)
         {
@@ -498,14 +544,28 @@ public partial class AgentService
             content = content[..MemoryContentMax];
         }
 
-        var before = MemorySnapshot.From(target);
         var subject = MemorySubjectText.Parse(a.Subject) ?? target.Subject;
+        var category = MemoryLifecycleRules.ParseCategory(a.Category) ?? target.Category;
+        var lifecycle = MemoryLifecycleRules.ParseLifecycle(a.Lifecycle) ?? target.Lifecycle;
+        DateTimeOffset? expiresAt = target.ExpiresAt;
+        var clearExpiresAt = false;
+        if (!string.IsNullOrWhiteSpace(a.EventDate) && DateOnly.TryParse(a.EventDate.Trim(), out var evDay))
+        {
+            expiresAt = MemoryLifecycleRules.ComputeShortTermExpiry(evDay, DateTimeOffset.Now);
+        }
+        else if (lifecycle == MemoryLifecycle.Permanent && target.Lifecycle != MemoryLifecycle.Permanent)
+        {
+            expiresAt = null;
+            clearExpiresAt = true;
+        }
+
         var source = StripSourcePrefix(a.Source?.Trim() ?? string.Empty);
         var reason = source.Length > 0
             ? (subject == MemorySubject.Ai ? source : "用户原话：" + source)
             : target.Reason;
 
-        if (content == target.Content && subject == target.Subject && reason == target.Reason)
+        if (content == target.Content && subject == target.Subject && reason == target.Reason
+            && category == target.Category && lifecycle == target.Lifecycle && expiresAt == target.ExpiresAt)
         {
             return (new ActionOutcome
             {
@@ -517,13 +577,24 @@ public partial class AgentService
             }, batchId);
         }
 
-        var ok = await _memories.UpdateAsync(target.Id, content, reason, subject, ct);
+        var ok = await _memories.UpdateAsync(
+            target.Id, content, reason, subject, ct,
+            category: category, lifecycle: lifecycle, expiresAt: expiresAt, clearExpiresAt: clearExpiresAt);
         if (!ok)
         {
             return (Fail(a, $"找不到这条记忆（{a.Id}），可能已经删了。"), batchId);
         }
 
-        var after = before with { Content = content, Reason = reason, Subject = subject, IsDeleted = false };
+        var after = before with
+        {
+            Content = content,
+            Reason = reason,
+            Subject = subject,
+            Category = category,
+            Lifecycle = lifecycle,
+            ExpiresAt = expiresAt,
+            IsDeleted = false
+        };
         var batch = await _logs.LogBatchAsync(
             ActionActor.Ai,
             new[]

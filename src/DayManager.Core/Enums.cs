@@ -456,3 +456,76 @@ public enum MemorySubject
     /// <summary>你们之间（约定 / 共同经历，必须真实）。</summary>
     We = 2
 }
+
+/// <summary>
+/// 记忆三分类（2027-01-01 生活搭子 Phase 1 · WP1）：按用途分。
+/// </summary>
+public enum MemoryCategory
+{
+    /// <summary>偏好：关于用户的客观事实、固定节奏、喜好、重要日子。</summary>
+    Preference = 0,
+
+    /// <summary>规矩：明确的“如何对待我 / 如何排程”的行为约束。</summary>
+    Rule = 1,
+
+    /// <summary>近况：有时效的短期状态、阶段性在忙的事与近期事件。</summary>
+    Recent = 2
+}
+
+/// <summary>
+/// 记忆四档生命周期（2027-01-01 生活搭子 Phase 1 · WP1）。
+/// </summary>
+public enum MemoryLifecycle
+{
+    /// <summary>常驻：长期有效，直到用户改/删或被新话覆盖。</summary>
+    Permanent = 0,
+
+    /// <summary>阶段：带大致结束点，到期不删，自动转为待确认。</summary>
+    Phase = 1,
+
+    /// <summary>短期：到期直接自动删除（事件日+1天 / 提前结案 / 7天未提及兜底）。</summary>
+    ShortTerm = 2,
+
+    /// <summary>待确认：阶段到期或被连续否掉 2 次，立刻停止主动约束，等待用户确认。</summary>
+    NeedsConfirm = 3
+}
+
+/// <summary>约定的强弱时效（2027-01-01 Phase 1 · WP2）。</summary>
+public enum PromiseUrgency
+{
+    /// <summary>弱时效：受「勿扰」与每日主动熔断上限约束。</summary>
+    Weak = 0,
+
+    /// <summary>强时效定点提醒：不受「勿扰」拦截；断网或模型超时 >30s 走本地模板兜底。</summary>
+    Strong = 1
+}
+
+/// <summary>日程粗颗粒度时段（2027-01-01 Phase 1 · WP4）：仅作排序与避让参考，不锁死具体分钟。</summary>
+public enum TimePeriod
+{
+    /// <summary>未指定粗时段（精确时刻或仅日期无时刻）。</summary>
+    None = 0,
+
+    /// <summary>上午（08:00–12:00）。</summary>
+    Morning = 1,
+
+    /// <summary>下午（13:00–18:00）。</summary>
+    Afternoon = 2,
+
+    /// <summary>晚上（18:00–23:00）。</summary>
+    Evening = 3
+}
+
+/// <summary>足迹写入来源（Phase 1 · WP5）：用户自记无角标，AI 写入带 AI 角标且 AI 只增不改删。</summary>
+public enum AchievementSource
+{
+    User = 0,
+    Ai = 1
+}
+
+/// <summary>足迹双维度分类（Phase 1 · WP5）：做成的事 / 非例行生活时刻。</summary>
+public enum AchievementCategory
+{
+    DoneThing = 0,
+    LifeMoment = 1
+}

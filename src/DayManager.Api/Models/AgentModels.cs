@@ -211,6 +211,40 @@ public sealed class AiAction
     /// <summary>记忆内容。save_memory 必填：一句关于用户的事实（不是评价）。</summary>
     public string? Content { get; set; }
 
+    /// <summary>记忆三分类（WP1）：preference / rule / recent。</summary>
+    public string? Category { get; set; }
+
+    /// <summary>记忆四档生命周期（WP1）：permanent / phase / short_term / needs_confirm。</summary>
+    public string? Lifecycle { get; set; }
+
+    /// <summary>短期或阶段记忆的事件日 / 结束日（yyyy-MM-dd，WP1）。</summary>
+    public string? EventDate { get; set; }
+
+    /// <summary>事件驱动提前结案短期记忆（WP1）：true 表示该短期近况已结束，自动结案删除。</summary>
+    public bool? EarlyClose { get; set; }
+
+    // ================= Phase 1 · WP2 约定工具参数 =================
+    /// <summary>约定第 1 行「触发」规则（create_promise / update_promise）。</summary>
+    public string? TriggerRule { get; set; }
+
+    /// <summary>约定第 2 行「动作」规则（create_promise / update_promise）。</summary>
+    public string? ActionRule { get; set; }
+
+    /// <summary>约定第 3 行「边界」规则（create_promise / update_promise）。</summary>
+    public string? BoundaryRule { get; set; }
+
+    /// <summary>约定强弱时效：strong / weak（create_promise）。</summary>
+    public string? Urgency { get; set; }
+
+    /// <summary>是否周期性约定（create_promise）。</summary>
+    public bool? IsRecurring { get; set; }
+
+    /// <summary>周期触发表达式（create_promise）。</summary>
+    public string? ScheduleExpr { get; set; }
+
+    /// <summary>是否静默/停用（update_promise）。</summary>
+    public bool? IsSilenced { get; set; }
+
     /// <summary>
     /// 高影响操作（delete_item / delete_memory）的确认标记。
     /// 必须**先问过用户、用户这一轮明确同意**，才允许带 true；

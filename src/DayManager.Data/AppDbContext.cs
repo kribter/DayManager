@@ -66,6 +66,12 @@ public class AppDbContext : DbContext
     /// <summary>AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。</summary>
     public DbSet<Promise> Promises => Set<Promise>();
 
+    /// <summary>WP6：多用户账号表。</summary>
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
+
+    /// <summary>WP6：当前异步上下文的 UserId（null = 本地单机模式，兼容全部历史单机库）。</summary>
+    private Guid? CurrentUserId => DayManager.Core.Common.UserContext.CurrentUserId;
+
     /// <summary>
     /// 构造函数接收 options，由调用方决定连哪个库（客户端连本机 SQLite，服务端连服务器上的库）。
     /// 这种写法叫依赖注入：DbContext 自己不关心连哪，交给外部配置。
@@ -93,6 +99,8 @@ public class AppDbContext : DbContext
         ConfigureWorkSegment(modelBuilder.Entity<WorkSegment>());
         ConfigureAiMemory(modelBuilder.Entity<AiMemory>());
         ConfigurePromise(modelBuilder.Entity<Promise>());
+        ConfigureAchievement(modelBuilder.Entity<Achievement>());
+        ConfigureUserAccount(modelBuilder.Entity<UserAccount>());
 
         ApplyTimeConverters(modelBuilder);
     }
@@ -185,7 +193,7 @@ public class AppDbContext : DbContext
         }
     }
 
-    private static void ConfigureItem(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Item> b)
+    private void ConfigureItem(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Item> b)
     {
         b.ToTable("items");
         b.HasKey(x => x.Id);
@@ -248,10 +256,10 @@ public class AppDbContext : DbContext
         // 【同步时怎么办】
         // 服务端必须能把墓碑记录查出来发给其他设备，否则删除指令传不出去。
         // 解决办法是在同步代码里调用 IgnoreQueryFilters() 临时关掉这个过滤。
-        b.HasQueryFilter(x => x.DeletedAt == null);
+        b.HasQueryFilter(x => x.DeletedAt == null && (CurrentUserId == null || x.UserId == CurrentUserId));
     }
 
-    private static void ConfigureProject(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Project> b)
+    private void ConfigureProject(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Project> b)
     {
         b.ToTable("projects");
         b.HasKey(x => x.Id);
@@ -275,10 +283,10 @@ public class AppDbContext : DbContext
         b.HasIndex(x => x.Status);
         b.HasIndex(x => x.UpdatedAt);
 
-        b.HasQueryFilter(x => x.DeletedAt == null);
+        b.HasQueryFilter(x => x.DeletedAt == null && (CurrentUserId == null || x.UserId == CurrentUserId));
     }
 
-    private static void ConfigureUsageSession(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<UsageSession> b)
+    private void ConfigureUsageSession(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<UsageSession> b)
     {
         b.ToTable("usage_sessions");
         b.HasKey(x => x.Id);
@@ -294,10 +302,10 @@ public class AppDbContext : DbContext
         b.HasIndex(x => x.AppId);
         b.HasIndex(x => x.IsEntertainment);   // 快速算出今天娱乐了多久
 
-        b.HasQueryFilter(x => x.DeletedAt == null);
+        b.HasQueryFilter(x => x.DeletedAt == null && (CurrentUserId == null || x.UserId == CurrentUserId));
     }
 
-    private static void ConfigureWorkSegment(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<WorkSegment> b)
+    private void ConfigureWorkSegment(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<WorkSegment> b)
     {
         b.ToTable("work_segments");
         b.HasKey(x => x.Id);
@@ -310,7 +318,7 @@ public class AppDbContext : DbContext
         // 同一条任务的若干段要能一次取出来（比如"这件事一共分了几段做完"）。
         b.HasIndex(x => x.ItemId);
 
-        b.HasQueryFilter(x => x.DeletedAt == null);
+        b.HasQueryFilter(x => x.DeletedAt == null && (CurrentUserId == null || x.UserId == CurrentUserId));
     }
 
     private static void ConfigureDailyContext(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<DailyContext> b)
@@ -329,7 +337,7 @@ public class AppDbContext : DbContext
         b.HasQueryFilter(x => x.DeletedAt == null);
     }
 
-    private static void ConfigureActionLog(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<ActionLog> b)
+    private void ConfigureActionLog(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<ActionLog> b)
     {
         b.ToTable("action_logs");
         b.HasKey(x => x.Id);
@@ -358,12 +366,16 @@ public class AppDbContext : DbContext
         // 日志就是日志，它记录的是"发生过什么"，让它消失等于抹掉历史。
         // 不调用 HasQueryFilter，撤销记录会一直保留——
         // 这也是"永久可撤"（D4）能成立的前提：日志还在，就撤得回来。
+        // WP6：留痕表不过滤软删，但按 UserId 严格隔离多用户。
+        b.HasQueryFilter(x => CurrentUserId == null || x.UserId == CurrentUserId);
     }
 
     private static void ConfigurePolicySetting(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<PolicySetting> b)
     {
         b.ToTable("policy_settings");
         b.HasKey(x => x.Id);
+        // WP6：全局设置表以 Key 唯一索引存储，不按 UserId 拆列（也保持对历史旧库迁移测试的 100% 兼容）。
+        b.Ignore(x => x.UserId);
 
         b.Property(x => x.Key).IsRequired().HasMaxLength(64);
         b.Property(x => x.Value).IsRequired().HasMaxLength(500);
@@ -396,7 +408,7 @@ public class AppDbContext : DbContext
         b.HasQueryFilter(x => x.DeletedAt == null);
     }
 
-    private static void ConfigureChatMessage(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<ChatMessage> b)
+    private void ConfigureChatMessage(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<ChatMessage> b)
     {
         b.ToTable("chat_messages");
         b.HasKey(x => x.Id);
@@ -417,9 +429,11 @@ public class AppDbContext : DbContext
         // 真要清理由用户显式操作（清屏），那时才写 DeletedAt。
         // （HasQueryFilter 不加 = 查询默认不过滤软删，
         //   所以"清空"要自己带 DeletedAt == null 条件，见 ChatRepository。）
+        // WP6：对话表不过滤软删，但按 UserId 严格隔离多用户。
+        b.HasQueryFilter(x => CurrentUserId == null || x.UserId == CurrentUserId);
     }
 
-    private static void ConfigureAiMemory(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<AiMemory> b)
+    private void ConfigureAiMemory(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<AiMemory> b)
     {
         b.ToTable("memories");
         b.HasKey(x => x.Id);
@@ -431,10 +445,10 @@ public class AppDbContext : DbContext
         b.HasIndex(x => x.CreatedAt);
 
         // 用户删记忆是软删，查询默认过滤。
-        b.HasQueryFilter(x => x.DeletedAt == null);
+        b.HasQueryFilter(x => x.DeletedAt == null && (CurrentUserId == null || x.UserId == CurrentUserId));
     }
 
-    private static void ConfigurePromise(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Promise> b)
+    private void ConfigurePromise(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Promise> b)
     {
         b.ToTable("promises");
         b.HasKey(x => x.Id);
@@ -446,7 +460,27 @@ public class AppDbContext : DbContext
         b.HasIndex(x => new { x.Status, x.DueAt });
         b.HasIndex(x => x.CreatedAt);
 
-        b.HasQueryFilter(x => x.DeletedAt == null);
+        b.HasQueryFilter(x => x.DeletedAt == null && (CurrentUserId == null || x.UserId == CurrentUserId));
+    }
+
+    private void ConfigureAchievement(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Achievement> b)
+    {
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => x.AchievedAt);
+        b.HasQueryFilter(x => CurrentUserId == null || x.UserId == CurrentUserId);
+    }
+
+    private static void ConfigureUserAccount(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<UserAccount> b)
+    {
+        b.ToTable("user_accounts");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Username).IsRequired().HasMaxLength(64);
+        b.Property(x => x.DisplayName).IsRequired().HasMaxLength(100);
+        b.Property(x => x.PasswordHash).IsRequired().HasMaxLength(200);
+        b.Property(x => x.PasswordSalt).IsRequired().HasMaxLength(100);
+        b.Property(x => x.SessionTokenHash).HasMaxLength(128);
+        b.HasIndex(x => x.Username).IsUnique();
+        b.HasIndex(x => x.SessionTokenHash);
     }
 
     /// <summary>
@@ -482,6 +516,12 @@ public class AppDbContext : DbContext
                     if (entry.Entity.Version <= 0)
                     {
                         entry.Entity.Version = 1;
+                    }
+
+                    // WP6：若当前处于某多用户作用域下，自动打上 UserId 归属
+                    if (entry.Entity.UserId is null && CurrentUserId is { } uid)
+                    {
+                        entry.Entity.UserId = uid;
                     }
                     break;
 

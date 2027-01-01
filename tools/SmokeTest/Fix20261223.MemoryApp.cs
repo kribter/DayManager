@@ -123,7 +123,7 @@ internal static class Fix20261223MemoryApp
             && !meCmd.Contains("ActionLogRepository") && !meCmd.Contains("LogBatchAsync"));
 
         C("A-22 改：只改内容不传 subject（保主体）；删：沿用二选一；改记忆弹框仍 200 字上限",
-            meCmd.Contains("UpdateAsync(memory.Id, newContent, memory.Reason)")
+            meCmd.Contains("UpdateAsync(memory.Id, newContent, memory.Reason")
             && !Regex.IsMatch(meCmd, @"UpdateAsync\(memory\.Id,\s*newContent,\s*memory\.Reason,\s*subject")
             && meCmd.Contains("删掉这条记忆？") && meCmd.Contains("\"只删这条\"") && meCmd.Contains("\"以后别再记这类\"")
             && meCmd.Contains("AddMemoryExclusionAsync")
@@ -166,9 +166,9 @@ internal static class Fix20261223MemoryApp
             && program.Contains("AddSingleton<DailyMemoryService>()"));
 
         // ---------- ⑥ 没有顺手做不该做的 ----------
-        C("A-50 没顺手恢复旧功能：做成的 / 我是什么样 / 我设过的规矩 三卡仍 IsVisible=False；大任务仍隐藏；时间页本轮已按设计稿恢复可见（TimeItem 不再隐藏）",
-            Regex.Matches(meXaml, "IsVisible=\"False\"").Count >= 3
-            && meXaml.Contains("Text=\"做成的\"") && meXaml.Contains("Text=\"我设过的规矩\"")
+        C("A-50 没顺手恢复旧功能：我是什么样 / 我设过的规矩 仍 IsVisible=False；足迹按 WP5 已露出；大任务仍隐藏；时间页可见",
+            Regex.Matches(meXaml, "IsVisible=\"False\"").Count >= 2
+            && meXaml.Contains("Text=\"足迹\"") && meXaml.Contains("Text=\"我设过的规矩\"")
             && !Regex.IsMatch(shell, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
             && Regex.IsMatch(shell, @"<FlyoutItem x:Name=""ProjectsItem""[^>]*IsVisible=""False""")
             && !meXaml.Contains("它记的你"));

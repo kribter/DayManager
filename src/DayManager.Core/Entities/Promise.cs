@@ -48,4 +48,46 @@ public class Promise : SyncEntityBase
     /// 合并之后，"关联"改了会顺手改掉触发条件，而界面上看不出这种改动。
     /// </summary>
     public Guid? TriggerItemId { get; set; }
+
+    /// <summary>引用的记忆条目 id（WP1/WP2 联动：删除被引用的记忆时，该约定自动切入已静默）。</summary>
+    public Guid? MemoryRefId { get; set; }
+
+    /// <summary>是否已静默（WP1/WP2：进行中 vs 已静默）。</summary>
+    public bool IsSilenced { get; set; }
+
+    /// <summary>WP2 规则第 1 行「触发」：何时 + 调用什么扩展/数据。</summary>
+    public string TriggerRule { get; set; } = string.Empty;
+
+    /// <summary>WP2 规则第 2 行「动作」：只告诉、给方案，或明确授权的直接做。</summary>
+    public string ActionRule { get; set; } = string.Empty;
+
+    /// <summary>WP2 规则第 3 行「边界」：遇时间冲突、登录过期或高影响操作停下来问。</summary>
+    public string BoundaryRule { get; set; } = string.Empty;
+
+    /// <summary>WP2 强弱时效：Strong 不受勿扰拦截且 30s 超时走本地模板。</summary>
+    public PromiseUrgency Urgency { get; set; } = PromiseUrgency.Weak;
+
+    /// <summary>是否为周期性约定（一次性完成或过期自动收走，周期性连续 3 次未回应/报错自动静默）。</summary>
+    public bool IsRecurring { get; set; }
+
+    /// <summary>周期触发表达式（如 daily:08:30 / weekly:SUN:21:00）。</summary>
+    public string? ScheduleExpr { get; set; }
+
+    /// <summary>连续未读/未回应次数（周期性达到 3 次自动静默）。</summary>
+    public int ConsecutiveIgnored { get; set; }
+
+    /// <summary>连续执行报错次数（周期性达到 3 次自动静默）。</summary>
+    public int ConsecutiveErrors { get; set; }
+
+    /// <summary>最近一次触发时刻。</summary>
+    public DateTimeOffset? LastTriggeredAt { get; set; }
+
+    /// <summary>列表展示状态文案（计算属性，不入库）。</summary>
+    public string StateLabel => IsSilenced ? "已静默" : "进行中";
+
+    /// <summary>是否有 3 行结构化规则可展开查看（计算属性，不入库）。</summary>
+    public bool HasStructuredRules =>
+        !string.IsNullOrWhiteSpace(TriggerRule)
+        || !string.IsNullOrWhiteSpace(ActionRule)
+        || !string.IsNullOrWhiteSpace(BoundaryRule);
 }

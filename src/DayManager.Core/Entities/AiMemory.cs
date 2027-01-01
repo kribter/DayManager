@@ -21,6 +21,44 @@ public class AiMemory : SyncEntityBase
     /// <summary>关联到哪个任务（成就 = 挂在任务下的收获记忆）。空 = 普通记忆。</summary>
     public Guid? RelatedItemId { get; set; }
 
+    /// <summary>记忆三分类（WP1）：偏好 / 规矩 / 近况。</summary>
+    public DayManager.Core.Enums.MemoryCategory Category { get; set; } = DayManager.Core.Enums.MemoryCategory.Preference;
+
+    /// <summary>记忆四档生命周期（WP1）：常驻 / 阶段 / 短期 / 待确认。</summary>
+    public DayManager.Core.Enums.MemoryLifecycle Lifecycle { get; set; } = DayManager.Core.Enums.MemoryLifecycle.Permanent;
+
+    /// <summary>阶段或短期记忆的到期时刻（UTC 毫秒存储）。空表示无固定到期点（短期按 7 天未提及兜底）。</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>最近一次被对话提及/确认的时刻（短期 7 天未提及兜底依据）。</summary>
+    public DateTimeOffset? LastMentionedAt { get; set; }
+
+    /// <summary>在日程建议或提醒中被用户连续否掉的次数；达到 2 次自动转入待确认。</summary>
+    public int RejectCount { get; set; }
+
+    /// <summary>用户是否手动编辑过该条目；为 true 时每日整理绝不擅自改写。</summary>
+    public bool UserEdited { get; set; }
+
+    /// <summary>界面显示的分类标签（计算属性，不入库）。</summary>
+    public string CategoryLabel => Category switch
+    {
+        DayManager.Core.Enums.MemoryCategory.Rule => "规矩",
+        DayManager.Core.Enums.MemoryCategory.Recent => "近况",
+        _ => "偏好"
+    };
+
+    /// <summary>界面显示的生命周期小标（计算属性，不入库）。</summary>
+    public string LifecycleLabel => Lifecycle switch
+    {
+        DayManager.Core.Enums.MemoryLifecycle.Phase => "阶段",
+        DayManager.Core.Enums.MemoryLifecycle.ShortTerm => "短期",
+        DayManager.Core.Enums.MemoryLifecycle.NeedsConfirm => "待确认",
+        _ => "常驻"
+    };
+
+    /// <summary>是否处于待确认状态（计算属性，供界面标黄与展示双出口按钮）。</summary>
+    public bool IsNeedsConfirm => Lifecycle == DayManager.Core.Enums.MemoryLifecycle.NeedsConfirm;
+
     /// <summary>
     /// 界面上显示"什么时候记的"。
     ///

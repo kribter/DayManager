@@ -199,13 +199,61 @@ public partial class MeViewModel
             return;
         }
 
-        // 只改内容（reason 沿用）：不传 subject → 保持原来的主体不变。
-        await _memories.UpdateAsync(memory.Id, newContent, memory.Reason);
+        // 只改内容（reason 沿用）：不传 subject → 保持原来的主体不变；标记 UserEdited=true 防每日整理改写。
+        await _memories.UpdateAsync(memory.Id, newContent, memory.Reason, userEdited: true);
         await LoadMemoriesAsync();
         _ = RefreshMemorySummaryAsync();
     }
 
-    // ==================== 成就 ====================
+    /// <summary>WP1：待确认记忆点击「继续有效」——恢复常驻并清零否掉计数。</summary>
+    [RelayCommand]
+    private async Task ConfirmMemoryValidAsync(AiMemory memory)
+    {
+        if (memory is null)
+        {
+            return;
+        }
+
+        await _memories.ConfirmValidAsync(memory.Id);
+        await LoadMemoriesAsync();
+        _ = RefreshMemorySummaryAsync();
+    }
+
+    /// <summary>WP1：待确认记忆直接点击「删掉」——软删写墓碑并静默关联约定。</summary>
+    [RelayCommand]
+    private async Task QuickDeleteNeedsConfirmAsync(AiMemory memory)
+    {
+        if (memory is null)
+        {
+            return;
+        }
+
+        await _memories.DeleteAsync(memory.Id);
+        RemoveMemoryFromList(memory);
+        _ = RefreshMemorySummaryAsync();
+    }
+
+    // ==================== 成就 / 足迹（WP5） ====================
+
+    /// <summary>WP5：用户手动「＋ 记一笔」足迹（无 AI 角标）。</summary>
+    [RelayCommand]
+    private async Task AddFootprintAsync()
+    {
+        var page = CurrentPage;
+        if (page is null) return;
+
+        var title = await page.DisplayPromptAsync(
+            "记一笔足迹",
+            "做成的事或值得记住的生活时刻（如：投出论文 / 去海边看日落）",
+            accept: "记下",
+            cancel: "取消",
+            maxLength: 100);
+
+        if (string.IsNullOrWhiteSpace(title)) return;
+
+        await _achievements.AddAsync(title.Trim(), topic: "自记", source: AchievementSource.User);
+        await LoadAchievementsAsync();
+    }
 
     /// <summary>给某条成就挂凭证（选图 → 复制到本地 → 存路径）。</summary>
     [RelayCommand]
