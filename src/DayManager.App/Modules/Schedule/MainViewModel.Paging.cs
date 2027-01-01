@@ -392,7 +392,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ShowActionsAsync(ItemViewModel item)
     {
-        await _actions.ShowMenuAsync(item, LoadAsync);
+        await _actions.ShowMenuAsync(item, LoadAsync, EditItemAsync, ToggleStartPauseAsync, StartFocusAsync, ToggleCompleteAsync);
     }
 
 }

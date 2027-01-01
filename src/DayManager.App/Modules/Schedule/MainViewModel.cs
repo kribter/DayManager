@@ -461,6 +461,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>日期选择器能用上的最早日期（防止误点到 1900 年那种无意义的位置）。</summary>
     public DateTime EarliestDate => new(2020, 1, 1);
 
+    internal DateOnly LogicalToday => _clock.Today;
     private DateOnly SelectedDay => DateOnly.FromDateTime(SelectedDate);
 
     /// <summary>中间那行大字："10月26日 星期一"。</summary>

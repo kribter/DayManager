@@ -544,10 +544,12 @@ internal static class Fix20261223TimerRestore
                 null);
 
             var pageCode = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
+            var menuCode = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemActionService.cs"));
+            var pagingCode = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
             check("T-24 例行和接下来均可用菜单启动或暂停，主清单保留滑动",
                 Regex.Matches(mainXaml, "Clicked=\"OpenRowMenu\"").Count == 2
-                && pageCode.Contains("ToggleStartPauseCommand.ExecuteAsync(row)")
-                && pageCode.Contains("row.CanStartPause") && mainXaml.Contains("OnCardPanUpdated"), null);
+                && pageCode.Contains("ShowActionsCommand.ExecuteAsync(row)") && pagingCode.Contains("ToggleStartPauseAsync, StartFocusAsync, ToggleCompleteAsync")
+                && menuCode.Contains("item.CanStartPause") && mainXaml.Contains("OnCardPanUpdated"), null);
 
             check("T-25 MainPage.xaml：「正在做 / 到点了」那一行去掉 IsVisible=\"False\"，仍按 FocusSessions 逐条显示：正在做/剩 m:ss/停、PromptText、再来 10 分钟、今天先到这",
                 Regex.IsMatch(mainXaml, @"<VerticalStackLayout Spacing=""6""\s+BindableLayout\.ItemsSource=""\{Binding FocusSessions\}"">")
@@ -560,7 +562,7 @@ internal static class Fix20261223TimerRestore
             check("T-26 MainPage.xaml：清单 10′ 按钮和菜单 IsVisible 仍绑 CanFocus、Command 仍绑 StartFocusCommand（2 处）",
                 Regex.Matches(mainXaml, Regex.Escape("IsVisible=\"{Binding CanFocus}\"")).Count == 1
                 && Regex.Matches(mainXaml, Regex.Escape("Path=StartFocusCommand")).Count == 1
-                && pageCode.Contains("if (row.CanFocus)") && pageCode.Contains("StartFocusCommand.ExecuteAsync(row)")
+                && menuCode.Contains("focus is not null && item.CanFocus") && menuCode.Contains("await focus(item)")
                 && mainXaml.Contains("ToolTipProperties.Text=\"先做 10 分钟\""),
                 $"canFocus={Regex.Matches(mainXaml, Regex.Escape("IsVisible=\"{Binding CanFocus}\"")).Count}");
 

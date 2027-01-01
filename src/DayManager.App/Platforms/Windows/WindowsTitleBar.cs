@@ -209,21 +209,7 @@ public static class WindowsTitleBar
                 _settingsButton.Foreground = Brush(AppColors.Muted);
             }
 
-            var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
-            if (Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId) is { } appWindow)
-            {
-                var titleBar = appWindow.TitleBar;
-                titleBar.BackgroundColor = titleBar.InactiveBackgroundColor = ToWinColor(CaptionColor);
-                titleBar.ButtonBackgroundColor = titleBar.ButtonInactiveBackgroundColor = ToWinColor(CaptionColor);
-                titleBar.ForegroundColor = titleBar.InactiveForegroundColor = ToWinColor(CaptionInk);
-                titleBar.ButtonForegroundColor = titleBar.ButtonInactiveForegroundColor = ToWinColor(CaptionInk);
-                titleBar.ButtonHoverForegroundColor = ToWinColor(CaptionInk);
-            }
-
-            var caption = ToColorRef(CaptionColor);
-            var text = ToColorRef(CaptionInk);
-            DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int)); // 标题栏底色
-            DwmSetWindowAttribute(handle, 36, ref text, sizeof(int));    // 标题栏文字色
+            UpdateCaption(native, handle);
         }
         catch (Exception ex)
         {
@@ -246,29 +232,22 @@ public static class WindowsTitleBar
 
     private static Microsoft.UI.Xaml.Controls.Border? _sidebarCap;
     private static Microsoft.UI.Xaml.Controls.Border? _contentCap;
-    private static string? _scene;
+    private static (nint Handle, uint Background, uint Ink) _appliedCaption;
+    private static Color CaptionColor => Color.FromArgb(AppColors.IsDark ? "#202A3D" : "#F1F5FF");
 
-    public static void SetBackgroundScene(string? scene)
+    private static void UpdateCaption(Microsoft.UI.Xaml.Window native, nint handle)
     {
-        _scene = scene;
-        ApplyCore();
+        var next = (handle, (uint)ToColorRef(CaptionColor), (uint)ToColorRef(AppColors.Text));
+        if (_appliedCaption == next) return;
+
+        var titleBar = native.AppWindow.TitleBar;
+        titleBar.BackgroundColor = titleBar.InactiveBackgroundColor = ToWinColor(CaptionColor);
+        titleBar.ButtonBackgroundColor = titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        titleBar.ForegroundColor = titleBar.InactiveForegroundColor = ToWinColor(AppColors.Text);
+        titleBar.ButtonForegroundColor = titleBar.ButtonInactiveForegroundColor = ToWinColor(AppColors.Text);
+        titleBar.ButtonHoverForegroundColor = ToWinColor(AppColors.Text);
+        _appliedCaption = next;
     }
-
-    private static Color CaptionColor => _scene switch
-    {
-        "晴日" => Color.FromArgb("#8FC4F6"),
-        "晚霞" => Color.FromArgb("#91B7E9"),
-        "星夜" => Color.FromArgb("#132552"),
-        _ => AppColors.PageBg
-    };
-
-    private static Color CaptionInk => _scene switch
-    {
-        "晴日" or "晚霞" => Color.FromArgb("#192C4F"),
-        "星夜" => Colors.White,
-        _ => AppColors.Text
-    };
-
     private static void ExtendSidebar(Microsoft.UI.Xaml.FrameworkElement root)
     {
         if (_sidebarCap == null)

@@ -24,8 +24,8 @@ public partial class AppShell : Shell
         // 服务自己扔线程池（不阻塞界面）、一天只成功记一次、失败静默，这里 fire-and-forget 即可。
         _ = MauiProgram.Services?.GetService<DailyMemoryService>()?.TryDistillOnFirstOpenAsync();
     }
-    private void OnNavChat(object? sender, TappedEventArgs e) => CurrentItem = ChatItem;
-    private void OnNavSchedule(object? sender, TappedEventArgs e) => CurrentItem = ScheduleItem;
+    private void OnNavChat(object? sender, TappedEventArgs e) { if (CurrentItem != ChatItem) CurrentItem = ChatItem; }
+    private void OnNavSchedule(object? sender, TappedEventArgs e) { if (CurrentItem != ScheduleItem) CurrentItem = ScheduleItem; }
     private void OnNavTime(object? sender, TappedEventArgs e) => CurrentItem = TimeItem;
     private void OnNavMe(object? sender, TappedEventArgs e) => CurrentItem = MeItem;
     private void OnNavPlugins(object? sender, TappedEventArgs e) => CurrentItem = PluginsItem;
@@ -61,15 +61,13 @@ public partial class AppShell : Shell
         SetNav(NavMe, NavMeText, CurrentItem == MeItem);
         SetNav(NavPlugins, NavPluginsText, CurrentItem == PluginsItem);
         SetNav(NavSettings, NavSettingsText, CurrentItem == SettingsItem);
-        Hills.IsVisible = CurrentItem != ChatItem;
-#if WINDOWS
-        Platforms.Windows.WindowsTitleBar.SetBackgroundScene(CurrentItem == ChatItem
-            ? Preferences.Default.Get("LakeScene", "晚霞") : null);
-#endif
+        Hills.Opacity = CurrentItem == ChatItem ? 0 : 1;
     }
 
     private static void SetNav(Border border, Label label, bool active)
     {
+        if (border.StyleId == (active ? "selected" : "unselected")) return;
+        border.StyleId = active ? "selected" : "unselected";
         border.SetAppThemeColor(BackgroundColorProperty,
             active ? Color.FromArgb("#DEE9FF") : Colors.Transparent,
             active ? Color.FromArgb("#30446B") : Colors.Transparent);

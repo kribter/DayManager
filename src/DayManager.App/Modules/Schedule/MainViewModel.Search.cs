@@ -30,42 +30,67 @@ public partial class MainViewModel
     [ObservableProperty]
     public partial bool HasNoSearchResults { get; set; }
 
+    private CancellationTokenSource? _searchCancellation;
+
     [RelayCommand]
     private void OpenSearch()
     {
         IsSearchOpen = true;
-        SearchText = string.Empty;
-        SearchResults.Clear();
-        HasSearchResults = false;
+        HasNoSearchResults = false;
     }
 
     [RelayCommand]
     private void CloseSearch()
     {
         IsSearchOpen = false;
+        _searchCancellation?.Cancel();
         SearchText = string.Empty;
         SearchResults.Clear();
         HasSearchResults = false;
+        HasNoSearchResults = false;
     }
 
+    partial void OnSearchTextChanged(string value) => _ = SearchAsync(debounce: true);
+
     [RelayCommand]
-    private async Task RunSearchAsync()
+    private Task RunSearchAsync() => SearchAsync(debounce: false);
+
+    private async Task SearchAsync(bool debounce)
     {
-        if (string.IsNullOrWhiteSpace(SearchText))
+        _searchCancellation?.Cancel();
+        HasNoSearchResults = false;
+        var query = SearchText.Trim();
+        if (!IsSearchOpen || query.Length == 0)
         {
             SearchResults.Clear();
             HasSearchResults = false;
             return;
         }
 
-        var items = await _itemRepository.SearchAsync(SearchText);
-        SearchResults.Clear();
-        foreach (var item in items)
+        using var cancellation = new CancellationTokenSource();
+        _searchCancellation = cancellation;
+        var token = cancellation.Token;
+        try
         {
-            SearchResults.Add(new ItemViewModel(item));
+            if (debounce) await Task.Delay(250, token);
+            var items = await _itemRepository.SearchAsync(query, token);
+            token.ThrowIfCancellationRequested();
+            SearchResults.Clear();
+            foreach (var item in items) SearchResults.Add(new ItemViewModel(item));
+            HasSearchResults = SearchResults.Count > 0;
+            HasNoSearchResults = !HasSearchResults;
         }
-        HasSearchResults = SearchResults.Count > 0;
-        HasNoSearchResults = !HasSearchResults;
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested) await ReportErrorAsync(ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchCancellation, cancellation)) _searchCancellation = null;
+        }
     }
 
     // ================= 当前查看的那一天 =================

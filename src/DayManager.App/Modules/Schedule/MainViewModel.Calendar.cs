@@ -85,6 +85,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ShowListViewAsync()
     {
+        CloseSearch();
         IsMonthView = false;
 
         // 「今天清单」tab 的语义就是回今天，不只是切视图（设计稿 §2.1）。

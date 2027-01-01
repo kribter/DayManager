@@ -145,28 +145,6 @@ public partial class MainViewModel
                 FloatingItems.Add(new ItemViewModel(item, isFloating: true));
             }
 
-            // 「以后」栏的大任务分组：活动大任务 + 还没排日期的叶子。
-            var projectLeaves = await _projects.GetAllWithItemsAsync();
-            ProjectGroups.Clear();
-            foreach (var (project, projItems) in projectLeaves)
-            {
-                if (project.Status != ProjectStatus.Active)
-                {
-                    continue;
-                }
-
-                // 容器保留（进度由叶子算），叶子只留未了结的；整棵树交给分组去组装。
-                var activeItems = projItems
-                    .Where(i => ItemAxes.IsContainer(i)
-                                || i.Status is not (ItemStatus.Done or ItemStatus.Abandoned))
-                    .ToList();
-
-                if (activeItems.Count > 0)
-                {
-                    ProjectGroups.Add(new ProjectGroupViewModel(project.Name, activeItems));
-                }
-            }
-
             // 到点没动：过了开始时间还挂着的事（只对"今天"有意义）。
             UpdateMissedStart(items);
 

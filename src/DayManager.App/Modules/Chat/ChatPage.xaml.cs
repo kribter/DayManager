@@ -21,6 +21,7 @@ public partial class ChatPage : ContentPage
 {
     private readonly ChatViewModel _viewModel;
     private bool _serverChecked;
+    private bool? _lastDarkTheme;
 
     /// <summary>
     /// 上一次滚动任务的取消令牌。
@@ -50,8 +51,22 @@ public partial class ChatPage : ContentPage
             BindableLayout.SetItemsSource(FocusStrip, focus.Sessions);
         ApplyScene(Preferences.Default.Get("LakeScene", "晚霞"));
 
-        // 新消息来了就滚到底（实现在下面）。
-        _viewModel.Messages.CollectionChanged += (_, _) => ScrollToLast();
+        MessageScroll.Scrolled += (_, args) =>
+        {
+            if (args.ScrollY < _lastScrollY - 2 && !_viewModel.IsPrepending)
+                _scrollCts?.Cancel();
+            _lastScrollY = args.ScrollY;
+        };
+
+        // 保留回看位置，发送消息或已接近底部时才继续跟随。
+        _viewModel.Messages.CollectionChanged += (_, args) =>
+        {
+            if (args.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Add) return;
+            if (_viewModel.IsPrepending) return;
+            var distanceFromEnd = MessageStack.Height - MessageScroll.Height - MessageScroll.ScrollY;
+            if (distanceFromEnd < 100 || args.NewItems?.Cast<ChatBubble>().Any(message => message.IsUser) == true)
+                ScrollToLast();
+        };
 
         // 翻更早的历史是往**顶部**插内容，不是来新消息。
         // 插之前量一次，插完之后按新增高度把滚动位置补回去，
@@ -120,10 +135,6 @@ public partial class ChatPage : ContentPage
     private void ApplyScene(string scene)
     {
         SceneButton.Text = scene;
-#if WINDOWS
-        if (Shell.Current?.CurrentPage == this)
-            Platforms.Windows.WindowsTitleBar.SetBackgroundScene(scene);
-#endif
         Lake.Source = scene switch
         {
             "晴日" => "lake_day.png",
@@ -150,27 +161,29 @@ public partial class ChatPage : ContentPage
     {
         var items = MauiProgram.Services.GetRequiredService<IItemStore>();
         var today = MauiProgram.Services.GetRequiredService<DayClock>().Today;
-        await Navigation.PushModalAsync(new ItemEditPage(null, items, () => { }, initialDay: today));
+        await Navigation.PushModalAsync(new ItemEditPage(null, items, () => WeakReferenceMessenger.Default.Send(new ItemsChangedMessage()), initialDay: today));
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        ApplyScene(SceneButton.Text);
 
         // 回来时也重画一次：切去设置页换头像的时候，这一页的画还是旧的，
         // 而 Shell 切回来不保证会重排这些圆。
-        RedrawAvatars();
-
         // 气泡颜色兜底刷新。在设置页换过主题的话，气泡的底色/文字色
         // 是 C# 里按"取值那一刻的主题"算的，没人重新取就停在旧色上。
         // 从设置页回到这里必然触发 OnAppearing，正好补上这一刀——
         // 就算换主题的广播消息没送到 ViewModel，回来时也能修正。
-        _viewModel.RefreshBubblesForTheme();
+        var dark = AppColors.IsDark;
+        if (_lastDarkTheme != dark)
+        {
+            _lastDarkTheme = dark;
+            _viewModel.RefreshBubblesForTheme();
+        }
 
         // 每次回到这一页都重读一次委托：到点开口被系统结账之后，
         // 入口应该跟着消失；而"回到对话页"正是用户会确认这件事的时刻。
-        await _viewModel.RefreshDelegationsAsync();
+        // 约定抽屉自己加载最新数据，切回聊天时无需查询。
 
         // 只探一次：切个 Tab 回来就再等一轮健康检查，既慢又没意义。
         if (_serverChecked)
@@ -250,6 +263,8 @@ public partial class ChatPage : ContentPage
             }
         });
     }
+
+    private double _lastScrollY;
 
     private void ScrollToLast()
     {
