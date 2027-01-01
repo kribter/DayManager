@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -136,9 +136,9 @@ public partial class MainViewModel : ObservableObject
         SelectedDate = _clock.Today.ToDateTime(TimeOnly.MinValue);
         _lastSeenToday = _clock.Today;
 
-        // 折叠状态记住用户上次的选择（默认展开）。
+        // 记住各分组上次的展开状态，已完成默认收起。
         IsFloatingExpanded = Preferences.Default.Get(KeyFloatingExpanded, true);
-        IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, true);
+        IsDoneExpanded = Preferences.Default.Get(KeyDoneExpanded, false);
         IsSkippedExpanded = Preferences.Default.Get(KeySkippedExpanded, true);
         IsTodayExpanded = Preferences.Default.Get(KeyTodayExpanded, true);
 
@@ -389,15 +389,15 @@ public partial class MainViewModel : ObservableObject
     /// 标题旁报一句件数，至少说明"东西还在，只是收起来了"。
     /// 0 件时不显示（见 ShowCollapsedTodaySummary）。
     /// </summary>
-    public string CollapsedTodaySummary => $"{TodayItems.Count} 件待办已折叠";
+    public string CollapsedTodaySummary => $"{PendingRows.Count()} 件待办已折叠";
 
     /// <summary>折叠且当前这一天真有件时才显示摘要；展开着或 0 件都不显示。</summary>
-    public bool ShowCollapsedTodaySummary => !IsTodayExpanded && TodayItems.Count > 0;
+    public bool ShowCollapsedTodaySummary => !IsTodayExpanded && PendingRows.Any();
 
     /// <summary>「今天做完的事」是否展开。默认展开，记住用户的选择。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DoneToggleText))]
-    public partial bool IsDoneExpanded { get; set; } = true;
+    public partial bool IsDoneExpanded { get; set; } = false;
 
     public string FloatingToggleText => IsFloatingExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
     public string DoneToggleText => IsDoneExpanded ? AppIcons.ChevronDown : AppIcons.ChevronRight;
@@ -461,6 +461,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>日期选择器能用上的最早日期（防止误点到 1900 年那种无意义的位置）。</summary>
     public DateTime EarliestDate => new(2020, 1, 1);
 
+    internal DateOnly LogicalToday => _clock.Today;
     private DateOnly SelectedDay => DateOnly.FromDateTime(SelectedDate);
 
     /// <summary>中间那行大字："10月26日 星期一"。</summary>
@@ -522,7 +523,7 @@ public partial class MainViewModel : ObservableObject
     /// 这张清单能翻到过去（看那天做了什么），翻过去再写"今天"就是错的。
     /// 和 DayLabelText 用同一套"今天/那天"的说法，界面上才不会同时出现两个时间口径。
     /// </summary>
-    public string DoneSectionTitle => IsViewingToday ? "今天做完的事" : "这天做完的事";
+    public string DoneSectionTitle => IsViewingToday ? FinishedTitle : $"这天{FinishedTitle}";
 
     /// <summary>
     /// 底部输入框的提示语跟着「翻到哪天」和「选了哪种形态」一起变。

@@ -787,13 +787,14 @@ internal static class Fix20261222GoalTools
                 null);
 
             var invokeCount = Regex.Matches(itemEdit, @"_onSavedWithId\?\.Invoke\(").Count;
-            check("N-3 ItemEditPage：prefillNotes 加在构造参数末尾（旧位置 / 命名调用不破坏）；新建分支把它填进 NotesEditor",
-                itemEdit.Contains("Action<Guid>? onSavedWithId = null, string? prefillNotes = null)")
+            check("N-3 ItemEditPage：prefillNotes 仍在原参数位置（旧位置 / 命名调用不破坏）；新建分支把它填进 NotesEditor",
+                itemEdit.Contains("Action<Guid>? onSavedWithId = null, string? prefillNotes = null,")
                 && itemEdit.Contains("NotesEditor.Text = prefillNotes")
                 && itemEdit.IndexOf("onSavedWithId = null", StringComparison.Ordinal)
                 < itemEdit.IndexOf("prefillNotes = null", StringComparison.Ordinal)
                 && Regex.IsMatch(itemEdit, @"if \(!string\.IsNullOrWhiteSpace\(prefillNotes\)\)\s*\{\s*NotesEditor\.Text = prefillNotes;\s*\}")
-                && itemEdit.Contains("_items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority)"),
+                && itemEdit.Contains("DayPeriod.Write(NotesEditor.Text")
+                && itemEdit.Contains("_items.UpdateDetailsAsync(created.Id, TitleEntry.Text, notes, estimate, priority)"),
                 null);
 
             check("P2-2 编辑已有日程保存时也回调 onSavedWithId（新建 + 编辑各一处，均带回 Id）→ 现有编辑路径保存后即 LinkAndReloadAsync 挂回",
@@ -806,7 +807,7 @@ internal static class Fix20261222GoalTools
             var doneAt = toggleBlock.IndexOf("await _goals.OnItemCompletedAsync(item.Id);", StringComparison.Ordinal);
             var elseAt = toggleBlock.IndexOf("else if (_goals is not null)", StringComparison.Ordinal);
             var undoneAt = toggleBlock.IndexOf("await _goals.OnItemUncompletedAsync(item.Id);", StringComparison.Ordinal);
-            var floatingAt = toggleBlock.IndexOf("if (wasFloating || wasSkipped)", StringComparison.Ordinal);
+            var floatingAt = toggleBlock.IndexOf("if (wasFloating || wasSkipped ||", StringComparison.Ordinal);
             check("P2-1 接线 MainViewModel.ToggleCompleteAsync：Done → OnItemCompletedAsync；否则（else if _goals）→ OnItemUncompletedAsync；都在 wasFloating/wasSkipped 重查分支之前",
                 doneAt >= 0 && elseAt > doneAt && undoneAt > elseAt && floatingAt > undoneAt
                 && toggleBlock.Contains("if (updated.Status == ItemStatus.Done && _goals is not null)"),

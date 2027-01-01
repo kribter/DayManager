@@ -45,17 +45,13 @@ internal static class Fix20261222Lead
 
         // ---------- P2-5d ----------
         var shell = Read(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
-        C("P2-5d 侧栏选中/未选中色走主题（AppColors.IsDark 两套值），SetNav 不再写死浅色",
-            shell.Contains("AppColors.IsDark", StringComparison.Ordinal)
-            && shell.Contains("NavActiveBackground", StringComparison.Ordinal)
-            && shell.Contains("NavActiveText", StringComparison.Ordinal)
-            && shell.Contains("NavIdleText", StringComparison.Ordinal)
-            && shell.Contains("\"#1B2A3A\"", StringComparison.Ordinal)
-            && shell.Contains("\"#9DB8DE\"", StringComparison.Ordinal)
-            && shell.Contains("\"#A2A2A2\"", StringComparison.Ordinal)
-            && shell.Contains("border.BackgroundColor = active ? NavActiveBackground : Colors.Transparent;", StringComparison.Ordinal)
-            && shell.Contains("label.TextColor = active ? NavActiveText : NavIdleText;", StringComparison.Ordinal)
-            && shell.Contains("NavSettingsIcon.TextColor = title == \"设置\" ? NavActiveText : NavIdleText;", StringComparison.Ordinal));
+        C("P2-5d 侧栏背景、文字随深浅主题切换",
+            shell.Contains("border.SetAppThemeColor(BackgroundColorProperty")
+            && shell.Contains("label.SetAppThemeColor(Label.TextColorProperty")
+            && shell.Contains("#DEE9FF") && shell.Contains("#30446B")
+            && shell.Contains("#345FD3") && shell.Contains("#A6C0FF")
+            && shell.Contains("#586C8C") && shell.Contains("#B0BED3")
+            && shell.Contains("SetNav(NavSettings, NavSettingsText, CurrentItem == SettingsItem)"));
 
         // 深色对比度：未选中 #A2A2A2 on #141414；选中 #9DB8DE on #1B2A3A；都要 ≥ 4.5。
         var idleContrast = Contrast("#A2A2A2", "#141414");

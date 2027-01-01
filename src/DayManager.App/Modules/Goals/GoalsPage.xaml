@@ -238,14 +238,10 @@
         </DataTemplate>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto,*" Padding="18,8,18,0" RowSpacing="8">
+    <Grid RowDefinitions="Auto,*" Padding="28,22,28,0" RowSpacing="8">
         <!-- 页内右上角：+ 新目标；标题由 Shell 标题栏显示 -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <Label Grid.Column="0"
-                   Text="一件跨天的大事：路标、下一段、已走过。"
-                   Style="{StaticResource Caption}"
-                   FontSize="12"
-                   VerticalOptions="Center" />
+            <Button Text="‹  日程    /    目标" FontAttributes="Bold" Style="{StaticResource ChipButton}" FontSize="18" HorizontalOptions="Start" Clicked="BackToSchedule" />
             <Button Grid.Column="1"
                     Text="+ 新目标"
                     Style="{StaticResource BackButton}"

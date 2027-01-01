@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <ResourceDictionary 
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
@@ -21,8 +21,8 @@
       否则浅底浅字看不见。这一对值必须一起改。
       ============================================================
     -->
-    <Color x:Key="Primary">#3F6FB5</Color>
-    <Color x:Key="PrimaryDark">#9DB8DE</Color>
+    <Color x:Key="Primary">#365FD2</Color>
+    <Color x:Key="PrimaryDark">#97B3FF</Color>
     <Color x:Key="PrimaryDarkText">#1B2B3D</Color>
     <Color x:Key="Secondary">#D8E4F2</Color>
     <Color x:Key="SecondaryDarkText">#7FA5D4</Color>
@@ -39,7 +39,7 @@
     <Color x:Key="DoneGreen">#2E7D5B</Color>
     <Color x:Key="ProgressOrange">#C07820</Color>
     <Color x:Key="WarnOrange">#CC7000</Color>
-    <Color x:Key="MutedText">#8A8A8A</Color>
+    <Color x:Key="MutedText">#63728C</Color>
 
     <!-- 气泡底色刻意不跟主题走：见 ChatViewModel 里 BubbleColor 的说明。 -->
     <Color x:Key="BubbleSelf">#DCEEFB</Color>
@@ -69,9 +69,9 @@
       主色是钢蓝，卡片底色跟着偏一点点冷，整体才像同一个软件做的；
       用纯中性灰的话，浅色主题下会显得发脏。
     -->
-    <Color x:Key="CardBgLight">#F6F8FA</Color>
-    <Color x:Key="CardBgDark">#262626</Color>
-    <Color x:Key="CardBorderLight">#C2CBD6</Color>
+    <Color x:Key="CardBgLight">#F6F8FC</Color>
+    <Color x:Key="CardBgDark">#20293B</Color>
+    <Color x:Key="CardBorderLight">#E2E9F4</Color>
     <Color x:Key="CardBorderDark">#303030</Color>
 
     <Color x:Key="Gray100">#E1E1E1</Color>
@@ -80,8 +80,8 @@
     <Color x:Key="Gray400">#919191</Color>
     <Color x:Key="Gray500">#6E6E6E</Color>
     <Color x:Key="Gray600">#404040</Color>
-    <Color x:Key="Gray900">#212121</Color>
-    <Color x:Key="Gray950">#141414</Color>
+    <Color x:Key="Gray900">#182541</Color>
+    <Color x:Key="Gray950">#171D2B</Color>
 
     <!--
       ============================================================
@@ -89,7 +89,7 @@
 
       【为什么要成对定义，而不是一个 key 走到底】
       浅色主题里读得清的颜色，搬到深色背景上往往不是"看不清"，就是"太扎眼"：
-        - 已完成事项用的灰 #8A8A8A，在黑底上近乎隐形，划掉跟没划一样；
+        - 已完成事项用的灰 #63728C，在黑底上近乎隐形，划掉跟没划一样；
         - 气泡用的浅蓝 #DCEEFB，在黑底上是一块高亮板，长时间盯着累。
       所以每个语义都给两个值，由主题决定用哪个。
 
@@ -107,9 +107,9 @@
     -->
 
     <!-- 正文 / 次要 / 弱化：三档层次 -->
-    <Color x:Key="TextPrimaryLight">#212121</Color>
+    <Color x:Key="TextPrimaryLight">#182541</Color>
     <Color x:Key="TextPrimaryDark">#E8EAED</Color>
-    <Color x:Key="TextMutedLight">#8A8A8A</Color>
+    <Color x:Key="TextMutedLight">#63728C</Color>
     <Color x:Key="TextMutedDark">#A2A2A2</Color>
     <Color x:Key="TextFaintLight">#B0B4B8</Color>
     <Color x:Key="TextFaintDark">#6E7276</Color>

@@ -32,14 +32,15 @@
     -->
 
     <Grid RowDefinitions="Auto,*"
-          Padding="18,14,18,0"
+          Padding="28,22,28,0"
           RowSpacing="12">
 
         <!-- ================= 第 0 行：今天 | 这周 =================
              默认「今天」（每次进页都回今天，不记上次选的档）。
              选中态和日程页的视图切换一致：实心主色 + 白字；没选中的保持 ChipButton 的弱样式。
              两个按钮都只切 ViewModel 的 Span，并立即重查。 -->
-        <HorizontalStackLayout Grid.Row="0" Spacing="0" VerticalOptions="Center">
+        <HorizontalStackLayout Grid.Row="0" Spacing="6" VerticalOptions="Center">
+            <Label Text="时间追踪" FontSize="21" FontAttributes="Bold" VerticalOptions="Center" Margin="0,0,24,0"/>
             <Button Text="今天"
                     Style="{StaticResource ChipButton}"
                     HeightRequest="32"

@@ -33,4 +33,5 @@ public partial class MePage : ContentPage
             await vm.LoadMePageCommand.ExecuteAsync(null);
         }
     }
+    private void ShowTime(object? sender, EventArgs e) => AppShell.OpenTime();
 }

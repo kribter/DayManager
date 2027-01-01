@@ -40,17 +40,8 @@ namespace DayManager.App.UI;
 /// </summary>
 public static class ShellPageFrame
 {
-    /// <summary>
-    /// Shell 实际占掉的侧边栏宽度比 <c>FlyoutWidth=168</c> 多出来的那部分（DIP）。
-    ///
-    /// 【为什么要多减这一截】
-    /// Shell 给页面分配的宽度是"窗口宽 - 168"，但它把页面摆在侧边栏**右边**，
-    /// 而侧边栏实际占 200 左右（168 加上 Shell 自己留的边距）——
-    /// 于是页面右边缘永远超出窗口 32 左右，最后那点内容被切掉。
-    /// 这个数是从截图里量出来的（页面左边缘 - 窗口左边缘 - 168），
-    /// 改侧边栏宽度时要重新量。
-    /// </summary>
-    private const double PaneWidth = 208;
+    // 无顶栏时，内容直接从锁定的导航栏右缘开始。
+    private static double PaneWidth => Shell.Current?.FlyoutWidth ?? 168;
 
     // 【2026-12-05：弱引用 + 只挂一次】
     // 以前这里是 List<ContentPage>：项目详情页/设置页每次导航都 new 一个并 Fit，

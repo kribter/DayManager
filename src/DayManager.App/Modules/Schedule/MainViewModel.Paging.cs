@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -228,7 +228,7 @@ public partial class MainViewModel
             // 这里只把调用摘掉——**不新增开关**，少一个设置项。
             // 成就仍有三个入口：他报喜、他明确说「这个记一下」、展柜里手动加。
 
-            if (wasFloating || wasSkipped)
+            if (wasFloating || wasSkipped || (!TodayItems.Contains(item) && !DoneItems.Contains(item)))
             {
                 // 【常驻项提前完成，必须整页重查，不能就地改这一行】
                 // 一勾完成，它就不再满足「还悬着」：常驻带该把它收起，
@@ -264,6 +264,7 @@ public partial class MainViewModel
 
             UpdateSummary();
             UpdateDayLoad();
+            await RefreshWeekAsync();
             OnPropertyChanged(nameof(ShowDoneSection));
             OnPropertyChanged(nameof(ShowEmptyHint));
             // 做完一条就从 TodayItems 里拿走一条：折叠态摘要在 0 件时要消失、件数也要跟着减。
@@ -347,7 +348,7 @@ public partial class MainViewModel
     private async Task OpenCreateAsync()
     {
         await Shell.Current.Navigation.PushModalAsync(
-            new ItemEditPage(null, _itemRepository, () => _ = LoadAsync()));
+            new ItemEditPage(null, _itemRepository, () => _ = LoadAsync(), initialDay: SelectedDay));
     }
 
     /// <summary>
@@ -406,7 +407,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ShowActionsAsync(ItemViewModel item)
     {
-        await _actions.ShowMenuAsync(item, LoadAsync);
+        await _actions.ShowMenuAsync(item, LoadAsync, EditItemAsync, ToggleStartPauseAsync, StartFocusAsync, ToggleCompleteAsync);
     }
 
 }

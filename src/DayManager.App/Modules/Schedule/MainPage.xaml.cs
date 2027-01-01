@@ -20,6 +20,38 @@ public partial class MainPage : ContentPage
 {
     private readonly MainViewModel _viewModel;
     private double _maxTotalX;
+    private DateTimeOffset _lastAppearedRefresh;
+    private DateOnly _lastAppearedDay;
+
+    private async void OpenRowMenu(object? sender, EventArgs args)
+    {
+        if (sender is not Button { BindingContext: ItemViewModel row }) return;
+        await _viewModel.ShowActionsCommand.ExecuteAsync(row);
+    }
+
+    private async void JumpToDay(object? sender, DateChangedEventArgs args)
+    {
+        if (_viewModel != null && args.NewDate is DateTime date)
+            await _viewModel.JumpToAsync(date);
+    }
+    private void OpenSearch(object? sender, EventArgs e)
+    {
+        _viewModel.OpenSearchCommand.Execute(null);
+        // 等搜索区域完成显示，再交给原生编辑框处理键盘焦点。
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(75), () =>
+        {
+            if (!_viewModel.IsSearchOpen || Shell.Current?.CurrentPage != this) return;
+#if WINDOWS
+            if (ScheduleSearchBox.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.TextBox input)
+            {
+                if (input.Focus(Microsoft.UI.Xaml.FocusState.Keyboard)) return;
+            }
+#endif
+            ScheduleSearchBox.Focus();
+        });
+    }
+
+    private void GoGoals(object? sender, EventArgs e) => AppShell.GoGoals();
 
     public MainPage(MainViewModel viewModel)
     {
@@ -50,6 +82,13 @@ public partial class MainPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        var now = DateTimeOffset.UtcNow;
+        var today = _viewModel.LogicalToday;
+        // 日程变动已通过仓储操作和 ItemsChangedMessage 刷新。
+        // 短时间往返继续显示当前快照，避免清空并重建整份清单。
+        if (today == _lastAppearedDay && now - _lastAppearedRefresh < TimeSpan.FromSeconds(30)) return;
+        _lastAppearedDay = today;
+        _lastAppearedRefresh = now;
         await _viewModel.LoadCommand.ExecuteAsync(null);
 
         // 2026-12-19「朋友核心第一刀」：未排 / 超载 / 容量先收起。

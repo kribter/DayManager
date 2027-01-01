@@ -159,6 +159,7 @@ public static class WindowsTitleBar
             if (native.Content is Microsoft.UI.Xaml.FrameworkElement root)
             {
                 root.RequestedTheme = theme;
+                ExtendSidebar(root);
                 // 【直接给客户区自绘的横条上色】
                 // AppWindow.TitleBar 那套颜色参数在 ExtendsContentIntoTitleBar=true 时
                 // 全部被忽略（2026-10-29 实测：值写进去、屏幕不动、无报错）——
@@ -208,23 +209,7 @@ public static class WindowsTitleBar
                 _settingsButton.Foreground = Brush(AppColors.Muted);
             }
 
-            var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
-            if (Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId) is { } appWindow)
-            {
-                var titleBar = appWindow.TitleBar;
-                titleBar.BackgroundColor = ToWinColor(AppColors.PageBg);
-                titleBar.ForegroundColor = ToWinColor(AppColors.Text);
-                titleBar.ButtonForegroundColor = ToWinColor(AppColors.Text);
-                titleBar.ButtonHoverForegroundColor = ToWinColor(AppColors.Text);
-                titleBar.InactiveBackgroundColor = ToWinColor(AppColors.PageBg);
-                titleBar.InactiveForegroundColor = ToWinColor(AppColors.Faint);
-                titleBar.ButtonInactiveForegroundColor = ToWinColor(AppColors.Faint);
-            }
-
-            var caption = ToColorRef(AppColors.PageBg);
-            var text = ToColorRef(AppColors.Text);
-            DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int)); // 标题栏底色
-            DwmSetWindowAttribute(handle, 36, ref text, sizeof(int));    // 标题栏文字色
+            UpdateCaption(native, handle);
         }
         catch (Exception ex)
         {
@@ -245,7 +230,86 @@ public static class WindowsTitleBar
 
     private static Microsoft.UI.Xaml.Media.SolidColorBrush Brush(Color c) => new(ToWinColor(c));
 
-    /// <summary>窗口根布局的底色。Background 在 Panel/Control 上，FrameworkElement 本身没有。</summary>
+    private static Microsoft.UI.Xaml.Controls.Border? _sidebarCap;
+    private static Microsoft.UI.Xaml.Controls.Border? _contentCap;
+    private static (nint Handle, uint Background, uint Ink) _appliedCaption;
+    private static Color CaptionColor => Color.FromArgb(AppColors.IsDark ? "#202A3D" : "#F1F5FF");
+
+    private static void UpdateCaption(Microsoft.UI.Xaml.Window native, nint handle)
+    {
+        var next = (handle, (uint)ToColorRef(CaptionColor), (uint)ToColorRef(AppColors.Text));
+        if (_appliedCaption == next) return;
+
+        var titleBar = native.AppWindow.TitleBar;
+        titleBar.BackgroundColor = titleBar.InactiveBackgroundColor = ToWinColor(CaptionColor);
+        titleBar.ButtonBackgroundColor = titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        titleBar.ForegroundColor = titleBar.InactiveForegroundColor = ToWinColor(AppColors.Text);
+        titleBar.ButtonForegroundColor = titleBar.ButtonInactiveForegroundColor = ToWinColor(AppColors.Text);
+        titleBar.ButtonHoverForegroundColor = ToWinColor(AppColors.Text);
+        _appliedCaption = next;
+    }
+    private static void ExtendSidebar(Microsoft.UI.Xaml.FrameworkElement root)
+    {
+        if (_sidebarCap == null)
+        {
+            var host = FindWindowGrid(root);
+            if (host == null)
+            {
+                root.Loaded -= OnRootLoaded;
+                root.Loaded += OnRootLoaded;
+                return;
+            }
+            var cap = new Microsoft.UI.Xaml.Controls.Border
+            {
+                Width = Shell.Current?.FlyoutWidth ?? 168,
+                Height = 32,
+                HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left,
+                VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Top,
+                IsHitTestVisible = false
+            };
+            Microsoft.UI.Xaml.Controls.Grid.SetRowSpan(cap, Math.Max(1, host.RowDefinitions.Count));
+            Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(cap, Math.Max(1, host.ColumnDefinitions.Count));
+            Microsoft.UI.Xaml.Controls.Canvas.SetZIndex(cap, 10);
+            host.Children.Add(cap);
+            _sidebarCap = cap;
+            var strip = new Microsoft.UI.Xaml.Controls.Border
+            {
+                Margin = new Microsoft.UI.Xaml.Thickness(cap.Width, 0, 0, 0),
+                Height = cap.Height,
+                VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Top,
+                IsHitTestVisible = false
+            };
+            Microsoft.UI.Xaml.Controls.Grid.SetRowSpan(strip, Math.Max(1, host.RowDefinitions.Count));
+            Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(strip, Math.Max(1, host.ColumnDefinitions.Count));
+            Microsoft.UI.Xaml.Controls.Canvas.SetZIndex(strip, 9);
+            host.Children.Add(strip);
+            _contentCap = strip;
+        }
+        if (_contentCap != null) _contentCap.Background = Brush(CaptionColor);
+        _sidebarCap.Background = Brush(Color.FromArgb(AppColors.IsDark ? "#1D2639" : "#F1F5FF"));
+    }
+
+    private static void OnRootLoaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs args)
+    {
+        if (sender is Microsoft.UI.Xaml.FrameworkElement root)
+        {
+            root.Loaded -= OnRootLoaded;
+            ExtendSidebar(root);
+        }
+    }
+
+    private static Microsoft.UI.Xaml.Controls.Grid? FindWindowGrid(Microsoft.UI.Xaml.DependencyObject node)
+    {
+        if (node is Microsoft.UI.Xaml.Controls.Grid grid) return grid;
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
+        for (var index = 0; index < count; index++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, index);
+            if (FindWindowGrid(child) is { } found) return found;
+        }
+        return null;
+    }
+
     private static void SetRootBackground(Microsoft.UI.Xaml.FrameworkElement root)
     {
         switch (root)

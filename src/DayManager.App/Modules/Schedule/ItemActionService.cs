@@ -40,7 +40,9 @@ public class ItemActionService
     /// </summary>
     /// <param name="item">被操作的那一行。</param>
     /// <param name="onChanged">动作确实改了数据时调用它刷新界面；没改就不调（比如点了取消）。</param>
-    public async Task ShowMenuAsync(ItemViewModel item, Func<Task>? onChanged = null)
+    public async Task ShowMenuAsync(ItemViewModel item, Func<Task>? onChanged = null,
+        Func<ItemViewModel, Task>? edit = null, Func<ItemViewModel, Task>? toggleTimer = null,
+        Func<ItemViewModel, Task>? focus = null, Func<ItemViewModel, Task>? complete = null)
     {
         var page = CurrentPage;
         if (page is null)
@@ -48,8 +50,23 @@ public class ItemActionService
             return;
         }
 
-        var action = await page.DisplayActionSheetAsync(
-            item.Title, "取消", null, BuildChoices(item).ToArray());
+        var choices = BuildChoices(item);
+        if (edit is not null)
+        {
+            choices.Remove("重命名");
+            choices.Insert(0, "编辑");
+        }
+        if (toggleTimer is not null)
+        {
+            choices.Remove(MenuStartCounting);
+            if (item.CanStartPause) choices.Insert(Math.Min(1, choices.Count), item.IsCounting ? "暂停计时" : "开始计时");
+        }
+        if (focus is not null && item.CanFocus) choices.Insert(Math.Min(2, choices.Count), "先做 10 分钟");
+        var action = await page.DisplayActionSheetAsync(item.Title, "取消", null, choices.ToArray());
+        if (action == "编辑" && edit is not null) { await edit(item); return; }
+        if (action is ("开始计时" or "暂停计时") && toggleTimer is not null) { await toggleTimer(item); return; }
+        if (action == "先做 10 分钟" && focus is not null) { await focus(item); return; }
+        if (action is ("标记完成" or "改回待办") && complete is not null) { await complete(item); return; }
 
         if (action is null || action == "取消")
         {

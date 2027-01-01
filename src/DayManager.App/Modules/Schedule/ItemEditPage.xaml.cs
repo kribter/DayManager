@@ -35,7 +35,8 @@ public partial class ItemEditPage : ContentPage
     /// <param name="prefillNotes">新建时的预填备注（「排到…」把下一段的说明带进日程，N-3）。</param>
     public ItemEditPage(Item? item, IItemStore items, Action onSaved,
         Guid? projectId = null, string? prefillTitle = null, int? prefillEstimate = null,
-        Action<Guid>? onSavedWithId = null, string? prefillNotes = null)
+        Action<Guid>? onSavedWithId = null, string? prefillNotes = null,
+        DateOnly? initialDay = null, bool routine = false)
     {
         InitializeComponent();
         _items = items;
@@ -43,6 +44,8 @@ public partial class ItemEditPage : ContentPage
         _projectId = projectId;
         _onSavedWithId = onSavedWithId;
 
+        PeriodPicker.ItemsSource = DayPeriod.Choices;
+        PeriodPicker.SelectedIndex = 0;
         ShapePicker.ItemsSource = ShapeOptions;
 
 #if WINDOWS
@@ -63,8 +66,8 @@ public partial class ItemEditPage : ContentPage
             _itemId = null;
             TitleLabel.Text = "新建";
             SaveButton.Text = "创建";
-            DayPicker.Date = DateTime.Today;
-            ShapePicker.SelectedIndex = 0; // 一次
+            DayPicker.Date = initialDay?.ToDateTime(TimeOnly.MinValue) ?? DateTime.Today;
+            ShapePicker.SelectedIndex = routine ? 2 : 0;
             if (!string.IsNullOrWhiteSpace(prefillTitle))
             {
                 TitleEntry.Text = prefillTitle;
@@ -85,7 +88,9 @@ public partial class ItemEditPage : ContentPage
         SaveButton.Text = "保存";
 
         TitleEntry.Text = item.Title;
-        NotesEditor.Text = item.Notes ?? string.Empty;
+        NotesEditor.Text = DayPeriod.WithoutPeriod(item.Notes);
+        PeriodPicker.SelectedIndex = item.StartAt != null ? DayPeriod.Choices.Length - 1
+            : Math.Max(0, Array.IndexOf(DayPeriod.Choices, DayPeriod.Read(item.Notes)));
         EstimateEntry.Text = item.EstimateMinutes?.ToString() ?? string.Empty;
         ImportantSwitch.IsToggled = item.Priority == Priority.High;
 
@@ -93,7 +98,13 @@ public partial class ItemEditPage : ContentPage
         DayPicker.Date = anchor.Date;
         ShapePicker.SelectedIndex = ShapeIndex(item);
 
-        if (item.StartAt is { } s)
+        if (item.Shape == ItemShape.DeadlineOnly && item.DueAt?.ToLocalTime() is { } due
+            && (due.Hour != 23 || due.Minute != 59))
+        {
+            SetTime(StartHourBox, StartHourLabel, due.Hour);
+            SetTime(StartMinuteBox, StartMinuteLabel, due.Minute);
+        }
+        else if (item.StartAt is { } s)
         {
             var t = s.ToLocalTime().TimeOfDay;
             SetTime(StartHourBox, StartHourLabel, t.Hours);
@@ -106,6 +117,13 @@ public partial class ItemEditPage : ContentPage
             SetTime(EndHourBox, EndHourLabel, t.Hours);
             SetTime(EndMinuteBox, EndMinuteLabel, t.Minutes);
         }
+    }
+
+    private void UpdateTimeFields(object? sender, EventArgs args)
+    {
+        PeriodPicker.IsVisible = ShapePicker.SelectedIndex != 1;
+        EndFields.IsVisible = PeriodPicker.IsVisible;
+        ClockFields.IsVisible = !PeriodPicker.IsVisible || PeriodPicker.SelectedIndex == DayPeriod.Choices.Length - 1;
     }
 
     private static int ShapeIndex(Item item)
@@ -186,8 +204,26 @@ public partial class ItemEditPage : ContentPage
 
         var priority = ImportantSwitch.IsToggled ? Priority.High : Priority.Normal;
         var day = DateOnly.FromDateTime(DayPicker.Date ?? DateTime.Today);
-        var startTime = ParseTime(StartHourLabel.Text, StartMinuteLabel.Text);
+        var notes = DayPeriod.Write(NotesEditor.Text, PeriodPicker.IsVisible ? PeriodPicker.SelectedIndex : 0);
+        var startTime = ClockFields.IsVisible ? ParseTime(StartHourLabel.Text, StartMinuteLabel.Text) : null;
+        if (PeriodPicker.IsVisible && ClockFields.IsVisible && startTime == null)
+        {
+            await DisplayAlertAsync("选择开始时间", "只想记个大概的话，也可以选上午、下午或晚上。", "好");
+            return;
+        }
         var endTime = startTime is null ? null : ParseTime(EndHourLabel.Text, EndMinuteLabel.Text);
+
+        if (ShapePicker.SelectedIndex == 1)
+        {
+            // 期限只设置截止时刻。仓储用 endTime 写入 DueAt。
+            endTime = startTime;
+            startTime = null;
+        }
+        else if (endTime <= startTime)
+        {
+            await DisplayAlertAsync("检查时间", "结束时间应晚于开始时间。", "好");
+            return;
+        }
 
         var shapeIndex = ShapePicker.SelectedIndex;
         var daily = shapeIndex >= 2;
@@ -204,18 +240,31 @@ public partial class ItemEditPage : ContentPage
             _ => startTime is null ? ItemShape.DayTask : ItemShape.Timed,
         };
 
+        SaveButton.IsEnabled = false;
         try
         {
+            if (shape == ItemShape.Timed && startTime is { } at)
+            {
+                var other = (await _items.GetDayListAsync(day)).FirstOrDefault(row =>
+                    row.Id != _itemId && row.Status != ItemStatus.Done && row.Shape == ItemShape.Timed &&
+                    row.StartAt?.ToLocalTime() is { } from && from.Date == day.ToDateTime(TimeOnly.MinValue) &&
+                    (from.TimeOfDay == at ||
+                     (from.TimeOfDay < at && row.EndAt?.ToLocalTime().TimeOfDay > at) ||
+                     (at < from.TimeOfDay && endTime > from.TimeOfDay)));
+                if (other != null && !await DisplayAlertAsync("时间有重叠",
+                    $"这段时间还有「{other.Title}」，两项都保留吗？", "都保留", "换个时间")) return;
+            }
+
             if (_itemId is null)
             {
                 var created = await _items.AddAsync(TitleEntry.Text, projectId: _projectId);
-                await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, NotesEditor.Text, estimate, priority);
+                await _items.UpdateDetailsAsync(created.Id, TitleEntry.Text, notes, estimate, priority);
                 await _items.SaveScheduleAsync(created.Id, day, startTime, endTime, shape, daily, rrule);
                 _onSavedWithId?.Invoke(created.Id);
             }
             else
             {
-                await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, NotesEditor.Text, estimate, priority);
+                await _items.UpdateDetailsAsync(_itemId.Value, TitleEntry.Text, notes, estimate, priority);
                 await _items.SaveScheduleAsync(_itemId.Value, day, startTime, endTime, shape, daily, rrule);
                 _onSavedWithId?.Invoke(_itemId.Value);
             }
@@ -226,6 +275,10 @@ public partial class ItemEditPage : ContentPage
         catch (Exception ex)
         {
             await DisplayAlertAsync("保存失败", ex.Message, "好");
+        }
+        finally
+        {
+            SaveButton.IsEnabled = true;
         }
     }
 

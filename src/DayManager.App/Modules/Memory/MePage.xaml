@@ -49,7 +49,11 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="14" Spacing="12">
+        <VerticalStackLayout Padding="26,22" Spacing="18">
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Text="我" FontSize="22" VerticalOptions="Center" FontAttributes="Bold"/>
+                <Button Grid.Column="1" Text="◷  时间明细  ›" Clicked="ShowTime" Style="{StaticResource BackButton}" FontSize="14"/>
+            </Grid>
 
                 <!-- ================= 做成的（成就展柜 v1） =================
                      2026-12-04 设计定稿 F：成就是"用户认定的事实"，独立于 AI 记忆。

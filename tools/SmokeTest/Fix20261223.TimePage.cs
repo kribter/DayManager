@@ -165,9 +165,9 @@ internal static class Fix20261223TimePage
         }
 
         // ---------- A-01 ~ A-03：导航顺序 / TimeItem 可见 / 默认落日程 ----------
-        C("A-01 侧栏顺序 = 对话 → 日程 → 目标 → 时间 → 我 → 插件 → 设置（齿轮在底部）；NavTime/NavTimeText「时间」/Tap OnNavTime 都在",
+        C("A-01 侧栏顺序 = 日程 → 对话 → 时间 → 我 → 插件 → 设置（齿轮在底部）；NavTime/NavTimeText「时间」/Tap OnNavTime 都在",
             Ordered(shellXaml,
-                "x:Name=\"NavChat\"", "x:Name=\"NavSchedule\"", "x:Name=\"NavGoals\"",
+                "x:Name=\"NavSchedule\"", "x:Name=\"NavChat\"",
                 "x:Name=\"NavTime\"", "x:Name=\"NavMe\"", "x:Name=\"NavPlugins\"", "x:Name=\"NavSettings\"")
             && shellXaml.Contains("x:Name=\"NavTimeText\" Text=\"时间\"")
             && shellXaml.Contains("Tapped=\"OnNavTime\"")
@@ -175,9 +175,9 @@ internal static class Fix20261223TimePage
             && shellXaml.Contains("&#xE713;"),
             "Nav* 顺序或 NavTime 元素不齐");
 
-        C("A-02 FlyoutItem 顺序同导航（Chat→Schedule→Goals→Time→Me→Plugins→Settings）；TimeItem 重新可见、ProjectsItem 仍 IsVisible=False；路由一个不少",
+        C("A-02 FlyoutItem 顺序同导航（Schedule→Chat→Goals→Time→Me→Plugins→Settings）；TimeItem 重新可见、ProjectsItem 仍 IsVisible=False；路由一个不少",
             Ordered(shellXaml,
-                "x:Name=\"ChatItem\"", "x:Name=\"ScheduleItem\"", "x:Name=\"GoalsItem\"",
+                "x:Name=\"ScheduleItem\"", "x:Name=\"ChatItem\"", "x:Name=\"GoalsItem\"",
                 "x:Name=\"TimeItem\"", "x:Name=\"MeItem\"", "x:Name=\"PluginsItem\"", "x:Name=\"SettingsItem\"")
             && System.Text.RegularExpressions.Regex.IsMatch(shellXaml, @"<FlyoutItem x:Name=""TimeItem"" Title=""时间"" Route=""TimePage"">")
             && !System.Text.RegularExpressions.Regex.IsMatch(shellXaml, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
@@ -192,19 +192,19 @@ internal static class Fix20261223TimePage
         var initAt = ctorAt < 0 ? -1 : shellCs.IndexOf("InitializeComponent();", ctorAt, StringComparison.Ordinal);
         var currentAt = initAt < 0 ? -1 : shellCs.IndexOf("CurrentItem = ScheduleItem;", initAt, StringComparison.Ordinal);
         var routeAt = initAt < 0 ? -1 : shellCs.IndexOf("Routing.RegisterRoute", initAt, StringComparison.Ordinal);
-        var firstVisibleIsChat = shellXaml.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal)
-            < shellXaml.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal);
-        C("A-03 打开默认落「日程」：AppShell 构造函数 InitializeComponent 之后显式 CurrentItem = ScheduleItem（不靠第一个可见 FlyoutItem，而第一位是 ChatItem）；OnNavTime 用 CurrentItem=TimeItem（非 GoToAsync）、UpdateNavSelection 加 NavTime、GoGoals 保留；无过时「默认 4 标签/时间收起」注释",
+        var firstVisibleIsSchedule = shellXaml.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal)
+            < shellXaml.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal);
+        C("A-03 打开默认落「日程」：AppShell 构造函数 InitializeComponent 之后显式 CurrentItem = ScheduleItem（首项为日程）；OnNavTime 用 CurrentItem=TimeItem（非 GoToAsync）、UpdateNavSelection 加 NavTime、GoGoals 保留；无过时「默认 4 标签/时间收起」注释",
             initAt >= 0 && currentAt > initAt && currentAt < routeAt
-            && firstVisibleIsChat
+            && firstVisibleIsSchedule
             && shellCs.Contains("void OnNavTime(object? sender, TappedEventArgs e) => CurrentItem = TimeItem;")
-            && shellCs.Contains("SetNav(NavTime, NavTimeText, title == \"时间\");")
-            && shellCs.Contains("public static void GoGoals()") && shellCs.Contains("CurrentItem = GoalsItem")
+            && shellCs.Contains("SetNav(NavTime, NavTimeText, CurrentItem == TimeItem);")
+            && shellCs.Contains("public static void GoGoals()") && shellCs.Contains("CurrentItem = shell.GoalsItem")
             && !shellCs.Contains("await GoToAsync") && !shellCs.Contains("= GoToAsync")
             && !shellCs.Contains("默认 4 个标签")
             && !shellCs.Contains("时间」两项先收起")
             && !shellCs.Contains("时间收起"),
-            $"ctor={ctorAt} init={initAt} current={currentAt} route={routeAt} firstVisibleIsChat={firstVisibleIsChat}");
+            $"ctor={ctorAt} init={initAt} current={currentAt} route={routeAt} firstVisibleIsSchedule={firstVisibleIsSchedule}");
 
         // ---------- A-04 ~ A-06：时间页两档 / 文案表 / 三选一浮层 ----------
         C("A-04 页面只有两档今天/这周（SetSpanCommand Today/Week、IsToday/IsWeek 高亮）；没有四档参数、翻页命令、环图/Donut、旧应用名单命令、娱乐单列绑定、旧「记录 N 段」副行",

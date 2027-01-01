@@ -50,30 +50,30 @@ internal static class Fix20261223MemoryApp
         var daily = T(Path.Combine("DayManager.App", "Modules", "Memory", "DailyMemoryService.cs"));
 
         // ---------- ① 插件页占位 ----------
-        C("A-01 侧栏「插件」入口：NavPlugins / OnNavPlugins / NavPluginsText；排在「我」后、设置前",
+        C("A-01 侧栏「扩展」入口：NavPlugins / OnNavPlugins / NavPluginsText；排在「我」后、设置前",
             shell.Contains("x:Name=\"NavPlugins\"") && shell.Contains("Tapped=\"OnNavPlugins\"")
-            && shell.Contains("x:Name=\"NavPluginsText\" Text=\"插件\"")
+            && shell.Contains("x:Name=\"NavPluginsText\" Text=\"扩展\"")
             && shell.IndexOf("x:Name=\"NavMe\"", StringComparison.Ordinal) < shell.IndexOf("x:Name=\"NavPlugins\"", StringComparison.Ordinal)
             && shell.IndexOf("x:Name=\"NavPlugins\"", StringComparison.Ordinal) < shell.IndexOf("x:Name=\"NavSettings\"", StringComparison.Ordinal));
 
-        C("A-02 FlyoutItem「插件」Route=PluginsPage，排在 MeItem 后、SettingsItem 前；默认可见（占位页不是隐藏页）",
-            shell.Contains("<FlyoutItem x:Name=\"PluginsItem\" Title=\"插件\" Route=\"PluginsPage\">")
+        C("A-02 FlyoutItem「扩展」Route=PluginsPage，排在 MeItem 后、SettingsItem 前；默认可见（占位页不是隐藏页）",
+            shell.Contains("<FlyoutItem x:Name=\"PluginsItem\" Title=\"扩展\" Route=\"PluginsPage\">")
             && shell.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal) < shell.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal)
             && shell.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal) < shell.IndexOf("x:Name=\"SettingsItem\"", StringComparison.Ordinal)
             && !Regex.IsMatch(shell, @"<FlyoutItem x:Name=""PluginsItem""[^>]*IsVisible=""False"""));
 
         C("A-03 AppShell 切换与高亮：OnNavPlugins → CurrentItem = PluginsItem；SetNav 走同一套（深浅色跟主题，不写死）",
             shellCs.Contains("void OnNavPlugins") && shellCs.Contains("CurrentItem = PluginsItem;")
-            && shellCs.Contains("SetNav(NavPlugins, NavPluginsText, title == \"插件\");")
+            && shellCs.Contains("SetNav(NavPlugins, NavPluginsText, CurrentItem == PluginsItem);")
             && !shellCs.Contains("NavPluginsText.TextColor = Color.FromArgb"));
 
-        C("A-04 插件页占位内容：标题「插件」+「给它的手和眼睛。」+ 空态两句；没有任何按钮 / 装插件字样",
+        C("A-04 扩展页占位内容：标题「扩展」+空态两句；没有任何按钮 / 装扩展字样",
             Exists(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml")) && Exists(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml.cs"))
-            && plugins.Contains("Title=\"插件\"") && plugins.Contains("Text=\"插件\"")
-            && plugins.Contains("给它的手和眼睛。")
-            && plugins.Contains("还没有插件。")
-            && plugins.Contains("以后这里会放每个插件：它能做什么、要什么权限、开没开。")
-            && !plugins.Contains("<Button") && !plugins.Contains("装插件"));
+            && plugins.Contains("Title=\"扩展\"") && plugins.Contains("Text=\"扩展\"")
+
+            && plugins.Contains("还没有可用的扩展")
+            && plugins.Contains("扩展接入后，可以在这里查看数据来源和使用权限。")
+            && !plugins.Contains("<Button") && !plugins.Contains("装扩展"));
 
         C("A-05 DI：PluginsPage 已注册；DailyMemoryService 已注册；插件页/入口不影响其它主标签仍在（对话 / 日程 / 目标 / 时间 / 我）+ 设置齿轮",
             program.Contains("AddTransient<PluginsPage>()") && program.Contains("AddSingleton<DailyMemoryService>()")
