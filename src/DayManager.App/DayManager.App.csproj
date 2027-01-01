@@ -4,8 +4,9 @@
 		<!-- 只保留 Android 与 Windows 两个目标。
 		     模板默认还会生成 iOS 和 Mac Catalyst，那两者需要额外 workload，而且 iOS 打包必须有一台 Mac。
 		     本项目明确不做 iOS，留着只会导致还原失败。 -->
-		<TargetFrameworks>net10.0-android</TargetFrameworks>
-		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+		<TargetFrameworks Condition="'$(SkipAndroid)' != 'true'">net10.0-android</TargetFrameworks>
+		<TargetFrameworks Condition="'$(SkipAndroid)' == 'true'">net10.0-windows10.0.19041.0</TargetFrameworks>
+		<TargetFrameworks Condition="'$(SkipAndroid)' != 'true' AND $([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
 
 		<OutputType>Exe</OutputType>
 		<RootNamespace>DayManager.App</RootNamespace>

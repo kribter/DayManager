@@ -36,7 +36,7 @@ Write-Host "== 2/7 publish client (self-contained, unpackaged) =="
 # on nuget.org and fails restore with NU1102. The default RID is fine.
 dotnet publish (Join-Path $root "src/DayManager.App/DayManager.App.csproj") `
     -c $Configuration -f net10.0-windows10.0.19041.0 `
-    -p:SelfContained=true -p:WindowsAppSDKSelfContained=true `
+    -p:SkipAndroid=true -p:SelfContained=true -p:WindowsAppSDKSelfContained=true `
     -o $appOut
 if ($LASTEXITCODE -ne 0) { throw "client publish failed" }
 
@@ -48,21 +48,14 @@ if ($LASTEXITCODE -ne 0) { throw "backend publish failed" }
 Write-Host "== 4/8 copy the icon (the installer needs it) =="
 # Grabbed from the build output rather than checked in: it is a generated file.
 # The .iss reads it from here too, so both stay in sync.
-Get-ChildItem -Path (Join-Path $root "src/DayManager.App/obj/Release") `
+Get-ChildItem -Path (Join-Path $root "src/DayManager.App/obj/$Configuration") `
     -Filter "appicon.ico" -Recurse -ErrorAction SilentlyContinue |
     Select-Object -First 1 |
     ForEach-Object { Copy-Item $_.FullName (Join-Path $appOut "appicon.ico") -Force }
 
-Write-Host "== 5/8 write the dev token on both sides =="
-# Read the token from the dev backend config instead of generating a random one:
-# dev and packaged builds share the same Preferences (same ApplicationId), so a
-# random token makes the client's remembered token mismatch the new backend and
-# every request 401s with "token mismatch". Keep them the same.
-$devLocal = Join-Path $root "src/DayManager.Api/appsettings.Local.json"
-$token = (Get-Content $devLocal -Raw | ConvertFrom-Json).Auth.Token
-if ([string]::IsNullOrWhiteSpace($token)) {
-    $token = -join ((1..3) | ForEach-Object { [guid]::NewGuid().ToString("N") })
-}
+Write-Host "== 5/8 generate a package-specific local token =="
+# Do not distribute credentials from the developer's appsettings.Local.json.
+$token = -join ((1..3) | ForEach-Object { [guid]::NewGuid().ToString("N") })
 $utf8  = New-Object System.Text.UTF8Encoding($false)
 
 $seed = @{ baseUrl = "http://127.0.0.1:5080"; token = $token } | ConvertTo-Json

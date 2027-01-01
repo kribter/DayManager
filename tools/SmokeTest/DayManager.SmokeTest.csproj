@@ -18,6 +18,7 @@
          在临时 SQLite 库上真的跑 create/update/目标动作，而不是只做源码 grep。
          它们依赖 ASP.NET Core 的共享框架（ILogger 等），控制台项目需要显式引一下。 -->
     <ProjectReference Include="..\..\src\DayManager.Api\DayManager.Api.csproj" />
+    <Compile Include="../../src/DayManager.App/Modules/Schedule/DayPeriod.cs" Link="Schedule/DayPeriod.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

@@ -300,7 +300,7 @@
             <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="10">
                 <Button Text="＋" Command="{Binding OpenAttachMenuCommand}" HeightRequest="40"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" VerticalOptions="Center"
-                        ToolTipProperties.Text="添加图片、截图或文件" BackgroundColor="{AppThemeBinding Light=#EDF3FF, Dark=#32446B}"
+                        ToolTipProperties.Text="添加内容：选图片 / 文件 / 截图 / 粘贴图片" BackgroundColor="{AppThemeBinding Light=#EDF3FF, Dark=#32446B}"
                         TextColor="{AppThemeBinding Light=#365FD2, Dark=#C6D8FF}" FontSize="19" CornerRadius="13" Padding="0"/>
                 <Editor x:Name="InputEditor" Grid.Column="1" Text="{Binding InputText}" VerticalOptions="Center"
                         VerticalTextAlignment="Center" MinimumHeightRequest="0"
@@ -326,7 +326,7 @@
                 </Border.StrokeShape>
                 <VerticalStackLayout Spacing="10">
                     <Label Text="约定" Style="{StaticResource CardTitle}" FontSize="15" />
-                    <Label Text="在对话里告诉小屿，想让它什么时候问你。"
+                    <Label Text="在对话里告诉小屿何时提醒你。一次性约定问完就结束。"
                            Style="{StaticResource Caption}" />
                     <Label Text="没有未完成的约定。" Style="{StaticResource Caption}" IsVisible="{Binding HasNoPromises}" />
                     <VerticalStackLayout Spacing="8"

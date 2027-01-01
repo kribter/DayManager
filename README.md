@@ -24,11 +24,11 @@ DayManager 是一个以 Windows 为主的个人日程与专注管理应用，使
 
 ## 构建与验证
 
-需要 .NET 10 SDK；Windows 客户端需要 `maui-windows` workload，Android 目标需要 `maui-android` workload 与 Android SDK。以下命令在仓库根目录执行：
+需要 .NET 10 SDK；Windows 客户端需要 `maui-windows` workload，Android 目标需要 `maui-android` workload 与 Android SDK。以下命令在仓库根目录执行。仅开发 Windows 时用 `-p:SkipAndroid=true`，无需安装 Android 工作负载。运行 `./tools/package.ps1` 可生成独立 Windows 压缩包。客户端与后端需一起更新，首次使用请在设置中填写自己的模型密钥。
 
 ```powershell
 # Windows 客户端（构建后可用 start.bat nobuild 启动）
-dotnet build src\DayManager.App\DayManager.App.csproj -f net10.0-windows10.0.19041.0
+dotnet build src\DayManager.App\DayManager.App.csproj -f net10.0-windows10.0.19041.0 -p:SkipAndroid=true
 # 本地 API
 dotnet build src\DayManager.Api\DayManager.Api.csproj
 # 冒烟测试（用临时数据库，不碰真实数据）

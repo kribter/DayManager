@@ -86,6 +86,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasPending));
         OnPropertyChanged(nameof(NoRoutines));
         OnPropertyChanged(nameof(FinishedTitle));
+        OnPropertyChanged(nameof(DoneSectionTitle));
 
         var day = SelectedDay;
         await CheckDayAsync(day);

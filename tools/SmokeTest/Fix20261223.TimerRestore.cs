@@ -543,32 +543,34 @@ internal static class Fix20261223TimerRestore
                 Regex.IsMatch(Region(mainXaml, "<DataTemplate x:Key=\"ItemRowTemplate\"", "<DataTemplate x:Key=\"CalendarEntryTemplate\""), tapPattern),
                 null);
 
-            check("T-24 MainPage.xaml：大任务分组叶子卡片也恢复 ToggleStartPause 点击（共 2 处 TapGesture + 2 处 CommandParameter 绑定）；左滑/右滑 Pan 仍在",
-                Regex.Matches(mainXaml, Regex.Escape("<TapGestureRecognizer Command=\"{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}\"")).Count == 2
-                && Regex.Matches(mainXaml, tapPattern).Count == 2
-                && mainXaml.Contains("OnCardPanUpdated"),
-                $"tap={Regex.Matches(mainXaml, Regex.Escape("Path=ToggleStartPauseCommand")).Count}");
+            var pageCode = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
+            check("T-24 例行和接下来均可用菜单启动或暂停，主清单保留滑动",
+                Regex.Matches(mainXaml, "Clicked=\"OpenRowMenu\"").Count == 2
+                && pageCode.Contains("ToggleStartPauseCommand.ExecuteAsync(row)")
+                && pageCode.Contains("row.CanStartPause") && mainXaml.Contains("OnCardPanUpdated"), null);
 
             check("T-25 MainPage.xaml：「正在做 / 到点了」那一行去掉 IsVisible=\"False\"，仍按 FocusSessions 逐条显示：正在做/剩 m:ss/停、PromptText、再来 10 分钟、今天先到这",
-                Regex.IsMatch(mainXaml, @"<VerticalStackLayout Grid\.Row=""2""\s+Spacing=""6""\s+BindableLayout\.ItemsSource=""\{Binding FocusSessions\}"">")
+                Regex.IsMatch(mainXaml, @"<VerticalStackLayout Spacing=""6""\s+BindableLayout\.ItemsSource=""\{Binding FocusSessions\}"">")
                 && mainXaml.Contains("RunningText") && mainXaml.Contains("PromptText")
                 && mainXaml.Contains("EndFocusCommand") && mainXaml.Contains("ContinueFocusCommand")
                 && mainXaml.Contains("再来 10 分钟") && mainXaml.Contains("今天先到这")
                 && mainXaml.Contains("Text=\"停\""),
                 null);
 
-            check("T-26 MainPage.xaml：两处 10′ 按钮 IsVisible 仍绑 CanFocus、Command 仍绑 StartFocusCommand（2 处）",
-                Regex.Matches(mainXaml, Regex.Escape("IsVisible=\"{Binding CanFocus}\"")).Count == 2
-                && Regex.Matches(mainXaml, Regex.Escape("Path=StartFocusCommand")).Count == 2
+            check("T-26 MainPage.xaml：清单 10′ 按钮和菜单 IsVisible 仍绑 CanFocus、Command 仍绑 StartFocusCommand（2 处）",
+                Regex.Matches(mainXaml, Regex.Escape("IsVisible=\"{Binding CanFocus}\"")).Count == 1
+                && Regex.Matches(mainXaml, Regex.Escape("Path=StartFocusCommand")).Count == 1
+                && pageCode.Contains("if (row.CanFocus)") && pageCode.Contains("StartFocusCommand.ExecuteAsync(row)")
                 && mainXaml.Contains("ToolTipProperties.Text=\"先做 10 分钟\""),
                 $"canFocus={Regex.Matches(mainXaml, Regex.Escape("IsVisible=\"{Binding CanFocus}\"")).Count}");
 
-            check("T-27 MainPage.xaml 没把别的也放出来：HasUnplaced / IsOverloaded / HasMissedStart 的提示条仍不在可见绑定里；至少 5 处 IsVisible=\"False\"（未排/超载/到点没动/项目分组/浮层）",
+            check("T-27 MainPage.xaml 没把别的也放出来：HasUnplaced / IsOverloaded / HasMissedStart 的提示条仍不在可见绑定里；项目组收起，统一处理浮层保持隐藏",
                 !mainXaml.Contains("IsVisible=\"{Binding HasUnplaced}\"")
                 && !mainXaml.Contains("IsVisible=\"{Binding IsOverloaded}\"")
                 && !mainXaml.Contains("IsVisible=\"{Binding HasMissedStart}\"")
-                && Regex.Matches(mainXaml, "IsVisible=\"False\"").Count >= 5,
-                $"falseCount={Regex.Matches(mainXaml, "IsVisible=\"False\"").Count}");
+                && !mainXaml.Contains("{Binding ProjectGroups}")
+                && !mainXaml.Contains("IsVisible=\"{Binding IsMissedOpen}\"")
+                && mainXaml.Contains("MissedTonightCommand"), null);
 
             var mainCs = Src(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
             check("T-28 MainPage.xaml.cs 没恢复 EnsureDayLoadAsync / 容量首问；OnAppearing 仍只 LoadCommand",

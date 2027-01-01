@@ -127,12 +127,18 @@ public partial class ItemViewModel : ObservableObject
     {
         get
         {
+            if (IsDone) return "";
             if (IsSkippedToday) return Subtitle;
             if (IsCounting) return $"计时中 · {ElapsedMinutes} 分钟";
             if (IsPaused) return $"{DayPeriod.Read(_item.Notes)} 已暂停".Trim();
             if (_item.Shape == ItemShape.DeadlineOnly && _item.DueAt is { } deadline)
             {
                 var local = deadline.ToLocalTime();
+                if (_isFloating)
+                {
+                    var days = ItemPresence.DaysLeft(deadline, _listDay);
+                    return local is { Hour: 23, Minute: 59 } ? $"还剩 {days} 天" : $"还剩 {days} 天 · {local:HH:mm}";
+                }
                 return local is { Hour: 23, Minute: 59 } ? "截止" : $"{local:HH:mm} 截止";
             }
             if (_item.StartAt is { } start)

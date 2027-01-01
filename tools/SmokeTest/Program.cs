@@ -1,6 +1,7 @@
 // 临时冒烟测试：验证 ItemRepository 的核心逻辑是否按预期工作。
 // 刻意用一个独立的临时数据库文件，不碰用户真实的数据。
 
+using DayPeriod = DayManager.App.Modules.Schedule.DayPeriod;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Api.Models;
@@ -2739,12 +2740,19 @@ Console.WriteLine("=== 32. 只有截止日的事：常驻带 / 完成语义 / �
         itemVm32.Contains("ItemPresence.DeadlineShortLine") && itemVm32.Contains("isFloating"));
     Check("走表的常驻项也刷已进行分钟数", mainVm32.Contains("TodayItems.Concat(FloatingItems)"));
     // 2026-11-30 UI 重构：常驻（期限）移到「以后」栏（右列），不再是清单最上面的折叠段。
-    Check("XAML 里常驻（期限）在「以后」栏，与今天分左右",
-        page32.Contains("右：以后")
-        && page32.Contains("FloatingItems"));
-    Check("「以后」栏的期限卡片显示标题 + 副标题（ddl + 剩余天数）",
+    var week32 = Read32(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Week.cs"));
+    Check("完成或恢复任务时更新已完成分组标题与计数",
+        week32.Contains("OnPropertyChanged(nameof(DoneSectionTitle))")
+        && week32.Contains("OnPropertyChanged(nameof(HasFinished))")
+        && Read32(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"))
+            .Contains("await RefreshWeekAsync()"));
+    Check("接下来保留远期期限并按日期分组",
+        page32.Contains("{Binding Upcoming}") && page32.Contains("{Binding Rows}")
+        && week32.Contains("AddRange(FloatingItems.Select") && week32.Contains("DistinctBy(x => x.Id)"));
+    Check("「接下来」栏的期限卡片显示标题 + 副标题（ddl + 剩余天数）",
         page32.Contains("{Binding Title}")
-        && page32.Contains("{Binding Subtitle}"));
+        && page32.Contains("{Binding Subtitle}")
+        && page32.Contains("{Binding When}") && itemVm32.Contains("ItemPresence.DaysLeft"));
     // 资源键写错会编译 0 错 0 警、运行时整页炸，这件事第 26 节已经
     // 全量扫过一遍所有 XAML 了；这里只确认新带子确实引用了复用键，不重复造轮子。
     Check("XAML 里常驻带复用已有资源键，没有自造键",
@@ -3068,10 +3076,8 @@ Console.WriteLine("=== 35. 界面能直接建四种形态：一个折叠入口 =
         && vm35.Contains("工作日要做的事？"));
 
     // 2026-12-01 底部快速添加区改成右下角悬浮加号，点开统一的新建弹窗（ItemEditPage）。
-    Check("XAML：右下角悬浮加号，点开新建弹窗",
-        page35.Contains("Command=\"{Binding OpenCreateCommand}\"")
-        && page35.Contains("Text=\"+\"")
-        && page35.Contains("CornerRadius=\"28\""));
+    Check("日程顶栏新建按钮打开编辑器", page35.Contains("Text=\"＋ 新建\"")
+        && page35.Contains("Command=\"{Binding OpenCreateCommand}\""));
 
     Check("XAML：复用已有资源键，没有自造键（第 26 节会全量校对）",
         page35.Contains("{StaticResource ChipButton}")
@@ -3592,15 +3598,17 @@ Console.WriteLine("=== 36. 收分类 + 大任务递归层级：主要是删，�
     // 12-03 起两栏宽度改成绑定的（可拖动），所以不再写死 "*,Auto,*"。
     Check("清单区改成左右分栏（今天｜以后），不再用单一 ScrollView 三段",
         page40.Contains("Width=\"{Binding LeftColumnWidth}\"")
-        && page40.Contains("BindableLayout.ItemsSource=\"{Binding TodayItems}\"")
-        && page40.Contains("BindableLayout.ItemsSource=\"{Binding DoneItems}\"")
-        && page40.Contains("右：以后"));
+        && page40.Contains("BindableLayout.ItemsSource=\"{Binding PendingRows}\"")
+        && page40.Contains("BindableLayout.ItemsSource=\"{Binding FinishedRows}\"")
+        && page40.Contains("Width=\"{Binding RightColumnWidth}\""));
 
-    // 4 处 → 5 处（12-02 加了「今天跳过的事」那一段，同样用这份模板）
+    // 待办、已完成、已跳过、搜索结果共用行模板
     Check("多处共用同一份行模板（各抄一份迟早有一处忘改）",
         page40.Contains("x:Key=\"ItemRowTemplate\"")
         && System.Text.RegularExpressions.Regex.Matches(
-               page40, "StaticResource ItemRowTemplate").Count == 5);
+               page40, "StaticResource ItemRowTemplate").Count == 4
+        && new[] { "PendingRows", "FinishedRows", "SkippedItems", "SearchResults" }
+            .All(name => page40.Contains($"BindableLayout.ItemsSource=\"{{Binding {name}}}\"")));
 
     Check("底部标题跟着翻页变，翻到过去不写「今天」",
         mainVm40.Contains("DoneSectionTitle => IsViewingToday")
@@ -5140,8 +5148,10 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var chatXaml64 = src64 is null ? "" : File.ReadAllText(
         Path.Combine(src64!, "DayManager.App", "Modules", "Chat", "ChatPage.xaml"));
-    Check("浮层标题改成「委托」", chatXaml64.Contains("Text=\"委托\""));
-    Check("入口在 0 条时隐藏", chatXaml64.Contains("IsVisible=\"{Binding HasDelegations}\""));
+    Check("浮层标题改成「约定」", chatXaml64.Contains("Text=\"约定\""));
+    Check("约定入口在空列表也能打开，提供空态和关闭操作",
+        chatXaml64.Contains("OpenPromisesCommand") && chatXaml64.Contains("HasNoPromises")
+        && chatXaml64.Contains("ClosePromisesCommand") && !chatXaml64.Contains("IsVisible=\"{Binding HasDelegations}\""));
     Check("每条的按钮是「不用了」而不是「删」",
         chatXaml64.Contains("不用了") && !chatXaml64.Contains("Text=\"删\""));
 
@@ -5416,8 +5426,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     Check("分隔条上有拖动手势", mainXaml68.Contains("PanGestureRecognizer"));
 
     var mainVm68 = ReadSource(src68!, Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.cs"));
-    Check("拖动比例被收进 0.2–0.8（不让一栏被拖没）",
-        mainVm68.Contains("Math.Clamp(ratio, 0.2, 0.8)"));
+    Check("拖动比例被收进 0.55–0.72（不让一栏被拖没）",
+        mainVm68.Contains("Math.Clamp(ratio, 0.55, 0.72)"));
     Check("比例存进 Preferences（重启恢复）",
         mainVm68.Contains("Preferences.Default.Set(SplitRatioKey"));
 
@@ -5971,8 +5981,10 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var mainXaml76 = src76 is null ? "" : File.ReadAllText(
         Path.Combine(src76, "DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
-    Check("日程页有「还有 N 件没排时段」的提示带", mainXaml76.Contains("UnplacedText"));
-    Check("日程页有超载提示带", mainXaml76.Contains("OverloadText"));
+    Check("未排时段可保留，旧提示带不占据日程页", vm76.Contains("UnplacedText")
+        && !mainXaml76.Contains("{Binding HasUnplaced}") && mainXaml76.Contains("{Binding PendingRows}"));
+    Check("保留负荷计算，日程建议可以忽略", vm76.Contains("OverloadText")
+        && mainXaml76.Contains("{Binding ShowAdvice}") && mainXaml76.Contains("IgnoreAdviceCommand"));
 }
 
 // ===== 第 77 节：规矩（用话说，系统执行）=====
@@ -6654,8 +6666,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // 【2026-12-05 三次确认】用户否掉了"行内加⋯菜单"（太重），改成：
     // 跳过是右滑出去的，撤销就是**再右滑一次**。入口对称，不用记第二个按钮。
     var mainPage86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
-    Check("日程页行内不再塞「更多」按钮（用户嫌多余）",
-        !mainPage86.Contains("ShowActionsCommand"));
+    Check("行内更多菜单接回命令并传入当前事项",
+        Regex.IsMatch(mainPage86, @"Path=ShowActionsCommand\}""\s+CommandParameter=""\{Binding \.\}"));
 
     var mainPageCs86 = Read86(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml.cs"));
     Check("跳过的事：再右滑一次 = 撤销跳过",
@@ -7438,9 +7450,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var mainXaml90 = Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml"));
     var maui90 = Read90(Path.Combine("DayManager.App", "MauiProgram.cs"));
-    Check("「到点没动」提示带与统一处理浮层（四个去处）保留但 IsVisible=False（不再绑旧布尔）",
-        mainXaml90.Contains("MissedStartText") && mainXaml90.Contains("OpenMissedCommand")
-        && mainXaml90.Contains("IsMissedOpen") && mainXaml90.Contains("MissedTonightCommand")
+    Check("「到点没动」提示带移除，统一处理浮层（四个去处）保留但 IsVisible=False（不再绑旧布尔）",
+        mainXaml90.Contains("CloseMissedCommand") && mainXaml90.Contains("MissedTonightCommand")
         && mainXaml90.Contains("MissedTomorrowCommand") && mainXaml90.Contains("MissedSplitCommand")
         && mainXaml90.Contains("MissedAbandonCommand")
         && !mainXaml90.Contains("IsVisible=\"{Binding HasMissedStart}\"")
@@ -7468,9 +7479,19 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && Read90(Path.Combine("DayManager.Data", "Migrations", "20261214141541_AddItemDeferCount.cs")).Contains("DeferCount"));
 
     // ---------- 接线：占时段软压力三处 ----------
+    const string notes = "带上电脑\n留好原始数据";
+    foreach (var name in new[] { "上午", "中午", "下午", "傍晚", "晚上", "课后" })
+    {
+        var tagged = DayPeriod.Write(notes, Array.IndexOf(DayPeriod.Choices, name));
+        Check($"时段 {name} 保存后能读回且不吞多行备注",
+            DayPeriod.Read(tagged) == name && DayPeriod.WithoutPeriod(tagged) == notes);
+    }
+    Check("未确定时段和指定时刻不会写入时段标记",
+        DayPeriod.Write(notes, 0) == notes && DayPeriod.Write(notes, DayPeriod.Choices.Length - 1) == notes);
+    Check("旧备注中未知的时段描述保持完整", DayPeriod.WithoutPeriod("时段：另议") == "时段：另议");
     Check("「未排时间」黄标已收起（IsUnscheduled 恒 false；Core 判据仍保留）",
-        mainXaml90.Contains("未排时间") && mainXaml90.Contains("IsUnscheduled")
-        && mainXaml90.Contains("#E0A020")
+        !mainXaml90.Contains("{Binding IsUnscheduled}")
+        && !mainXaml90.Contains("Text=\"未排时间\"")
         && Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"))
             .Contains("IsUnscheduled = false")
         && !Read90(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemViewModel.Skin.cs"))
@@ -7493,11 +7514,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
             .Contains("「大任务」和「项目」是同一个东西")
         && Read90(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectDetailPage.xaml")).Contains("这个大任务还没有任务")
         && Read90(Path.Combine("DayManager.App", "Modules", "Goals", "ProjectsViewModel.cs")).Contains("这个大任务下面还有任务或阶段"));
-    Check("项目组头强化、去掉蓝框（中性浅底 + 色条 + 加粗大字）",
-        mainXaml90.Contains("走查 #4") && mainXaml90.Contains("BackgroundColor=\"{AppThemeBinding Light=#F7F9FC, Dark=#1B1B1B}\"")
-        && mainXaml90.Contains("FontSize=\"16\""));
-    Check("图标按钮补 tooltip（前一天 / 后一天 / 展开收起）；时间页翻段已随翻页去掉（往前/往后翻一段不再出现）",
-        mainXaml90.Contains("ToolTipProperties.Text=\"前一天\"") && mainXaml90.Contains("ToolTipProperties.Text=\"后一天\"")
+    Check("接下来按天分组，标题和事项行分开显示",
+        mainXaml90.Contains("{Binding Upcoming}") && mainXaml90.Contains("{Binding Heading}")
+        && mainXaml90.Contains("{Binding Rows}") && mainXaml90.Contains("OpenRowMenu"));
+    Check("图标按钮补 tooltip（上一周 / 下一周 / 展开收起）；时间页翻段已随翻页去掉（往前/往后翻一段不再出现）",
+        mainXaml90.Contains("ToolTipProperties.Text=\"上一周\"") && mainXaml90.Contains("ToolTipProperties.Text=\"下一周\"")
         && mainXaml90.Contains("ToolTipProperties.Text=\"展开 / 收起\"")
         && !Read90(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往前翻一段\"")
         && !Read90(Path.Combine("DayManager.App", "Modules", "Time", "TimePage.xaml")).Contains("ToolTipProperties.Text=\"往后翻一段\""));
@@ -7513,7 +7534,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // ---------- 客户端：+ 菜单 / 待发图片 / 发送 ----------
     var chatXaml91 = Read91(Path.Combine("DayManager.App", "Modules", "Chat", "ChatPage.xaml"));
     Check("输入区把「读文件」换成一个「+」（菜单含选图片 / 文件 / 截图 / 粘贴图片）",
-        chatXaml91.Contains("Text=\"+\"") && chatXaml91.Contains("OpenAttachMenuCommand")
+        chatXaml91.Contains("Text=\"＋\"") && chatXaml91.Contains("OpenAttachMenuCommand")
         && chatXaml91.Contains("添加内容：选图片 / 文件 / 截图 / 粘贴图片")
         && !chatXaml91.Contains("Text=\"读文件\""));
     Check("输入区上面有「已附图片」条（可移除）：给待发图片一个看得见的位置",
@@ -7643,7 +7664,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var settingsAll92 = settingsVm92 + behaviour92 + capacity92 + data92 + system92 + titleTidy92;
 
     Check("设置页：三段 tab（AI / 提醒与时间 / 数据与系统）+ 记住上次停在哪段",
-        settings92.Contains("Text=\"AI\"") && settings92.Contains("Text=\"提醒与时间\"") && settings92.Contains("Text=\"数据与系统\"")
+        settings92.Contains("Text=\"AI 接入\"") && settings92.Contains("Text=\"提醒与时间\"") && settings92.Contains("Text=\"数据与系统\"")
         && settings92.Contains("IsAiTab") && settings92.Contains("IsRemindersTab") && settings92.Contains("IsDataSystemTab")
         && settings92.Contains("SelectTabCommand")
         && settingsVm92.Contains("ui.settingsTab") && settingsVm92.Contains("RestoreTab"));
@@ -7740,7 +7761,7 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && me92.IndexOf("Text=\"我是什么样\"", StringComparison.Ordinal) < me92.IndexOf("Text=\"记忆\"", StringComparison.Ordinal)
         && me92.IndexOf("Text=\"记忆\"", StringComparison.Ordinal) < me92.IndexOf("Text=\"我设过的规矩\"", StringComparison.Ordinal));
     Check("我页：说明句收短 + 成就「改时间」→「改日期」",
-        me92.Contains("你说过的才算数，它觉得的不算。") && me92.Contains("记错了就改，不想留就删。")
+        me92.Contains("最近做成了什么？在对话里告诉小屿吧。") && me92.Contains("记错了就改，不想留就删。")
         && me92.Contains("「以后周五别给我排事」这种话会落在这里，由程序执行。")
         && me92.Contains("改日期") && !me92.Contains("Text=\"改时间\"")
         && !me92.Contains("你报喜时") && !me92.Contains("AI 记下的关于你") && !me92.Contains("跟它说过"));
@@ -7792,8 +7813,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var guard92 = Read92(Path.Combine("DayManager.App", "Infrastructure", "BackendGuard.cs"));
     var apiInt92 = Read92(Path.Combine("DayManager.App", "Infrastructure", "ApiClient.Internal.cs"));
 
-    Check("对话：「AI 正在想……」只在输入区上方一处；轮次结束状态条回就绪（SetReadyStatus）",
-        !chatSend92.Contains("StatusText = \"AI 正在想……\"") && chat92.Contains("AI 正在想……")
+    Check("对话：「小屿正在想…」只在输入区上方一处；轮次结束状态条回就绪（SetReadyStatus）",
+        !chatSend92.Contains("StatusText = \"小屿正在想…\"") && Regex.Matches(chat92, "小屿正在想…").Count == 1 && chat92.Contains("IsRunning=\"{Binding IsBusy}\"")
         && chatSend92.Contains("SetReadyStatus") && chatUndo92.Contains("SetReadyStatus"));
     Check("过期指路统一成「设置 → AI 接入」（对话 / 撤回 / 主动开口）",
         chatSend92.Contains("设置 → AI 接入") && chatUndo92.Contains("设置 → AI 接入") && nudge92.Contains("设置 → AI 接入")
@@ -7805,21 +7826,21 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && nudge92.Contains("AI 服务") && !nudge92.Contains("连不上后端")
         && guard92.Contains("AI 服务") && !guard92.Contains("后端没在跑")
         && apiInt92.Contains("AI 服务") && !apiInt92.Contains("连不上服务器（"));
-    Check("清空确认说「从界面上清掉」；委托浮层「问完这条就算完」",
+    Check("清空确认说「从界面上清掉」；委托浮层「一次性约定问完就结束」",
         chatHist92.Contains("从界面上清掉") && !chatHist92.Contains("全部收起来")
-        && chat92.Contains("问完这条就算完") && !chat92.Contains("说完就结账"));
+        && chat92.Contains("一次性约定问完就结束") && !chat92.Contains("说完就结账"));
 
     // ---------- 编辑弹窗 / 日期面板：A7 ----------
     var itemEditXaml92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml"));
     var itemEditCs92 = Read92(Path.Combine("DayManager.App", "Modules", "Schedule", "ItemEditPage.xaml.cs"));
     var dateSheet92 = Read92(Path.Combine("DayManager.App", "UI", "Controls", "DatePickerSheet.xaml"));
 
-    Check("编辑弹窗：保留「形态」；选项「期限」对齐清单；预计时长加「分钟」；日期统一「1月4日」",
-        itemEditXaml92.Contains("Title=\"形态\"")
+    Check("编辑弹窗：保留「重复与截止」；选项「期限」对齐清单；预计用时加「分钟」；日期统一「1月4日」",
+        itemEditXaml92.Contains("Title=\"重复与截止\"")
         && itemEditCs92.Contains("\"一次\", \"期限\", \"每天\", \"工作日\", \"周末\"")
         && !itemEditCs92.Contains("截止日")
-        && itemEditXaml92.Contains("Text=\"分钟\"") && itemEditXaml92.Contains("预计时长")
-        && itemEditCs92.Contains("M月d日") && itemEditCs92.Contains("{month.integer}月{day.integer}日"));
+        && itemEditXaml92.Contains("Text=\"分钟\"") && itemEditXaml92.Contains("预计用时")
+        && itemEditXaml92.Contains("PeriodPicker") && itemEditCs92.Contains("M月d日") && itemEditCs92.Contains("{month.integer}月{day.integer}日"));
     Check("日期面板「还没定」→「不设日期」",
         dateSheet92.Contains("不设日期") && !dateSheet92.Contains("还没定"));
     Check("日期面板的日期也统一成「12月15日」（Windows 平台模板 / Android .NET 格式串）；快速添加的「截止日」→「期限」",
@@ -8714,34 +8735,33 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var shell95 = Text95(Path.Combine("DayManager.App", "AppShell.xaml"));
     var shellCs95 = Text95(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
     var shellCode95 = CodeOnly95(shellCs95);
-    Check("侧栏 7 项按新顺序：对话 → 日程 → 目标 → 时间 → 我 → 插件 → 设置（对话最前、时间在我前）；大任务入口仍不露出",
+    Check("侧栏日程、对话、时间、我、扩展、设置，目标从日程进入",
         shell95.Contains("x:Name=\"NavChat\"") && shell95.Contains("x:Name=\"NavSchedule\"")
-        && shell95.Contains("x:Name=\"NavGoals\"") && shell95.Contains("x:Name=\"NavTime\"")
+        && Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml")).Contains("Clicked=\"GoGoals\"") && shell95.Contains("x:Name=\"NavTime\"")
         && shell95.Contains("x:Name=\"NavMe\"") && shell95.Contains("x:Name=\"NavPlugins\"")
         && shell95.Contains("x:Name=\"NavSettings\"")
-        && shell95.IndexOf("x:Name=\"NavChat\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavSchedule\"", StringComparison.Ordinal)
-        && shell95.IndexOf("x:Name=\"NavSchedule\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavGoals\"", StringComparison.Ordinal)
-        && shell95.IndexOf("x:Name=\"NavGoals\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavTime\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavSchedule\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavChat\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"NavChat\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavTime\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"NavTime\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavMe\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"NavMe\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavPlugins\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"NavPlugins\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"NavSettings\"", StringComparison.Ordinal)
         && !shell95.Contains("x:Name=\"NavProjects\"") && !shell95.Contains("Tapped=\"OnNavProjects\"")
         && !shellCs95.Contains("OnNavProjects"));
-    Check("FlyoutItem：时间恢复可见（TimeItem 不再 IsVisible=False、Route=TimePage）；大任务仍隐藏但路由保留；顺序 对话→日程→目标→时间→我→插件→设置",
+    Check("FlyoutItem：时间恢复可见（TimeItem 不再 IsVisible=False、Route=TimePage）；大任务仍隐藏但路由保留；顺序 日程→对话→目标→时间→我→插件→设置",
         !Regex.IsMatch(shell95, @"<FlyoutItem x:Name=""TimeItem""[^>]*IsVisible=""False""")
         && Regex.IsMatch(shell95, @"<FlyoutItem x:Name=""ProjectsItem""[^>]*IsVisible=""False""")
         && shell95.Contains("Route=\"TimePage\"") && shell95.Contains("Route=\"ProjectsPage\"")
-        && shell95.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal)
-        && shell95.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"GoalsItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"ScheduleItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal)
+        && shell95.IndexOf("x:Name=\"ChatItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"GoalsItem\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"GoalsItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"TimeItem\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"TimeItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal)
         && shell95.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal) < shell95.IndexOf("x:Name=\"SettingsItem\"", StringComparison.Ordinal));
-    Check("时间 / 插件侧栏点击与高亮接回：OnNavTime → CurrentItem = TimeItem、SetNav(NavTime, …)；OnNavPlugins 保留",
+    Check("时间 / 扩展侧栏点击与高亮接回：OnNavTime → CurrentItem = TimeItem、SetNav(NavTime, …)；OnNavPlugins 保留",
         shellCs95.Contains("void OnNavTime") && shellCs95.Contains("CurrentItem = TimeItem;")
-        && shellCs95.Contains("SetNav(NavTime, NavTimeText, title == \"时间\");")
+        && shellCs95.Contains("SetNav(NavTime, NavTimeText, CurrentItem == TimeItem);")
         && shellCs95.Contains("void OnNavPlugins") && shellCs95.Contains("CurrentItem = PluginsItem;")
-        && shellCs95.Contains("SetNav(NavPlugins, NavPluginsText, title == \"插件\");"));
+        && shellCs95.Contains("SetNav(NavPlugins, NavPluginsText, CurrentItem == PluginsItem);"));
     Check("打开默认仍落日程：显式设 CurrentItem = ScheduleItem（在 InitializeComponent 之后；不再靠第一个可见 FlyoutItem——现在第一位是对话）",
         shellCode95.Contains("CurrentItem = ScheduleItem;")
         && shellCode95.IndexOf("CurrentItem = ScheduleItem;", StringComparison.Ordinal) > shellCode95.IndexOf("InitializeComponent();", StringComparison.Ordinal)
@@ -8749,8 +8769,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
 
     var me95 = Text95(Path.Combine("DayManager.App", "Modules", "Memory", "MePage.xaml"));
     var meVm95 = Read95(Path.Combine("DayManager.App", "Modules", "Memory", "MeViewModel.cs"));
-    Check("「我」页只留「记忆」：做成的 / 我是什么样 / 我设过的规矩 三张卡 IsVisible=False",
-        HiddenWithin95(me95, "Text=\"做成的\"") && HiddenWithin95(me95, "Text=\"我是什么样\"")
+    Check("「我」页只留「记忆」：足迹 / 我是什么样 / 我设过的规矩 三张卡 IsVisible=False",
+        HiddenWithin95(me95, "Text=\"足迹\"") && HiddenWithin95(me95, "Text=\"我是什么样\"")
         && HiddenWithin95(me95, "Text=\"我设过的规矩\"")
         && !HiddenWithin95(me95, "Text=\"记忆\"")
         && Regex.Matches(me95, "IsVisible=\"False\"").Count >= 3);
@@ -8791,8 +8811,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var paging95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
     var load95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Load.cs"));
     var missed95 = Text95(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Missed.cs"));
-    Check("卡片 Tap 恢复绑 ToggleStartPauseCommand（今天清单 + 常驻带两处；左右滑保留）",
-        Regex.Matches(main95, "ToggleStartPauseCommand").Count >= 2
+    Check("卡片 Tap 恢复绑 ToggleStartPauseCommand（清单行，常驻带走菜单；左右滑保留）",
+        Regex.Matches(main95, "ToggleStartPauseCommand").Count == 1 && main95.Contains("OpenRowMenu")
         && main95.Contains("OnCardPanUpdated") && main95.Contains("PanGestureRecognizer")
         && main95.Contains("Path=StartFocusCommand"));
     Check("计时行恢复显示 / FocusSessions 恢复真实会话集合；CanFocus / IsCounting 恢复旧判据（不再恒 false）",
@@ -8802,13 +8822,12 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && !skin95.Contains("CanFocus = false")
         && itemVm95.Contains("_item.Status == ItemStatus.InProgress && _item.RunningSince is not null")
         && !itemVm95.Contains("IsCounting => false;"));
-    Check("未排 / 超载 / 到点没动 入口全部 IsVisible=False；大任务分组也不再露出",
+    Check("未排 / 超载 / 到点没动 入口保持隐藏；大任务分组也不再露出",
         !main95.Contains("IsVisible=\"{Binding HasUnplaced}\"")
         && !main95.Contains("IsVisible=\"{Binding IsOverloaded}\"")
         && !main95.Contains("IsVisible=\"{Binding HasMissedStart}\"")
         && !main95.Contains("IsVisible=\"{Binding IsMissedOpen}\"")
-        && HiddenWithin95(main95, "{Binding ProjectGroups}", 20)
-        && Regex.Matches(main95, "IsVisible=\"False\"").Count == 5);
+        && !main95.Contains("{Binding ProjectGroups}") && main95.Contains("MissedTonightCommand"));
     Check("ItemViewModel.Skin：IsUnscheduled 恒 false；未排判据仍留在 Core",
         skin95.Contains("IsUnscheduled = false;")
         && !skin95.Contains("DayLoadCalculator.IsUnplaced(_item)")
@@ -9535,8 +9554,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     // 界面：4 标签 / 目标页 / 月历（源码断言）
     var shell96 = Text96(Path.Combine("DayManager.App", "AppShell.xaml"));
     var shellCs96 = Text96(Path.Combine("DayManager.App", "AppShell.xaml.cs"));
-    Check("导航：侧栏主项 对话 / 日程 / 目标 / 时间 / 我（+插件）都在（侧栏 + FlyoutItem），设置是侧栏底部齿轮（不占标签）",
-        shell96.Contains("x:Name=\"NavSchedule\"") && shell96.Contains("x:Name=\"NavGoals\"")
+    Check("侧栏和日程内的目标按钮可达，设置保留齿轮",
+        shell96.Contains("x:Name=\"NavSchedule\"") && Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainPage.xaml")).Contains("Clicked=\"GoGoals\"")
         && shell96.Contains("x:Name=\"NavChat\"") && shell96.Contains("x:Name=\"NavMe\"")
         && shell96.Contains("x:Name=\"NavTime\"") && shell96.Contains("x:Name=\"NavPlugins\"")
         && shell96.Contains("x:Name=\"GoalsItem\"") && shell96.Contains("Route=\"GoalsPage\"")
@@ -9548,11 +9567,11 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
     var meAt96 = shell96.IndexOf("x:Name=\"MeItem\"", StringComparison.Ordinal);
     var timeAt96 = shell96.IndexOf("x:Name=\"TimeItem\"", StringComparison.Ordinal);
     var pluginsAt96 = shell96.IndexOf("x:Name=\"PluginsItem\"", StringComparison.Ordinal);
-    Check("导航顺序（12-23 晚）：对话 → 日程 → 目标 → 时间 → 我 → 插件（→ 设置齿轮）；打开默认仍落日程由 CurrentItem = ScheduleItem 显式决定（不再靠第一个可见项）",
-        chatAt96 > 0 && schedAt96 > chatAt96 && goalsAt96 > schedAt96
+    Check("日程排在对话前，保留目标跳转",
+        schedAt96 > 0 && chatAt96 > schedAt96 && goalsAt96 > chatAt96
         && timeAt96 > goalsAt96 && meAt96 > timeAt96 && pluginsAt96 > meAt96
         && shellCs96.Contains("CurrentItem = ScheduleItem;")
-        && shellCs96.Contains("CurrentItem = GoalsItem") && shellCs96.Contains("GoGoals()"));
+        && shellCs96.Contains("CurrentItem = shell.GoalsItem") && shellCs96.Contains("GoGoals()"));
 
     var goalsXaml96 = Text96(Path.Combine("DayManager.App", "Modules", "Goals", "GoalsPage.xaml"));
     Check("GoalsPage：进行中 / 已达成 / 先放下 三段；路标 / 你在这 / 已走过 / 下一段 / 排到… / 换一段 / 拆小一点 / 做完了 / 编辑 / 重排",
@@ -9577,8 +9596,8 @@ Console.WriteLine("=== 59. 配色只有一个真值来源（Colors.xaml 与 AppC
         && main96.Contains("CalendarDays") && main96.Contains("MoreText")
         && main96.Contains("OpenCalendarDayCommand") && main96.Contains("OpenCalendarEntryCommand"));
     var calVm96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Calendar.cs"));
-    Check("MainViewModel.Calendar：视图偏好 ui.scheduleView（记住上次视图）；只记视图不记日期；月历取数用 GetMonthItemsAsync + 目标 DDL 用 GoalRepository",
-        calVm96.Contains("ui.scheduleView") && calVm96.Contains("ScheduleViewMonth") && calVm96.Contains("ScheduleViewList")
+    Check("MainViewModel.Calendar：冷启动进入今日；月历取数用 GetMonthItemsAsync + 目标 DDL 用 GoalRepository",
+        calVm96.Contains("InitializeCalendarView()") && calVm96.Contains("IsMonthView = false;") && calVm96.Contains("_clock.Today")
         && calVm96.Contains("GetMonthItemsAsync") && calVm96.Contains("_goals.GetAllAsync") && calVm96.Contains("GoalsRoute"));
     var paging96 = Text96(Path.Combine("DayManager.App", "Modules", "Schedule", "MainViewModel.Paging.cs"));
     Check("勾完成下一段日程 → 自动推进目标（_goals.OnItemCompletedAsync）；月历视图下 Load 后刷月历",

@@ -20,7 +20,7 @@
                     <Border Grid.Column="1" StrokeThickness="0" BackgroundColor="Transparent" ToolTipProperties.Text="{Binding NoteTooltip}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ToggleStartPauseCommand}" CommandParameter="{Binding .}" />
-                            <PanGestureRecognizer PanUpdated="OnCardPanUpdated"/>
+                            <PanGestureRecognizer PanUpdated="OnCardPanUpdated" />
                         </Border.GestureRecognizers>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <VerticalStackLayout VerticalOptions="Center" Spacing="2">
@@ -41,7 +41,7 @@
                     </Border>
                     <Button Grid.Column="2" Text="10′" Style="{StaticResource ChipButton}" BorderWidth="0" FontSize="14" TextColor="{AppThemeBinding Light=#365FD2, Dark=#A4BBFF}"
                             BackgroundColor="{AppThemeBinding Light=#F1F5FF, Dark=#293752}" IsVisible="{Binding CanFocus}"
-                            ToolTipProperties.Text="先做十分钟" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}" CommandParameter="{Binding .}" />
+                            ToolTipProperties.Text="先做 10 分钟" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=StartFocusCommand}" CommandParameter="{Binding .}" />
                     <Grid Grid.Column="3" WidthRequest="34" HeightRequest="34" VerticalOptions="Center">
                         <Button Style="{StaticResource ChipButton}" HeightRequest="34" Padding="0" BorderWidth="0"
                                 SemanticProperties.Description="编辑" ToolTipProperties.Text="编辑"
@@ -390,8 +390,11 @@
                 </Grid.ColumnDefinitions>
                 <Grid RowDefinitions="Auto,*,Auto" Padding="0,0,18,0" RowSpacing="10">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                        <Label Text="待办" FontSize="18" FontAttributes="Bold" VerticalOptions="Center"/>
-                        <Label Grid.Column="1" Text="{Binding SummaryText}" IsVisible="{Binding ShowEmptyHint, Converter={StaticResource Not}}" Style="{StaticResource Caption}" VerticalOptions="Center" LineBreakMode="TailTruncation"/>
+                        <Label Text="{Binding TodaySectionTitle}" FontSize="18" FontAttributes="Bold" VerticalOptions="Center"/>
+                        <Label Grid.Column="1" Text="{Binding CollapsedTodaySummary}" IsVisible="{Binding ShowCollapsedTodaySummary}" Style="{StaticResource Caption}" VerticalOptions="Center"/>
+                        <Grid Grid.Column="1" IsVisible="{Binding IsTodayExpanded}">
+                        <Label Text="{Binding SummaryText}" IsVisible="{Binding ShowEmptyHint, Converter={StaticResource Not}}" Style="{StaticResource Caption}" VerticalOptions="Center" LineBreakMode="TailTruncation"/>
+                        </Grid>
                         <Button Grid.Column="2" Text="{Binding TodayToggleText}" FontFamily="Segoe MDL2 Assets" Style="{StaticResource ChipButton}" Command="{Binding ToggleTodayExpandedCommand}" ToolTipProperties.Text="展开或收起待办"/>
                     </Grid>
                     <ScrollView Grid.Row="1">
@@ -404,7 +407,7 @@
                                      IsVisible="{Binding HasFinished}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <Label Grid.Column="0"
-                               Text="{Binding FinishedTitle}"
+                               Text="{Binding DoneSectionTitle}"
                                Style="{StaticResource CardTitle}"
                                VerticalOptions="Center" />
                         <Button Grid.Column="1"
@@ -518,7 +521,8 @@
                                                             </Label.GestureRecognizers>
                                                         </Label>
                                                         <Button Grid.Column="2" Text="⋯" WidthRequest="26" Padding="0" Style="{StaticResource ChipButton}" Clicked="OpenRowMenu"/>
-                                                        <Label Grid.Column="1" Text="{Binding When}" FontSize="12" Style="{StaticResource Caption}" VerticalOptions="Center"/>
+                                                        <Label Grid.Column="1" Text="{Binding When}" FontSize="12" Style="{StaticResource Caption}" VerticalOptions="Center"
+                                                               ToolTipProperties.Text="{Binding Subtitle}"/>
                                                     </Grid>
                                                 </DataTemplate>
                                             </BindableLayout.ItemTemplate>
