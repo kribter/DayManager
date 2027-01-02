@@ -1,5 +1,6 @@
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
+using DayManager.Core.Modules.Schedule;
 using DayManager.Core.Modules.Time;
 
 namespace DayManager.Core.Modules.Proactive;
@@ -256,7 +257,7 @@ public static class WakeupRules
         }
 
         var localTime = TimeOnly.FromDateTime(ctx.Now.LocalDateTime);
-        if (localTime < ctx.WorkStart || localTime > ctx.WorkEnd)
+        if (!RestRoutineRules.IsWithinWorkHours(localTime, ctx.WorkStart, ctx.WorkEnd))
         {
             return new GreetingDecision(false, null, "outside_work_hours");
         }

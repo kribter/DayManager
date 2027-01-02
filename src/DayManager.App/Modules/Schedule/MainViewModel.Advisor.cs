@@ -11,6 +11,8 @@ namespace DayManager.App.Modules.Schedule;
 /// </summary>
 public partial class MainViewModel
 {
+    private TimeOnly _resolvedWorkEnd = ScheduleAdvisor.DefaultWorkEnd;
+
     [ObservableProperty]
     public partial ScheduleAdvice? TopScheduleAdvice { get; set; }
 
@@ -49,15 +51,21 @@ public partial class MainViewModel
                 ? await _memories.GetAllAsync()
                 : new List<DayManager.Core.Entities.AiMemory>();
 
-            TimeOnly? workEnd = null;
-            if (_policy is not null)
+            var rawStart = _policy is not null
+                ? await _policy.GetRawAsync(DayManager.Data.Modules.Settings.PolicyKeys.WorkHoursStart)
+                : null;
+            var rawEnd = _policy is not null
+                ? await _policy.GetRawAsync(DayManager.Data.Modules.Settings.PolicyKeys.WorkHoursEnd)
+                : null;
+
+            List<NightActivitySample>? routineSamples = null;
+            if (_usage is not null && (RestRoutineRules.IsAutoOrUnset(rawStart) || RestRoutineRules.IsAutoOrUnset(rawEnd)))
             {
-                var rawEnd = await _policy.GetRawAsync(DayManager.Data.Modules.Settings.PolicyKeys.WorkHoursEnd);
-                if (TimeOnly.TryParse(rawEnd, out var parsedEnd))
-                {
-                    workEnd = parsedEnd;
-                }
+                routineSamples = await _usage.GetRecentRoutineSamplesAsync(SelectedDay, 7);
             }
+
+            var routine = RestRoutineRules.Resolve(rawStart, rawEnd, memories, routineSamples);
+            _resolvedWorkEnd = routine.WorkEnd;
 
             var normalizedItems = dayItems.Select(item =>
             {
@@ -96,11 +104,16 @@ public partial class MainViewModel
             if (_usage is not null)
             {
                 var prevDay = SelectedDay.AddDays(-1);
-                var offset = DateTimeOffset.Now.Offset;
-                var lateStart = new DateTimeOffset(prevDay.Year, prevDay.Month, prevDay.Day, 23, 30, 0, offset);
-                var lateEnd = new DateTimeOffset(SelectedDay.Year, SelectedDay.Month, SelectedDay.Day, 4, 0, 0, offset);
-                var lateStat = await _usage.GetRangeAsync(lateStart, lateEnd);
-                lastNightLateMinutes = lateStat.AccountedSeconds / 60;
+                var lateStartMins = RestRoutineRules.ToRoutineMinutes(routine.WorkEnd) + ScheduleAdvisor.TooLateGraceMinutes;
+                var lateStartLocal = prevDay.ToDateTime(TimeOnly.MinValue).AddMinutes(lateStartMins);
+                var lateEndLocal = SelectedDay.ToDateTime(new TimeOnly(RestRoutineRules.RoutineDayPivotHour, 0));
+                if (lateStartLocal < lateEndLocal)
+                {
+                    var lateStart = new DateTimeOffset(lateStartLocal, TimeZoneInfo.Local.GetUtcOffset(lateStartLocal));
+                    var lateEnd = new DateTimeOffset(lateEndLocal, TimeZoneInfo.Local.GetUtcOffset(lateEndLocal));
+                    var lateStat = await _usage.GetRangeAsync(lateStart, lateEnd);
+                    lastNightLateMinutes = lateStat.AccountedSeconds / 60;
+                }
             }
 
             var capacity = _capacityMinutes > 0 ? _capacityMinutes : 480;
@@ -109,8 +122,9 @@ public partial class MainViewModel
                 DayItems: normalizedItems,
                 Memories: memories,
                 DailyCapacityMinutes: capacity,
-                WorkEnd: workEnd,
-                LastNightLateMinutes: lastNightLateMinutes);
+                WorkEnd: routine.WorkEnd,
+                LastNightLateMinutes: lastNightLateMinutes,
+                WorkEndMemoryId: routine.SourceMemoryId);
 
             ApplyScheduleAdvice(ScheduleAdvisor.PickTopSuggestion(ctx));
         }
@@ -153,6 +167,46 @@ public partial class MainViewModel
         if (advice.TargetItemId is { } itemId)
         {
             var originalDay = SelectedDay;
+            if (advice.Kind == ScheduleAdviceKind.TooLate)
+            {
+                var dayList = await _itemRepository.GetDayListAsync(originalDay);
+                var target = dayList.FirstOrDefault(x => x.Id == itemId);
+                if (target?.StartAt is { } oldStart)
+                {
+                    var oldTime = oldStart.LocalDateTime.TimeOfDay;
+                    var duration = target.EndAt is { } oe && oe > oldStart
+                        ? oe - oldStart
+                        : TimeSpan.FromMinutes(Math.Max(0, target.DurationMinutes ?? target.EstimateMinutes ?? 0));
+
+                    var newStart = _resolvedWorkEnd.Hour >= RestRoutineRules.RoutineDayPivotHour
+                        ? _resolvedWorkEnd.ToTimeSpan() - duration
+                        : oldTime - TimeSpan.FromHours(1);
+                    if (newStart >= oldTime)
+                    {
+                        newStart = oldTime - TimeSpan.FromHours(1);
+                    }
+
+                    if (newStart < TimeSpan.FromHours(8))
+                    {
+                        newStart = TimeSpan.FromHours(8);
+                    }
+
+                    TimeSpan? newEnd = target.EndAt is not null ? newStart + duration : null;
+                    TimeSpan? restoreEnd = target.EndAt?.LocalDateTime.TimeOfDay;
+                    var isDaily = target.CompletionMode == DayManager.Core.Enums.CompletionMode.PerOccurrence;
+
+                    await _itemRepository.SaveScheduleAsync(itemId, originalDay, newStart, newEnd, target.Shape, isDaily, target.RRule);
+                    await LoadAsync();
+                    ShowTimedToast($"已挪到 {newStart:hh\\:mm}", "撤回", 5, async () =>
+                    {
+                        await _itemRepository.SaveScheduleAsync(itemId, originalDay, oldTime, restoreEnd, target.Shape, isDaily, target.RRule);
+                        await LoadAsync();
+                    });
+                    ApplyScheduleAdvice(null);
+                    return;
+                }
+            }
+
             await _itemRepository.RescheduleAsync(itemId, originalDay.AddDays(1), null);
             await LoadAsync();
             ShowTimedToast("已顺延到明天", "撤回", 5, async () =>

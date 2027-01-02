@@ -481,6 +481,77 @@
                             </VerticalStackLayout>
                         </Border>
 
+                        <!-- ================= 一般作息（起止时间 + 自动推断） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="一般作息"
+                                       Style="{StaticResource CardTitle}" />
+                                <Label Text="用于判定「太晚提醒」、熬夜减负和主动招呼时段；选「自动推断」时按记忆 → 近 7 天活跃记录 → 默认值回退。"
+                                       Style="{StaticResource Caption}" />
+                                <Label Text="{Binding WorkRoutineSummaryText}"
+                                       Style="{StaticResource Caption}" />
+
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="开始时间"
+                                           Style="{StaticResource Caption}" />
+                                    <FlexLayout Wrap="Wrap"
+                                                AlignItems="Center"
+                                                JustifyContent="Start"
+                                                BindableLayout.ItemsSource="{Binding WorkStartChoices}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ChipChoice">
+                                                <Button Text="{Binding Text}"
+                                                        Style="{StaticResource ChipButton}"
+                                                        Margin="0,0,6,6"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SetWorkStartChoiceCommand}"
+                                                        CommandParameter="{Binding Value}">
+                                                    <Button.Triggers>
+                                                        <DataTrigger TargetType="Button" Binding="{Binding IsPicked}" Value="True">
+                                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                        </DataTrigger>
+                                                    </Button.Triggers>
+                                                </Button>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </FlexLayout>
+                                </VerticalStackLayout>
+
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="结束时间（支持跨午夜）"
+                                           Style="{StaticResource Caption}" />
+                                    <FlexLayout Wrap="Wrap"
+                                                AlignItems="Center"
+                                                JustifyContent="Start"
+                                                BindableLayout.ItemsSource="{Binding WorkEndChoices}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ChipChoice">
+                                                <Button Text="{Binding Text}"
+                                                        Style="{StaticResource ChipButton}"
+                                                        Margin="0,0,6,6"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SetWorkEndChoiceCommand}"
+                                                        CommandParameter="{Binding Value}">
+                                                    <Button.Triggers>
+                                                        <DataTrigger TargetType="Button" Binding="{Binding IsPicked}" Value="True">
+                                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                                        </DataTrigger>
+                                                    </Button.Triggers>
+                                                </Button>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </FlexLayout>
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+
                         <!-- ================= 一天的容量（容量校准，2026-12-14） =================
                              主页面仍然不显示容量数字（只说「比平时多」），这里显示是因为：
                              用户来调它，总得看见它现在是多少、是谁设的、还会不会自动变。

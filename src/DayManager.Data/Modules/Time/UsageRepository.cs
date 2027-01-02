@@ -2,6 +2,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 using DayManager.Core.Common;
+using DayManager.Core.Modules.Schedule;
 using DayManager.Core.Modules.Time;
 using DayManager.Core.Modules.Timer;
 using DayManager.Data.Modules.Timer;
@@ -603,6 +604,95 @@ public class UsageRepository
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// 提取近 N 个完整自然日（不含 today）的早晚活跃边界样本，供「一般作息」自动推断使用。
+    /// 每个自然日按本地 [d 05:00, d 12:30] 找最早开始，按 [d 18:00, d+1 04:00) 找最晚结束。
+    /// </summary>
+    public async Task<List<NightActivitySample>> GetRecentRoutineSamplesAsync(
+        DateOnly today,
+        int lookbackDays = 7,
+        CancellationToken ct = default)
+    {
+        var days = Math.Clamp(lookbackDays, 1, 31);
+        var startDay = today.AddDays(-days);
+        var rangeStartLocal = startDay.ToDateTime(new TimeOnly(RestRoutineRules.RoutineDayPivotHour, 0));
+        var rangeEndLocal = today.ToDateTime(new TimeOnly(RestRoutineRules.RoutineDayPivotHour, 0));
+        var rangeStart = new DateTimeOffset(rangeStartLocal, TimeZoneInfo.Local.GetUtcOffset(rangeStartLocal));
+        var rangeEnd = new DateTimeOffset(rangeEndLocal, TimeZoneInfo.Local.GetUtcOffset(rangeEndLocal));
+
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var sessionRows = await db.UsageSessions
+            .AsNoTracking()
+            .Where(x => x.DeletedAt == null
+                        && x.DurationSeconds >= 60
+                        && x.EndAt >= rangeStart
+                        && x.StartAt < rangeEnd)
+            .Select(x => new { x.StartAt, x.EndAt })
+            .ToListAsync(ct);
+
+        var workRows = await db.WorkSegments
+            .AsNoTracking()
+            .Where(x => x.EndAt != null
+                        && x.EndAt >= rangeStart
+                        && x.StartAt < rangeEnd)
+            .Select(x => new { x.StartAt, EndAt = x.EndAt!.Value })
+            .ToListAsync(ct);
+
+        var allIntervals = new List<(DateTimeOffset StartLocal, DateTimeOffset EndLocal)>(sessionRows.Count + workRows.Count);
+        foreach (var s in sessionRows)
+        {
+            allIntervals.Add((s.StartAt.ToLocalTime(), s.EndAt.ToLocalTime()));
+        }
+        foreach (var w in workRows)
+        {
+            allIntervals.Add((w.StartAt.ToLocalTime(), w.EndAt.ToLocalTime()));
+        }
+
+        var results = new List<NightActivitySample>(days);
+        for (var i = 0; i < days; i++)
+        {
+            var d = startDay.AddDays(i);
+            var morningStartDt = d.ToDateTime(new TimeOnly(5, 0));
+            var morningEndDt = d.ToDateTime(new TimeOnly(12, 30));
+            var nightStartDt = d.ToDateTime(new TimeOnly(18, 0));
+            var nightEndDt = d.AddDays(1).ToDateTime(new TimeOnly(RestRoutineRules.RoutineDayPivotHour, 0));
+
+            var morningStart = new DateTimeOffset(morningStartDt, TimeZoneInfo.Local.GetUtcOffset(morningStartDt));
+            var morningEnd = new DateTimeOffset(morningEndDt, TimeZoneInfo.Local.GetUtcOffset(morningEndDt));
+            var nightStart = new DateTimeOffset(nightStartDt, TimeZoneInfo.Local.GetUtcOffset(nightStartDt));
+            var nightEnd = new DateTimeOffset(nightEndDt, TimeZoneInfo.Local.GetUtcOffset(nightEndDt));
+
+            DateTimeOffset? firstMorning = null;
+            DateTimeOffset? lastNight = null;
+
+            foreach (var (s, e) in allIntervals)
+            {
+                if (e >= morningStart && s <= morningEnd)
+                {
+                    var clippedStart = s < morningStart ? morningStart : s;
+                    if (firstMorning is null || clippedStart < firstMorning.Value)
+                    {
+                        firstMorning = clippedStart;
+                    }
+                }
+
+                if (e >= nightStart && s < nightEnd)
+                {
+                    var clippedEnd = e >= nightEnd ? nightEnd.AddSeconds(-1) : e;
+                    if (lastNight is null || clippedEnd > lastNight.Value)
+                    {
+                        lastNight = clippedEnd;
+                    }
+                }
+            }
+
+            results.Add(new NightActivitySample(d, firstMorning, lastNight));
+        }
+
+        return results;
     }
 
     /// <summary>

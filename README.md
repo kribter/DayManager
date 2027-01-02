@@ -12,7 +12,7 @@ DayManager 是一个以 Windows 为主的个人日程与专注管理应用，使
 | `src/DayManager.Api` | 本地/云端双模式 ASP.NET Core API、AI 对话与工具、主动开口、扩展宿主与 L2 Bridge、增量同步网关、文档文本、天气和 HTTP 接口。`Program*.cs` 是入口与端点；服务按模块在 `Modules/<模块>/`。 |
 | `src/DayManager.Core` | 共享实体（`Entities/`）、枚举与不依赖界面的业务规则。规则按模块在 `Modules/<模块>/`；跨模块纯工具在 `Common/`（含 `AppPaths` / `CalendarPromptTable`）。 |
 | `src/DayManager.Data` | EF Core SQLite 数据上下文（根）、迁移（`Migrations/`）、按模块的仓储（`Modules/<模块>/`）、扩展凭据与状态存储（`Modules/Plugins/`）、备份与导出（`Infrastructure/` / `Modules/Settings/`）。 |
-| `tools/SmokeTest` | 控制台冒烟测试（2276 条断言）：Core 规则、Data 仓储（用临时库）以及源码守卫；按功能分文件（`Program.cs` 分节 + `Fix*.cs` + `Phase*.cs`），改完代码跑它做回归。 |
+| `tools/SmokeTest` | 控制台冒烟测试（2280 条断言）：Core 规则、Data 仓储（用临时库）以及源码守卫；按功能分文件（`Program.cs` 分节 + `Fix*.cs` + `Phase*.cs`），改完代码跑它做回归。 |
 | `plugins/` / `themes/` / `docs/PLUGIN_SPEC.md` | 开放扩展规范与内置示例：L1 `plugins/bupt-yunyou/`、L2 `plugins/simple-timetable/`、L3 主题包 `themes/klein-pure/`。 |
 | `deploy/` | 个人云服务器 Docker 一键部署套件（`Dockerfile`、`docker-compose.yml`、`.env.example`、`README.md`）。 |
 | `tools/package.ps1` | 打一份不依赖 SDK 的发布 zip（自动附带 `plugins/` 与 `themes/`）；`tools/kill-locks.ps1` 在构建被文件锁挡住时清进程，`tools/readme.txt` 是给最终用户的安装使用说明。 |

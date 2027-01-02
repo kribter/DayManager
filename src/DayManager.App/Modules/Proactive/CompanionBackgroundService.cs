@@ -5,6 +5,7 @@ using DayManager.App.UI.Messages;
 using DayManager.Core.Common;
 using DayManager.Core.Enums;
 using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Schedule;
 using DayManager.Core.Modules.Time;
 using DayManager.Data.Modules.Chat;
 using DayManager.Data.Modules.Memory;
@@ -37,6 +38,7 @@ public sealed class CompanionBackgroundService : IDisposable
     private readonly DayClock _clock;
     private readonly ICurrentUsageSource? _usageSource;
     private readonly IInterventionNotifier? _notifier;
+    private readonly DayManager.Data.Modules.Time.UsageRepository? _usage;
 
     private CancellationTokenSource? _cts;
     private DateOnly? _lastMaintenanceDay;
@@ -51,7 +53,8 @@ public sealed class CompanionBackgroundService : IDisposable
         BackendGuard guard,
         DayClock clock,
         ICurrentUsageSource? usageSource = null,
-        IInterventionNotifier? notifier = null)
+        IInterventionNotifier? notifier = null,
+        DayManager.Data.Modules.Time.UsageRepository? usage = null)
     {
         _promises = promises;
         _memories = memories;
@@ -62,6 +65,7 @@ public sealed class CompanionBackgroundService : IDisposable
         _clock = clock;
         _usageSource = usageSource;
         _notifier = notifier;
+        _usage = usage;
     }
 
     /// <summary>判定当前前台是否处于工作软件（工作软件前台时，平时主动招呼 100% 沉默）。</summary>
@@ -155,8 +159,19 @@ public sealed class CompanionBackgroundService : IDisposable
                     : 99;
                 var workStartRaw = await _policy.GetRawAsync(PolicyKeys.WorkHoursStart, ct);
                 var workEndRaw = await _policy.GetRawAsync(PolicyKeys.WorkHoursEnd, ct);
-                var workStart = TimeOnly.TryParse(workStartRaw, out var ws) ? ws : new TimeOnly(8, 0);
-                var workEnd = TimeOnly.TryParse(workEndRaw, out var we) ? we : new TimeOnly(23, 0);
+                List<DayManager.Core.Entities.AiMemory>? routineMemories = null;
+                List<NightActivitySample>? routineSamples = null;
+                if (RestRoutineRules.IsAutoOrUnset(workStartRaw) || RestRoutineRules.IsAutoOrUnset(workEndRaw))
+                {
+                    routineMemories = await _memories.GetAllAsync(ct);
+                    if (_usage is not null)
+                    {
+                        routineSamples = await _usage.GetRecentRoutineSamplesAsync(today, 7, ct);
+                    }
+                }
+                var routine = RestRoutineRules.Resolve(workStartRaw, workEndRaw, routineMemories, routineSamples);
+                var workStart = routine.WorkStart;
+                var workEnd = routine.WorkEnd;
                 var cur = _usageSource?.Current;
                 var decision = WakeupRules.EvaluateGreeting(new GreetingContext(
                     Now: now,

@@ -56,6 +56,8 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>整理长标题要扫 Item 表、改标题备注（2026-12-14）。可空：设置页其它功能不依赖它。</summary>
     private readonly ItemRepository? _items;
     private readonly CloudSyncService? _cloudSync;
+    private readonly DayManager.Data.Modules.Memory.MemoryRepository? _memories;
+    private readonly DayManager.Data.Modules.Time.UsageRepository? _usage;
 
     public SettingsViewModel(
         PolicyRepository policy,
@@ -72,7 +74,9 @@ public partial class SettingsViewModel : ObservableObject
         DatabaseBackupService? backup = null,
         CapacityCalibrationService? capacity = null,
         ItemRepository? items = null,
-        CloudSyncService? cloudSync = null)
+        CloudSyncService? cloudSync = null,
+        DayManager.Data.Modules.Memory.MemoryRepository? memories = null,
+        DayManager.Data.Modules.Time.UsageRepository? usage = null)
     {
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
@@ -91,6 +95,8 @@ public partial class SettingsViewModel : ObservableObject
         _capacity = capacity;
         _items = items;
         _cloudSync = cloudSync;
+        _memories = memories;
+        _usage = usage;
 
         if (_proactive is not null)
         {
@@ -527,6 +533,7 @@ public partial class SettingsViewModel : ObservableObject
                 : "还没填密钥，AI 现在没法回答。";
 
             LoadAutoStart();
+            await RefreshWorkRoutineAsync();
         }
         catch (Exception ex)
         {

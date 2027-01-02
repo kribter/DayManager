@@ -38,7 +38,8 @@ public sealed record ScheduleAdviceContext(
     IReadOnlyList<AiMemory> Memories,
     int DailyCapacityMinutes = 480,
     TimeOnly? WorkEnd = null,
-    int LastNightLateMinutes = 0);
+    int LastNightLateMinutes = 0,
+    Guid? WorkEndMemoryId = null);
 
 /// <summary>
 /// 日程建议与逾期/重复流转纯规则（Phase 1 · WP4）：
@@ -73,10 +74,10 @@ public static class ScheduleAdvisor
             var a = timed[i];
             var b = timed[i + 1];
             var aStart = a.StartAt!.Value;
-            var aEnd = a.EndAt ?? aStart.AddMinutes(a.DurationMinutes ?? a.EstimateMinutes ?? 30);
+            var (aEnd, aHasDuration) = GetEffectiveEnd(a);
             var bStart = b.StartAt!.Value;
 
-            if (bStart < aEnd)
+            if (aHasDuration ? bStart < aEnd : bStart == aStart)
             {
                 results.Add(new ScheduleAdvice(
                     ScheduleAdviceKind.TimeConflict,
@@ -120,22 +121,30 @@ public static class ScheduleAdvisor
 
         // ④ 太晚：精确时刻日程结束晚于一般作息结束时间 30 分钟以上
         var workEnd = ctx.WorkEnd ?? DefaultWorkEnd;
-        var workEndMins = workEnd.Hour * 60 + workEnd.Minute;
+        var workEndMins = RestRoutineRules.ToRoutineMinutes(workEnd);
         foreach (var item in timed)
         {
+            if (RestRoutineRules.IsSleepOrRestReminderTitle(item.Title))
+            {
+                continue;
+            }
+
             var startLocal = item.StartAt!.Value.LocalDateTime;
-            var endLocal = (item.EndAt ?? item.StartAt.Value.AddMinutes(item.DurationMinutes ?? item.EstimateMinutes ?? 30)).LocalDateTime;
-            var endMins = endLocal.Date > startLocal.Date
-                ? 24 * 60 + endLocal.Hour * 60 + endLocal.Minute
-                : endLocal.Hour * 60 + endLocal.Minute;
+            var (effectiveEnd, hasDuration) = GetEffectiveEnd(item);
+            var endLocal = effectiveEnd.LocalDateTime;
+            var endMins = RestRoutineRules.ToRoutineMinutes(startLocal, endLocal);
 
             if (endMins > workEndMins + TooLateGraceMinutes)
             {
+                var text = hasDuration
+                    ? $"「{item.Title}」结束预计在 {endLocal:HH:mm}，晚于一般作息（{workEnd:HH:mm}），要不要挪早一点？"
+                    : $"「{item.Title}」排在 {startLocal:HH:mm}，晚于一般作息（{workEnd:HH:mm}），要不要挪早一点？";
                 results.Add(new ScheduleAdvice(
                     ScheduleAdviceKind.TooLate,
-                    $"「{item.Title}」结束预计在 {endLocal:HH:mm}，晚于一般作息，要不要挪早一点？",
+                    text,
                     "挪早一点",
-                    TargetItemId: item.Id));
+                    TargetItemId: item.Id,
+                    RelatedMemoryId: ctx.WorkEndMemoryId));
                 break;
             }
         }
@@ -199,6 +208,22 @@ public static class ScheduleAdvisor
         }
 
         return (todayList, overdueList);
+    }
+
+    private static (DateTimeOffset End, bool HasDuration) GetEffectiveEnd(Item item)
+    {
+        var start = item.StartAt!.Value;
+        if (item.EndAt is { } end && end >= start)
+        {
+            return (end, end > start);
+        }
+
+        var mins = item.DurationMinutes is > 0
+            ? item.DurationMinutes.Value
+            : item.EstimateMinutes is > 0
+                ? item.EstimateMinutes.Value
+                : 0;
+        return mins > 0 ? (start.AddMinutes(mins), true) : (start, false);
     }
 
     private static ScheduleAdvice? FindMemoryMismatch(AiMemory mem, IReadOnlyList<Item> active, DateOnly day)

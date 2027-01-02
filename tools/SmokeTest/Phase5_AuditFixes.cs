@@ -10,6 +10,7 @@ using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Modules.Chat;
 using DayManager.Core.Modules.Plugins;
+using DayManager.Core.Modules.Schedule;
 using DayManager.Core.Modules.Sync;
 using DayManager.Data;
 using DayManager.Data.Common;
@@ -17,6 +18,8 @@ using DayManager.Data.Modules.Plugins;
 using DayManager.Data.Modules.Proactive;
 using DayManager.Data.Modules.Schedule;
 using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
+using DayManager.Data.Modules.Timer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -183,6 +186,96 @@ internal static class Phase5AuditFixes
                 reg.IsEnabled("generate_plugin_draft")
                 && reg.KnownOpsForError().Contains("complete_next_step / delete_item / delete_memory / delete_goal"),
                 null);
+
+            // 8. 瞬时提醒不瞎加 30m、睡前提醒豁免 TooLate、有 duration / 真晚非睡眠触发 TooLate
+            var tzLocal = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2027, 1, 2, 23, 0, 0));
+            var day8 = new DateOnly(2027, 1, 2);
+            var instant2316 = new Item { Title = "给导师发邮件", Shape = ItemShape.Timed, StartAt = new DateTimeOffset(2027, 1, 2, 23, 16, 0, tzLocal) };
+            var sleepReminder = new Item { Title = "提醒准备睡觉", Shape = ItemShape.Timed, StartAt = new DateTimeOffset(2027, 1, 2, 23, 50, 0, tzLocal) };
+            var lateWithDur = new Item { Title = "深夜联调", Shape = ItemShape.Timed, StartAt = new DateTimeOffset(2027, 1, 2, 23, 0, 0, tzLocal), DurationMinutes = 45 };
+            var lateInstant = new Item { Title = "临时开会", Shape = ItemShape.Timed, StartAt = new DateTimeOffset(2027, 1, 2, 23, 50, 0, tzLocal) };
+
+            var a8Instant = ScheduleAdvisor.PickTopSuggestion(new ScheduleAdviceContext(day8, new[] { instant2316 }, Array.Empty<AiMemory>(), WorkEnd: new TimeOnly(23, 0)));
+            var a8Sleep = ScheduleAdvisor.PickTopSuggestion(new ScheduleAdviceContext(day8, new[] { sleepReminder }, Array.Empty<AiMemory>(), WorkEnd: new TimeOnly(23, 0)));
+            var a8Dur = ScheduleAdvisor.PickTopSuggestion(new ScheduleAdviceContext(day8, new[] { lateWithDur }, Array.Empty<AiMemory>(), WorkEnd: new TimeOnly(23, 0)));
+            var a8LateInst = ScheduleAdvisor.PickTopSuggestion(new ScheduleAdviceContext(day8, new[] { lateInstant }, Array.Empty<AiMemory>(), WorkEnd: new TimeOnly(23, 0)));
+            check("AUD-8 瞬时提醒不默认加 30m 且睡前提醒跳过 TooLate；真正过晚仍精准提醒",
+                a8Instant is null && a8Sleep is null
+                && a8Dur is { Kind: ScheduleAdviceKind.TooLate } && a8Dur.Text.Contains("23:45") && a8Dur.Text.Contains("23:00")
+                && a8LateInst is { Kind: ScheduleAdviceKind.TooLate } && a8LateInst.Text.Contains("排在 23:50"),
+                $"inst={a8Instant}, sleep={a8Sleep}, dur={a8Dur}, lateInst={a8LateInst}");
+
+            // 9. RestRoutineRules 优先级：手动 > 有效记忆 > 近 7 天活跃记录中位数(>=3) > 默认，且支持跨午夜
+            var memSleep = new AiMemory { Id = Guid.NewGuid(), Content = "平时12点半睡觉", Category = MemoryCategory.Preference, Lifecycle = MemoryLifecycle.Permanent };
+            var memNeedsConfirm = new AiMemory { Id = Guid.NewGuid(), Content = "平时2点睡觉", Category = MemoryCategory.Preference, Lifecycle = MemoryLifecycle.NeedsConfirm };
+            var sampleList = new List<NightActivitySample>
+            {
+                new(new DateOnly(2026, 12, 29), new DateTimeOffset(2026, 12, 29, 8, 10, 0, tzLocal), new DateTimeOffset(2026, 12, 29, 23, 55, 0, tzLocal)),
+                new(new DateOnly(2026, 12, 30), new DateTimeOffset(2026, 12, 30, 8, 20, 0, tzLocal), new DateTimeOffset(2026, 12, 31, 0, 10, 0, tzLocal)),
+                new(new DateOnly(2026, 12, 31), new DateTimeOffset(2026, 12, 31, 8, 0, 0, tzLocal), new DateTimeOffset(2027, 1, 1, 0, 20, 0, tzLocal)),
+                new(new DateOnly(2027, 1, 1), new DateTimeOffset(2027, 1, 1, 9, 0, 0, tzLocal), new DateTimeOffset(2027, 1, 2, 2, 30, 0, tzLocal))
+            };
+            var rManual = RestRoutineRules.Resolve("09:00", "01:00", new[] { memSleep }, sampleList);
+            var rMemory = RestRoutineRules.Resolve("auto", "auto", new[] { memNeedsConfirm, memSleep }, sampleList);
+            var rUsage = RestRoutineRules.Resolve("auto", "auto", new[] { memNeedsConfirm }, sampleList);
+            var rFallback = RestRoutineRules.Resolve("auto", "auto", Array.Empty<AiMemory>(), sampleList.Take(2).ToList());
+            var lateCross = ScheduleAdvisor.PickTopSuggestion(new ScheduleAdviceContext(day8, new[] { lateInstant }, Array.Empty<AiMemory>(), WorkEnd: new TimeOnly(0, 30)));
+            check("AUD-9 RestRoutineRules 级联推断（手动>有效记忆>7天中位数>默认）与跨午夜判定",
+                rManual.WorkStart == new TimeOnly(9, 0) && rManual.WorkEnd == new TimeOnly(1, 0) && rManual.EndSource == RoutineSourceKind.ManualSetting
+                && rMemory.WorkEnd == new TimeOnly(0, 30) && rMemory.EndSource == RoutineSourceKind.Memory && rMemory.SourceMemoryId == memSleep.Id
+                && rUsage.WorkEnd == new TimeOnly(0, 15) && rUsage.EndSource == RoutineSourceKind.RecentUsage
+                && rFallback.WorkEnd == RestRoutineRules.DefaultWorkEnd && rFallback.EndSource == RoutineSourceKind.Default
+                && lateCross is null
+                && RestRoutineRules.IsWithinWorkHours(new TimeOnly(0, 10), new TimeOnly(8, 0), new TimeOnly(0, 30)),
+                $"manual={rManual.WorkStart}-{rManual.WorkEnd}, mem={rMemory.WorkEnd}({rMemory.EndSource}), usage={rUsage.WorkEnd}, fb={rFallback.EndSource}, lateCross={lateCross}");
+
+            // 10. UsageRepository.GetRecentRoutineSamplesAsync 跨午夜采样
+            var workRepo = new WorkSegmentRepository(factory);
+            var usageRepo = new UsageRepository(factory, workRepo);
+            var sDay = new DateOnly(2026, 12, 31);
+            using (var db = factory.CreateDbContext())
+            {
+                db.UsageSessions.Add(new UsageSession
+                {
+                    Id = Guid.NewGuid(),
+                    Platform = DevicePlatform.Windows,
+                    AppId = "code.exe",
+                    AppName = "VS Code",
+                    StartAt = new DateTimeOffset(2026, 12, 31, 8, 5, 0, tzLocal),
+                    EndAt = new DateTimeOffset(2026, 12, 31, 9, 0, 0, tzLocal),
+                    DurationSeconds = 3300
+                });
+                db.UsageSessions.Add(new UsageSession
+                {
+                    Id = Guid.NewGuid(),
+                    Platform = DevicePlatform.Windows,
+                    AppId = "chrome.exe",
+                    AppName = "Chrome",
+                    StartAt = new DateTimeOffset(2026, 12, 31, 23, 30, 0, tzLocal),
+                    EndAt = new DateTimeOffset(2027, 1, 1, 0, 45, 0, tzLocal),
+                    DurationSeconds = 4500
+                });
+                db.SaveChanges();
+            }
+            var gotSamples = usageRepo.GetRecentRoutineSamplesAsync(new DateOnly(2027, 1, 2), 7).GetAwaiter().GetResult();
+            var sampleDec31 = gotSamples.FirstOrDefault(x => x.NightDay == sDay);
+            check("AUD-10 UsageRepository.GetRecentRoutineSamplesAsync 正确提取跨午夜首末活跃边界",
+                sampleDec31 is not null
+                && sampleDec31.FirstMorningActiveLocal?.LocalDateTime.Hour == 8
+                && sampleDec31.LastNightActiveLocal?.LocalDateTime.Hour == 0
+                && sampleDec31.LastNightActiveLocal?.LocalDateTime.Minute == 45,
+                $"dec31={sampleDec31}");
+
+            // 11. SettingsPage.xaml 含「一般作息」卡且严守禁用 TimePicker / RadioButton 守卫
+            var settingsXamlPath = Path.Combine(AppPaths.ResolveRoot("src"), "DayManager.App", "Modules", "Settings", "SettingsPage.xaml");
+            var settingsXaml = File.Exists(settingsXamlPath) ? File.ReadAllText(settingsXamlPath) : string.Empty;
+            check("AUD-11 SettingsPage.xaml 开放「一般作息」卡且不含 TimePicker / RadioButton",
+                settingsXaml.Contains("Text=\"一般作息\"")
+                && settingsXaml.Contains("WorkStartChoices")
+                && settingsXaml.Contains("WorkEndChoices")
+                && !settingsXaml.Contains("<TimePicker")
+                && !settingsXaml.Contains("RadioButton"),
+                $"len={settingsXaml.Length}");
         }
         finally
         {

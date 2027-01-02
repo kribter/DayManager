@@ -8,6 +8,7 @@ using DayManager.App.Modules.Proactive;
 using DayManager.App.UI.Messages;
 using DayManager.Core.Common;
 using DayManager.Core.Modules.Proactive;
+using DayManager.Core.Modules.Schedule;
 using DayManager.Data.Modules.Settings;
 
 namespace DayManager.App.Modules.Settings;
@@ -316,6 +317,97 @@ public partial class SettingsViewModel
         }
     }
 
+    // ==================== 一般作息（起止时间 + 自动推断） ====================
+
+    private static readonly (string Label, string Value)[] WorkStartOptionDefs =
+    [
+        ("自动推断", RestRoutineRules.AutoPolicyValue),
+        ("07:00", "07:00"),
+        ("08:00", "08:00"),
+        ("09:00", "09:00"),
+        ("10:00", "10:00"),
+        ("11:00", "11:00")
+    ];
+
+    private static readonly (string Label, string Value)[] WorkEndOptionDefs =
+    [
+        ("自动推断", RestRoutineRules.AutoPolicyValue),
+        ("22:00", "22:00"),
+        ("22:30", "22:30"),
+        ("23:00", "23:00"),
+        ("23:30", "23:30"),
+        ("00:00", "00:00"),
+        ("00:30", "00:30"),
+        ("01:00", "01:00"),
+        ("01:30", "01:30"),
+        ("02:00", "02:00")
+    ];
+
+    [ObservableProperty]
+    public partial string WorkRoutineSummaryText { get; set; } = "当前生效：08:00 – 23:00（自动推断 · 正在读取）";
+
+    public System.Collections.ObjectModel.ObservableCollection<ChipChoice> WorkStartChoices { get; } = new();
+
+    public System.Collections.ObjectModel.ObservableCollection<ChipChoice> WorkEndChoices { get; } = new();
+
+    [RelayCommand]
+    private async Task SetWorkStartChoiceAsync(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var clean = value.Trim();
+        await SavePolicyAsync(PolicyKeys.WorkHoursStart, clean, "用户在设置里改了「一般作息开始时间」");
+        await RefreshWorkRoutineAsync();
+        WeakReferenceMessenger.Default.Send(new DayBoundaryChangedMessage());
+    }
+
+    [RelayCommand]
+    private async Task SetWorkEndChoiceAsync(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var clean = value.Trim();
+        await SavePolicyAsync(PolicyKeys.WorkHoursEnd, clean, "用户在设置里改了「一般作息结束时间」");
+        await RefreshWorkRoutineAsync();
+        WeakReferenceMessenger.Default.Send(new DayBoundaryChangedMessage());
+    }
+
+    private async Task RefreshWorkRoutineAsync()
+    {
+        try
+        {
+            var rawStart = await _policy.GetRawAsync(PolicyKeys.WorkHoursStart);
+            var rawEnd = await _policy.GetRawAsync(PolicyKeys.WorkHoursEnd);
+
+            var selectedStart = RestRoutineRules.IsAutoOrUnset(rawStart) ? RestRoutineRules.AutoPolicyValue : rawStart!.Trim();
+            var selectedEnd = RestRoutineRules.IsAutoOrUnset(rawEnd) ? RestRoutineRules.AutoPolicyValue : rawEnd!.Trim();
+
+            WorkStartChoices.Clear();
+            foreach (var (label, val) in WorkStartOptionDefs)
+            {
+                WorkStartChoices.Add(new ChipChoice(label, val) { IsPicked = string.Equals(val, selectedStart, StringComparison.OrdinalIgnoreCase) });
+            }
+
+            WorkEndChoices.Clear();
+            foreach (var (label, val) in WorkEndOptionDefs)
+            {
+                WorkEndChoices.Add(new ChipChoice(label, val) { IsPicked = string.Equals(val, selectedEnd, StringComparison.OrdinalIgnoreCase) });
+            }
+
+            var memories = _memories is not null ? await _memories.GetAllAsync() : null;
+            List<NightActivitySample>? samples = null;
+            if (_usage is not null && (RestRoutineRules.IsAutoOrUnset(rawStart) || RestRoutineRules.IsAutoOrUnset(rawEnd)))
+            {
+                samples = await _usage.GetRecentRoutineSamplesAsync(_clock.Today, 7);
+            }
+
+            var resolved = RestRoutineRules.Resolve(rawStart, rawEnd, memories, samples);
+            WorkRoutineSummaryText = resolved.SummaryText;
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("读取一般作息", ex);
+        }
+    }
+
     // ==================== 娱乐超时提醒的其余部分 ====================
 
     private bool _suppressPolicySave;
@@ -533,6 +625,7 @@ public partial class SettingsViewModel
 
         // 容量卡的状态跟着策略库走（在单独的分部文件里）。
         await LoadCapacityAsync();
+        await RefreshWorkRoutineAsync();
     }
 
     private static Page? CurrentPage =>
