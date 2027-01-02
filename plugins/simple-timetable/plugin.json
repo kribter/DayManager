@@ -1,0 +1,20 @@
+{
+  "id": "simple-timetable",
+  "name": "极简课表",
+  "version": "1.0.0",
+  "tier": "L2",
+  "runtime": "cli",
+  "run_location": "local",
+  "ui": {
+    "entry": "ui/index.html",
+    "nav_title": "极简课表",
+    "icon": "📅"
+  },
+  "permissions": {
+    "network_domains": [],
+    "core_data_read": ["items", "memories"],
+    "core_data_write": [],
+    "requires_credentials": []
+  },
+  "tools": []
+}

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>极简课表 · DayManager L2 扩展</title>
+  <style>
+    :root { --accent: #365FD2; --bg: #FFFFFF; --card: #F8FAFC; --ink: #111827; --muted: #6B7280; }
+    body { margin: 0; padding: 20px; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 20px; }
+    .badge { font-size: 12px; color: var(--accent); background: #EDF3FF; padding: 4px 10px; border-radius: 999px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .card { background: var(--card); border-radius: 12px; padding: 14px; border-left: 3px solid var(--accent); }
+    .card-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+    .card-meta { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📅 极简课表（L2 独立模块示例）</h1>
+    <span class="badge" id="statusBadge">正在通过 JSON-RPC Bridge 读取今日日程…</span>
+  </header>
+  <div class="grid" id="list"></div>
+
+  <script>
+    async function boot() {
+      const badge = document.getElementById('statusBadge');
+      const list = document.getElementById('list');
+      if (!window.dayManager || typeof window.dayManager.call !== 'function') {
+        badge.textContent = '本地静态预览（未连接宿主 Bridge）';
+        return;
+      }
+      try {
+        const theme = await window.dayManager.call('theme.current', {});
+        if (theme && theme.primaryColor) {
+          document.documentElement.style.setProperty('--accent', theme.primaryColor);
+        }
+        const data = await window.dayManager.call('items.list', {});
+        const items = (data && data.items) || [];
+        badge.textContent = `已同步 ${items.length} 条今日安排（只读）`;
+        list.textContent = '';
+        if (items.length === 0) {
+          const card = document.createElement('div');
+          card.className = 'card';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'card-title';
+          titleEl.textContent = '今天暂无已排课程或日程';
+          const metaEl = document.createElement('div');
+          metaEl.className = 'card-meta';
+          metaEl.textContent = '可回到主日程页添加，这里会自动只读同步。';
+          card.appendChild(titleEl);
+          card.appendChild(metaEl);
+          list.appendChild(card);
+        } else {
+          for (const i of items) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const titleEl = document.createElement('div');
+            titleEl.className = 'card-title';
+            titleEl.textContent = i.title || '';
+            const metaEl = document.createElement('div');
+            metaEl.className = 'card-meta';
+            metaEl.textContent = `${i.timePeriod || ''} · ${i.status || ''}`;
+            card.appendChild(titleEl);
+            card.appendChild(metaEl);
+            list.appendChild(card);
+          }
+        }
+      } catch (err) {
+        badge.textContent = '读取失败：' + (err && err.message ? err.message : err);
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>

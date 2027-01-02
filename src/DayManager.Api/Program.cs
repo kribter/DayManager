@@ -9,9 +9,11 @@ using Microsoft.Extensions.Options;
 using DayManager.Api.Modules.Chat;
 using DayManager.Api.Modules.Goals;
 using DayManager.Api.Modules.Memory;
+using DayManager.Api.Modules.Plugins;
 using DayManager.Api.Modules.Proactive;
 using DayManager.Api.Modules.Profile;
 using DayManager.Api.Modules.Schedule;
+using DayManager.Api.Modules.Sync;
 using DayManager.Core.Common;
 using DayManager.Core.Modules.Chat;
 using DayManager.Data.Common;
@@ -133,6 +135,16 @@ builder.Services.AddSingleton<DayManager.Api.Modules.Schedule.TitleTidyService>(
 // AgentService 的 schema / 已知工具清单 / AgentPromptBuilder 都读它这一份。
 builder.Services.AddSingleton(_ => DayManager.Core.Modules.Chat.ToolRegistry.CreateCore());
 
+// Phase 2 · P2-1 / P2-2：开放扩展热加载宿主、独立加密凭据区、状态仓储与 0-token 预检钩子
+builder.Services.AddSingleton<DayManager.Data.Modules.Plugins.PluginCredentialStore>();
+builder.Services.AddSingleton<DayManager.Data.Modules.Plugins.PluginStateStore>();
+builder.Services.AddSingleton<PluginHostService>();
+builder.Services.AddSingleton<L2BridgeDispatcher>();
+builder.Services.AddSingleton<PluginDraftService>();
+builder.Services.AddSingleton<PluginPrecheckHook>();
+builder.Services.AddSingleton<DayManager.Core.Modules.Proactive.IWakeupPrecheckHook>(
+    sp => sp.GetRequiredService<PluginPrecheckHook>());
+
 // AI 的承诺账：说"我记着"就落一条，到期兑现、过期交代。
 builder.Services.AddSingleton<DayManager.Data.Modules.Proactive.PromiseRepository>();
 builder.Services.AddSingleton<DayManager.Data.Modules.Achievements.AchievementRepository>();
@@ -141,11 +153,14 @@ builder.Services.AddSingleton<DayManager.Data.Modules.Proactive.RuleRepository>(
 // 自定义人设（以及其它设置项）存在这张表里（设置页改，后端读）。
 builder.Services.AddSingleton<DayManager.Data.Modules.Settings.PolicyRepository>();
 builder.Services.AddSingleton<DayManager.Data.Modules.Settings.UserAccountRepository>();
+builder.Services.AddSingleton<DayManager.Core.Modules.Settings.AuthRateLimiter>();
+builder.Services.AddSingleton<SyncGatewayService>();
 
 // AI 主动开口：它要自己读今天排了什么、做了多少、娱乐多久、昨天聊过什么。
 builder.Services.AddSingleton<ProactiveService>();
 builder.Services.AddSingleton<DayManager.Api.Modules.Proactive.WakeupPipeline>();
 builder.Services.AddSingleton<DayManager.Api.Modules.Proactive.SundayReviewService>();
+builder.Services.AddHostedService<DayManager.Api.Modules.Proactive.CloudProactiveHostedService>();
 
 // 画像：主动开口和对话页都要读它，所以注册成单例让两边共用一次计算结果。
 // 数据装配在共享层（时间页也用同一份），这里只注册。
@@ -244,6 +259,13 @@ using (var scope = app.Services.CreateScope())
 // 宁可让人在启动时看到一句"请先配置 Auth:Token"，
 // 也不要让日程数据在无人察觉的情况下裸奔。
 // ------------------------------------------------------------------
+// 反向代理（Caddy / Nginx）透传真实客户端 IP，确保 AuthRateLimiter 按真实 IP 限流而非封禁反代
+app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                     | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
+
 app.Use(async (context, next) =>
 {
     // 健康检查与注册/登录放行
@@ -272,6 +294,15 @@ app.Use(async (context, next) =>
         {
             await next();
         }
+        return;
+    }
+
+    // 公网模式（DAYMANAGER_PUBLIC_MODE=true）强制要求 Bearer Token，拒绝未认证请求返回 401
+    var publicMode = string.Equals(Environment.GetEnvironmentVariable("DAYMANAGER_PUBLIC_MODE"), "true", StringComparison.OrdinalIgnoreCase);
+    if (publicMode)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsync("公网模式需要有效的 Authorization: Bearer <token>", context.RequestAborted);
         return;
     }
 
@@ -315,6 +346,15 @@ app.MapItemEndpoints();
 app.MapUndoEndpoints();
 app.MapMemoryEndpoints();
 app.MapCompanionEndpoints();
+app.MapPluginEndpoints();
+app.MapSyncEndpoints();
+
+// Phase 2：启动时热扫描一次 plugins/ 目录，使已启用扩展对 Agent 立即可见
+using (var pluginScope = app.Services.CreateScope())
+{
+    var pluginHost = pluginScope.ServiceProvider.GetRequiredService<PluginHostService>();
+    await pluginHost.ReloadAsync();
+}
 
 app.Run();
 

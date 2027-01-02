@@ -56,6 +56,9 @@ public sealed class ChatRequest
     /// 后端不写盘、不打日志、不出现在任何响应里。
     /// </summary>
     public AiOverride? Ai { get; set; }
+
+    /// <summary>Phase 4 · P4-4：双模型路由角色（"fast" 日常快模型 | "reasoning" 强推理模型）。</summary>
+    public string? ModelRole { get; set; }
 }
 
 /// <summary>

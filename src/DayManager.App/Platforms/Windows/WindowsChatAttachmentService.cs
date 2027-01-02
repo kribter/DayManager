@@ -6,7 +6,7 @@ using Windows.Storage.Streams;
 using DayManager.App.Infrastructure;
 using DayManager.App.Modules.Chat;
 
-namespace DayManager.App.Services;
+namespace DayManager.App.Platforms.Windows;
 
 /// <summary>
 /// 对话「+」的 Windows 实现：剪贴板 / 系统截图 → PNG 字节（2026-12-14，第二版：直接传图）。
@@ -112,7 +112,7 @@ public sealed class WindowsChatAttachmentService : IChatAttachmentService
         {
             try
             {
-                var content = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+                var content = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
 
                 if (content.Contains(StandardDataFormats.Bitmap))
                 {
@@ -126,7 +126,7 @@ public sealed class WindowsChatAttachmentService : IChatAttachmentService
                 if (content.Contains(StandardDataFormats.StorageItems))
                 {
                     var items = await content.GetStorageItemsAsync();
-                    var file = items.OfType<Windows.Storage.StorageFile>().FirstOrDefault(f =>
+                    var file = items.OfType<global::Windows.Storage.StorageFile>().FirstOrDefault(f =>
                         ImageMimes.ContainsKey(Path.GetExtension(f.Name)));
 
                     if (file is not null)

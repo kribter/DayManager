@@ -41,6 +41,99 @@ public partial class ChatViewModel
         FocusOverflowText = layout.OverflowText;
     }
 
+    /// <summary>从本地运行中/暂停任务自动汇总断点接力卡并刷新顶部焦点条。</summary>
+    public async Task RefreshFocusBarAsync()
+    {
+        var raw = new List<FocusCardItem>();
+        try
+        {
+            if (_items is not null)
+            {
+                var dayItems = await _items.GetDayListAsync(_clock.Today, _clock.StartHour);
+                var pausedOrActive = dayItems.FirstOrDefault(i => i.RunningSince is not null || i.Status == DayManager.Core.Enums.ItemStatus.InProgress);
+                if (pausedOrActive is not null)
+                {
+                    raw.Add(new FocusCardItem(
+                        Id: $"resume:{pausedOrActive.Id}",
+                        Kind: pausedOrActive.RunningSince is not null ? FocusCardKind.RunningTimer : FocusCardKind.BreakpointRelay,
+                        Title: pausedOrActive.Title,
+                        Subtitle: pausedOrActive.RunningSince is not null ? "正在计时中" : "暂停在这里，要不要接着做 10 分钟？",
+                        PrimaryActionText: pausedOrActive.RunningSince is not null ? "打开日程" : "继续",
+                        SecondaryActionText: "先收起",
+                        RelatedItemId: pausedOrActive.Id,
+                        StoppedAt: pausedOrActive.RunningSince is null ? pausedOrActive.UpdatedAt : null));
+                }
+            }
+        }
+        catch
+        {
+            // 焦点条刷新失败不影响主对话
+        }
+
+        UpdateFocusBar(raw);
+    }
+
+    [RelayCommand]
+    private async Task ExecuteFocusPrimaryAsync(FocusCardItem? card)
+    {
+        if (card is null) return;
+        if (card.Id.StartsWith("resume:", StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(card.Id["resume:".Length..], out var itemId)
+            && _items is not null)
+        {
+            await _items.EnsureCountingAsync(itemId);
+            WeakReferenceMessenger.Default.Send(new DayManager.App.UI.Messages.ItemsChangedMessage());
+            AppShell.OpenSchedule();
+        }
+        else if (card.Kind == FocusCardKind.AlertOrProposal)
+        {
+            if (Shell.Current is AppShell shell)
+            {
+                await shell.GoToAsync("//PluginsPage");
+            }
+        }
+
+        FocusCards.Remove(card);
+        HasFocusBar = FocusCards.Count > 0;
+    }
+
+    [RelayCommand]
+    private void ExecuteFocusSecondary(FocusCardItem? card)
+    {
+        if (card is null) return;
+        FocusCards.Remove(card);
+        HasFocusBar = FocusCards.Count > 0;
+    }
+
+    [RelayCommand]
+    private async Task TriggerCardActionAsync(DayManager.Core.Modules.Plugins.DeclarativeCardAction? action)
+    {
+        if (action is null) return;
+        var kind = (action.ActionType ?? "send_prompt").Trim().ToLowerInvariant();
+        if (kind == "send_prompt" && !string.IsNullOrWhiteSpace(action.Payload))
+        {
+            InputText = action.Payload;
+            await SendAsync();
+        }
+        else if (kind == "open_subpage" && string.Equals(action.Payload, "plugins", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Shell.Current is not null)
+            {
+                await Shell.Current.GoToAsync("//PluginsPage");
+            }
+        }
+        else if (kind == "open_url" && !string.IsNullOrWhiteSpace(action.Payload)
+                 && Uri.TryCreate(action.Payload, UriKind.Absolute, out var uri)
+                 && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            var page = Application.Current?.Windows.FirstOrDefault()?.Page;
+            if (page is not null && await page.DisplayAlertAsync("打开外部链接？", uri.ToString(), "打开", "取消"))
+            {
+                await Launcher.Default.OpenAsync(uri);
+            }
+        }
+    }
+
     // ================= Day 1 冷启动示范短句（发完第一句永久消失） =================
 
     public IReadOnlyList<string> ColdStartPrompts { get; } = new[]
@@ -157,22 +250,33 @@ public partial class ChatViewModel
         foreach (var draft in chosen)
         {
             var title = draft.Title.Trim();
+            DateOnly? parsedDay = DateOnly.TryParse(draft.DateText?.Trim(), out var dVal) ? dVal : null;
+            TimeSpan? parsedTime = TimeSpan.TryParse(draft.TimeText?.Trim(), out var tVal) ? tVal : null;
+            var targetDay = parsedDay ?? today;
+
             if (draft.ConvertToPromise)
             {
+                DateTimeOffset dueAt = DateTimeOffset.Now.AddHours(2);
+                if (parsedDay is not null)
+                {
+                    var localDt = parsedDay.Value.ToDateTime(TimeOnly.FromTimeSpan(parsedTime ?? new TimeSpan(9, 0, 0)));
+                    dueAt = new DateTimeOffset(localDt, TimeZoneInfo.Local.GetUtcOffset(localDt));
+                }
+
                 var p = await _promises.AddStructuredPromiseAsync(
                     content: title,
                     triggerRule: string.IsNullOrWhiteSpace(draft.DateText) ? "到期前提醒" : $"{draft.DateText} {draft.TimeText}".Trim(),
                     actionRule: $"提醒你：{title}",
                     boundaryRule: "勿扰期间顺延",
                     urgency: PromiseUrgency.Weak,
-                    dueAt: DateTimeOffset.Now.AddHours(2));
+                    dueAt: dueAt);
                 createdTitles.Add($"[约定] {p.Content}");
                 logEntries.Add(new DayManager.Data.Common.ActionLogRepository.ActionEntry(
                     ActionType.Create, p.Id, null, System.Text.Json.JsonSerializer.Serialize(new { p.Content }), "promises"));
             }
             else if (_items is not null)
             {
-                var created = await _items.AddToDayAsync(title, today);
+                var created = await _items.AddToDayAsync(title, targetDay, parsedTime);
                 createdTitles.Add(created.Title);
                 logEntries.Add(new DayManager.Data.Common.ActionLogRepository.ActionEntry(
                     ActionType.Create, created.Id, null, System.Text.Json.JsonSerializer.Serialize(new { created.Title }), "items"));

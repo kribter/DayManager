@@ -401,6 +401,9 @@ public sealed class AgentResult
     /// <summary>猜他下一句会说什么，界面上做成输入框上方的一排快捷回复。</summary>
     public List<string>? Suggestions { get; set; }
 
+    /// <summary>Phase 4 · P4-1：随本轮回复下发的声明式 JSON 交互卡片（纯原生渲染，零脚本注入）。</summary>
+    public List<DayManager.Core.Modules.Plugins.DeclarativeCardPayload>? Cards { get; set; }
+
     /// <summary>有没有真的改动数据。</summary>
     public bool Changed => Outcomes.Count > 0;
 

@@ -36,24 +36,19 @@ public partial class ItemTools
         var hasTime = !string.IsNullOrWhiteSpace(action.Time);
         var hasRepeat = !string.IsNullOrWhiteSpace(action.Repeat);
 
-        // 【锚点】
-        // dueDate 是「只有截止日的事」（中间哪天做都行，不算今天该做完），可再带 time = 当天几点截止；
-        // date 是「安排在某一天做」；time 是「到点开始」，要配合某一天。
-        // date 和 dueDate 同时给 = 没分清两种形态，报错比猜一个更不容易写坏数据。
-        // （2026-12-20 第二刀起 dueDate + time 合法：DueAt = 那天那个时刻。）
-        if (hasDate && hasDueDate)
-        {
-            return (Fail(op, "date 和 dueDate 只能给一个，别同时给。"), null);
-        }
+        // 【Phase 1.5 · W2 三类时间分离】
+        // 允许同时传 date + dueDate：表示「排在 date 这天动手（可带开始时刻/本次投入），截止于 dueDate」。
+        // 只传 dueDate = 只有截止日（常驻带）；只传 date = 安排在某天。
+        var isScheduledWithDeadline = hasDate && hasDueDate;
 
-        // 只有截止日的事不进每天实例链，设重复没有意义，形态也冲突——明确报错。
-        if (hasDueDate && hasRepeat)
+        // 只有截止日（无排期日）的事不进每天实例链，设重复没有意义，形态也冲突——明确报错。
+        if (!isScheduledWithDeadline && hasDueDate && hasRepeat)
         {
             return (Fail(op, "只有截止日的事不能同时设重复。"), null);
         }
 
-        // 不判成败的待遇只对普通待办有意义；截止日的事本来就不算今天该做完。
-        if (hasDueDate && action.NoVerdict == true)
+        // 不判成败的待遇只对普通待办有意义；纯截止日的事本来就不算今天该做完。
+        if (!isScheduledWithDeadline && hasDueDate && action.NoVerdict == true)
         {
             return (Fail(op, "只有截止日的事不能设不判成败。"), null);
         }
@@ -120,7 +115,7 @@ public partial class ItemTools
         //   date / time → 定日 / 定点（正经待办，可再叠重复与不判成败）
         // 旧的项目 / 阶段字段在这一刀一律忽略，不建项目 / 容器 / 父任务层级。
         Item created;
-        if (dueDay is not null)
+        if (dueDay is not null && !isScheduledWithDeadline)
         {
             created = await _items.AddDeadlineAsync(title, dueDay.Value, ct);
             if (time is not null)
@@ -137,12 +132,16 @@ public partial class ItemTools
                 rrule: rrule);
         }
 
-        // 【落库后补字段：备注 / 预计 / 第一步 / 优先级】
-        // AddToDayAsync 和 AddDeadlineAsync 只负责标题、日期和形态；其余字段统一在这里补，
-        // 两条路径都能写（截止日的事同样可以有备注、估时、第一步、优先级）。
+        // 【落库后补字段：备注 / 预计 / 本次投入 / 截止日 / 第一步 / 优先级】
         await using (var db = await _dbFactory.CreateDbContextAsync(ct))
         {
             var entity = await db.Items.FirstAsync(x => x.Id == created.Id, ct);
+
+            if (isScheduledWithDeadline && dueDay is not null)
+            {
+                var dueLocal = dueDay.Value.ToDateTime(new TimeOnly(23, 59, 59));
+                entity.DueAt = new DateTimeOffset(dueLocal, TimeZoneInfo.Local.GetUtcOffset(dueLocal));
+            }
 
             if (action.Notes is not null)
             {
@@ -152,10 +151,16 @@ public partial class ItemTools
                     : notes.Length > MaxNotesLength ? notes[..MaxNotesLength] : notes;
             }
 
-            // 预计时长：>0 才写；0 / 负数 / 不给都不写（新建默认就是 null）。
+            // 预计总用时：>0 才写；0 / 负数 / 不给都不写。
             if (action.EstimateMinutes is > 0)
             {
                 entity.EstimateMinutes = action.EstimateMinutes;
+            }
+
+            // 本次投入分钟数（与总预计 EstimateMinutes、截止日 DueAt 分离；只知开始不瞎填 EndAt）
+            if (action.SessionMinutes is > 0)
+            {
+                entity.DurationMinutes = action.SessionMinutes;
             }
 
             if (action.MinimalStep is not null)
@@ -196,7 +201,7 @@ public partial class ItemTools
         // DateTime 的 hh 才是 12 小时制），写大写 HH 会直接抛 FormatException。
         // 前面还要留一个空格——贴着日期写成 "10-3015:00" 看不出来那是几点。
         string what;
-        if (dueDay is not null)
+        if (dueDay is not null && !isScheduledWithDeadline)
         {
             what = $"{dueDay.Value:MM-dd}"
                    + (time is null ? string.Empty : " " + time.Value.ToString(@"hh\:mm"))
@@ -206,6 +211,7 @@ public partial class ItemTools
         {
             what = $"加到 {day:MM-dd}"
                    + (time is null ? string.Empty : " " + time.Value.ToString(@"hh\:mm"))
+                   + (isScheduledWithDeadline && dueDay is not null ? $"（截止 {dueDay.Value:MM-dd}）" : string.Empty)
                    + (rrule is null ? string.Empty : $"（{RepeatLabel(rrule)}）")
                    + (action.NoVerdict == true ? "（不判成败）" : string.Empty);
         }

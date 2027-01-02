@@ -41,6 +41,9 @@ public static class PolicyKeys
     /// </summary>
     public const string AppTheme = "app.theme";
 
+    /// <summary>Phase 2 · P2-4：当前启用的 L3 外观主题包 id（空 = 默认主题）。</summary>
+    public const string ActiveThemePack = "app.theme_pack";
+
     /// <summary>
     /// 他自己写的一句话人设（可空）。比如"像个一起熬夜的朋友，别叫我加油"。
     ///

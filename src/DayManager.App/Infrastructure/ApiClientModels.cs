@@ -47,6 +47,9 @@ public sealed class ChatRequestDto
 
     /// <summary>本次请求自带的密钥 / 接口地址 / 模型。没填就是 null，服务端用它自己那份。</summary>
     public object? Ai { get; set; }
+
+    /// <summary>可选：fast / reasoning。</summary>
+    public string? ModelRole { get; set; }
 }
 
 public sealed class ChatMessageDto
@@ -77,6 +80,9 @@ public sealed class AgentTurn
 
     /// <summary>它猜你下一句会说什么。点一下就能发出去，省掉组织一句话。</summary>
     public List<string>? Suggestions { get; set; }
+
+    /// <summary>Phase 4 · P4-1：随回复下发的声明式 JSON 卡片（纯原生渲染）。</summary>
+    public List<DayManager.Core.Modules.Plugins.DeclarativeCardPayload>? Cards { get; set; }
 
     public bool Ok => Success && string.IsNullOrEmpty(Error);
 

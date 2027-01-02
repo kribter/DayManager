@@ -228,7 +228,7 @@ public class PromiseRepository
         return silenced;
     }
 
-    /// <summary>WP2：记录已触发并重置报错计数。</summary>
+    /// <summary>WP2：记录已触发并重置报错计数；一次性约定触发后自动结案，周期约定自动推进下次 DueAt。</summary>
     public async Task MarkTriggeredAsync(Guid id, DateTimeOffset now, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
@@ -236,6 +236,24 @@ public class PromiseRepository
         if (row is null) return;
         row.LastTriggeredAt = now;
         row.ConsecutiveErrors = 0;
+
+        if (!row.IsRecurring)
+        {
+            row.Status = PromiseStatus.Done;
+        }
+        else if (row.DueAt is { } due)
+        {
+            var isWeekly = (row.ScheduleExpr ?? string.Empty).Contains("weekly", StringComparison.OrdinalIgnoreCase);
+            var step = isWeekly ? TimeSpan.FromDays(7) : TimeSpan.FromDays(1);
+            var next = due;
+            while (next <= now)
+            {
+                next += step;
+            }
+
+            row.DueAt = next;
+        }
+
         await db.SaveChangesAsync(ct);
     }
 

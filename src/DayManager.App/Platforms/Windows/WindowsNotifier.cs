@@ -1,5 +1,4 @@
 ﻿using System.Runtime.InteropServices;
-using DayManager.App.Services;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 using DayManager.App.Infrastructure;

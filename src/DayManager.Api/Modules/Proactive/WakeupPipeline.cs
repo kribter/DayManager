@@ -50,8 +50,8 @@ public sealed class WakeupPipeline
     private readonly IEnumerable<IWakeupPrecheckHook> _precheckHooks;
     private readonly ILogger<WakeupPipeline> _logger;
 
-    /// <summary>进程内已处理过的 fact_key 去重集合。</summary>
-    private readonly HashSet<string> _seenFactKeys = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>进程内已处理过的 fact_key 去重集合（线程安全，定期清理过期项）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _seenFactKeys = new(StringComparer.OrdinalIgnoreCase);
 
     public WakeupPipeline(
         PromiseRepository promises,
@@ -69,6 +69,41 @@ public sealed class WakeupPipeline
         _proxy = proxy;
         _precheckHooks = precheckHooks;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Phase 2 · P2-2：先以 0 token 运行全部已注册的 IWakeupPrecheckHook，
+    /// 无变化直接静默返回（0 次模型调用），有新增变化才喂给 ProcessBatchAsync 唤醒薄上下文模型。
+    /// </summary>
+    public async Task<WakeupRunResult> RunPrecheckHooksAsync(
+        DateTimeOffset now,
+        AiOverride? ai = null,
+        Func<string, CancellationToken, Task<string?>>? customModelInvoker = null,
+        CancellationToken ct = default)
+    {
+        var collected = new List<WakeupCandidate>();
+        foreach (var hook in _precheckHooks)
+        {
+            try
+            {
+                var found = await hook.CheckAsync(now, ct);
+                if (found.Count > 0)
+                {
+                    collected.AddRange(found);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "IWakeupPrecheckHook 执行异常：{HookId}", hook.HookId);
+            }
+        }
+
+        if (collected.Count == 0)
+        {
+            return new WakeupRunResult("silent", string.Empty, null, false, false, false);
+        }
+
+        return await ProcessBatchAsync(collected, now, ai: ai, customModelInvoker: customModelInvoker, ct: ct);
     }
 
     /// <summary>
@@ -101,9 +136,10 @@ public sealed class WakeupPipeline
         var dailyCount = await _policy.GetIntAsync(todayKey, 0, ct);
         var dailyLimit = await _policy.GetIntAsync(PolicyKeys.WakeupDailyLimit, WakeupRules.DefaultDailyAutoCallLimit, ct);
 
+        var seenSnapshot = new HashSet<string>(_seenFactKeys.Keys, StringComparer.OrdinalIgnoreCase);
         var gateCtx = new WakeupGateContext(
             now, allPaused, dndUntil, dailyCount, dailyLimit,
-            lastUserMessageAt, isUserTyping, _seenFactKeys);
+            lastUserMessageAt, isUserTyping, seenSnapshot);
 
         // 先检查是否已有勿扰期间攒下的队列且勿扰刚刚结束 → 立刻合并补发 1 条
         if (dndUntil is null || now >= dndUntil.Value)
@@ -365,12 +401,24 @@ public sealed class WakeupPipeline
         {
             if (!string.IsNullOrWhiteSpace(c.FactKey))
             {
-                _seenFactKeys.Add(c.FactKey);
+                _seenFactKeys[c.FactKey] = now;
             }
 
             if (c.PromiseId is { } pid)
             {
                 await _promises.MarkTriggeredAsync(pid, now, ct);
+            }
+        }
+
+        if (_seenFactKeys.Count > 2000)
+        {
+            var cutoff = now.AddHours(-48);
+            foreach (var kv in _seenFactKeys)
+            {
+                if (kv.Value < cutoff)
+                {
+                    _seenFactKeys.TryRemove(kv.Key, out _);
+                }
             }
         }
 

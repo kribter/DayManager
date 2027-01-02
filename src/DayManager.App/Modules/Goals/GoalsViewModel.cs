@@ -38,6 +38,7 @@ public partial class GoalsViewModel : ObservableObject
     private readonly IItemStore _items;
     private readonly ItemRepository _itemRepo;
     private readonly DayClock _clock;
+    private readonly DayManager.Data.Modules.Achievements.AchievementRepository? _achievements;
 
     /// <summary>LoadAsync 串行化：切页 + 消息 + 动作回调可能同时触发重载，不能让旧的查询结果盖掉新的。</summary>
     private readonly SemaphoreSlim _loadGate = new(1, 1);
@@ -45,12 +46,14 @@ public partial class GoalsViewModel : ObservableObject
     /// <summary>哪些目标的「已走过」是展开的（重建卡片时恢复；否则点一次折叠再一操作又收回去了）。</summary>
     private readonly HashSet<Guid> _walkedExpanded = new();
 
-    public GoalsViewModel(GoalRepository goals, IItemStore items, ItemRepository itemRepo, DayClock clock)
+    public GoalsViewModel(GoalRepository goals, IItemStore items, ItemRepository itemRepo, DayClock clock,
+        DayManager.Data.Modules.Achievements.AchievementRepository? achievements = null)
     {
         _goals = goals;
         _items = items;
         _itemRepo = itemRepo;
         _clock = clock;
+        _achievements = achievements;
 
         // AI 在对话里改了目标 / 路标 / 下一段 / 排了日程 → 这一页立刻跟着变（理由见类注释）。
         WeakReferenceMessenger.Default.Register<ItemsChangedMessage>(this, (_, _) => _ = LoadAsync());
@@ -493,6 +496,22 @@ public partial class GoalsViewModel : ObservableObject
             }
 
             await _goals.SetStatusAsync(card.Id, ProjectStatus.Achieved);
+            if (_achievements is not null)
+            {
+                var addFootprint = await page.DisplayAlertAsync(
+                    "目标已达成",
+                    $"要把「{card.Name}」记入足迹吗？",
+                    "记入足迹",
+                    "先不用");
+                if (addFootprint)
+                {
+                    await _achievements.AddAsync(
+                        $"达成目标：{card.Name}",
+                        source: AchievementSource.User,
+                        category: AchievementCategory.DoneThing);
+                }
+            }
+
             IsAchievedExpanded = true;
             await LoadAsync();
         }

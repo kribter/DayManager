@@ -59,6 +59,31 @@ public partial class ChatViewModel
             }
         }
 
+        // Phase 1.5 · W1.4：多模态截图碎片确认卡——先判断是否为群通知/课程/DDL 清单：
+        // 若是日程通知 → 弹可编辑批量确认卡；若为报错截图/普通图且没打字 → 正常按多模态问答回复，不硬当拆任务。
+        if (image is not null && (string.IsNullOrEmpty(text) || text.Contains("通知") || text.Contains("安排") || text.Contains("日程") || text.Contains("清单")))
+        {
+            var ready = await _guard.EnsureAsync();
+            if (ready.Ok)
+            {
+                var (isNotice, drafts) = await _api.ExtractImageFragmentsAsync(image.Bytes, image.MimeType);
+                if (isNotice && drafts.Count > 0)
+                {
+                    FragmentDrafts.Clear();
+                    foreach (var d in drafts) FragmentDrafts.Add(d);
+                    IsFragmentSheetOpen = true;
+                    InputText = string.Empty;
+                    RemovePendingImage();
+                    return;
+                }
+
+                if (string.IsNullOrEmpty(text))
+                {
+                    text = "请帮我看看这张图片的内容并直接解答（如果不是日程或待办通知，无需拆任务）。";
+                }
+            }
+        }
+
         // 没打字只发图：默认问"看看图、把里面要做的事拆成任务"；打了字就照他说的办。
         var prompt = string.IsNullOrEmpty(text) ? DefaultImagePrompt : text;
 

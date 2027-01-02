@@ -1,7 +1,4 @@
-﻿#if WINDOWS
-using DayManager.App.Services;
-#endif
-using DayManager.Data;
+﻿using DayManager.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,6 +6,7 @@ using DayManager.App.Infrastructure;
 using DayManager.App.Modules.Proactive;
 using DayManager.App.Modules.Profile;
 using DayManager.App.Modules.Schedule;
+using DayManager.App.Modules.Sync;
 using DayManager.App.Modules.Time;
 using DayManager.App.Modules.Timer;
 using DayManager.Core.Common;
@@ -116,6 +114,18 @@ public static partial class MauiProgram
 		catch (Exception ex)
 		{
 			CrashLogger.Write("生活搭子后台闭环启动失败", ex);
+		}
+	}
+
+	private static void StartCloudSync(IServiceProvider services)
+	{
+		try
+		{
+			services.GetRequiredService<CloudSyncService>().StartBackgroundLoop();
+		}
+		catch (Exception ex)
+		{
+			CrashLogger.Write("云端自动增量同步启动失败", ex);
 		}
 	}
 

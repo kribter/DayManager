@@ -1,5 +1,4 @@
 ﻿using System.Runtime.InteropServices;
-using DayManager.App.Services;
 using Microsoft.UI.Windowing;
 using WinRT.Interop;
 using DayManager.App.Infrastructure;

@@ -381,6 +381,29 @@ public class ActionLogRepository
             return true;
         }
 
+        // 【2027-01-02 审查收口】批量确认卡写入的「约定」支持整批撤回。
+        if (log.TargetType == "promises")
+        {
+            var promise = await db.Promises.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(x => x.Id == log.TargetId, ct);
+            if (promise is null)
+            {
+                return false;
+            }
+
+            if (log.BeforeJson is null)
+            {
+                promise.DeletedAt = now;
+            }
+            else
+            {
+                promise.DeletedAt = null;
+            }
+
+            log.UndoneAt = now;
+            return true;
+        }
+
         if (log.TargetType != "items")
         {
             // 只有 items / goals / memories（以及后续轮次的规则 / 成就）支持真正撤销。其余类型静默跳过而不计入成功数，

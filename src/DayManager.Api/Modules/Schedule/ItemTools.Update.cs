@@ -2,6 +2,7 @@ using DayManager.Api.Models;
 using DayManager.Core.Entities;
 using DayManager.Core.Enums;
 using DayManager.Core.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace DayManager.Api.Modules.Schedule;
 
@@ -36,6 +37,7 @@ public partial class ItemTools
         var hasTitle = action.Title is not null;
         var hasNotes = action.Notes is not null;
         var hasEstimate = action.EstimateMinutes is not null;
+        var hasSession = action.SessionMinutes is not null;
         var hasMinimalStep = action.MinimalStep is not null;
         var hasPriority = !string.IsNullOrWhiteSpace(action.Priority);
         var hasNoVerdict = action.NoVerdict is not null;
@@ -44,7 +46,7 @@ public partial class ItemTools
         var hasTime = !string.IsNullOrWhiteSpace(action.Time);
         var hasRepeat = !string.IsNullOrWhiteSpace(action.Repeat);
 
-        if (!(hasTitle || hasNotes || hasEstimate || hasMinimalStep || hasPriority || hasNoVerdict
+        if (!(hasTitle || hasNotes || hasEstimate || hasSession || hasMinimalStep || hasPriority || hasNoVerdict
               || hasDate || hasDueDate || hasTime || hasRepeat))
         {
             return (Fail(op, "update_item 没给要改的字段。"), null);
@@ -84,10 +86,8 @@ public partial class ItemTools
         }
 
         // ---------- 日程字段：校验 ----------
-        if (hasDate && hasDueDate)
-        {
-            return (Fail(op, "date 和 dueDate 只能给一个。"), null);
-        }
+        // 允许同时传 date + dueDate（排在 date 这天动手、截止于 dueDate）。
+        var isScheduledWithDeadline = hasDate && hasDueDate;
 
         DateOnly? givenDate = null;
         if (hasDate)
@@ -135,6 +135,10 @@ public partial class ItemTools
         // 原来只按 hasDueDate 判，于是对当前 DeadlineOnly 单独传 noVerdict=true 没被拦住（评审 P2-6）。
         var staysDeadline = current.Shape == ItemShape.DeadlineOnly;
         var endsAsDeadline = hasDueDate || staysDeadline;
+        if (isScheduledWithDeadline)
+        {
+            endsAsDeadline = false;
+        }
 
         // 和 create_item 同一套形态约束：只有截止日的事没有「重复」和「不判成败」这两种待遇。
         if (endsAsDeadline && hasRepeat && parsedRRule is not null)
@@ -334,6 +338,29 @@ public partial class ItemTools
             if (updated is null)
             {
                 return (Fail(op, $"找不到这条记录（{id}）。"), null);
+            }
+        }
+
+        if (isScheduledWithDeadline && givenDue is not null || hasSession)
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            var entity = await db.Items.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (entity is not null)
+            {
+                if (isScheduledWithDeadline && givenDue is not null)
+                {
+                    var dueLocal = givenDue.Value.ToDateTime(new TimeOnly(23, 59, 59));
+                    entity.DueAt = new DateTimeOffset(dueLocal, TimeZoneInfo.Local.GetUtcOffset(dueLocal));
+                    changed.Add("截止日");
+                }
+
+                if (hasSession)
+                {
+                    entity.DurationMinutes = action.SessionMinutes is > 0 ? action.SessionMinutes : null;
+                    changed.Add("本次投入");
+                }
+
+                await db.SaveChangesAsync(ct);
             }
         }
 

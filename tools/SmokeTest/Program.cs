@@ -9654,6 +9654,14 @@ Console.WriteLine("=== 106. Phase 1 · WP6 多用户账号隔离与一键可读�
 Phase1WP6.Run(Check);
 Console.WriteLine("=== 107. Phase 1.5 · W1-W3 端到端接线、粗排程三分边界与五条全局铁律 ===");
 Phase15Checks.Run(Check);
+Console.WriteLine("=== 108. Phase 2 · P2-1~P2-5 开放扩展宿主、0-token 预检、北邮云邮与 L3 主题包 ===");
+Phase2Checks.Run(Check);
+Console.WriteLine("=== 109. Phase 4 · P4-1~P4-4 L2 WebView 模块、双通道 AI 写扩展与双模型路由 ===");
+Phase4Checks.Run(Check);
+Console.WriteLine("=== 110. Phase 3 · P3-1~P3-4 云端增量同步、离线计时冲突裁决与部署加固 ===");
+Phase3Checks.Run(Check);
+Console.WriteLine("=== 111. 全阶段审查收口 · 路径统一、约定周期、三类时间分离、L3 主题草稿与目标同步 ===");
+Phase5AuditFixes.Run(Check);
 
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");

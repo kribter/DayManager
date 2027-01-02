@@ -1,0 +1,19 @@
+{
+  "id": "klein-pure",
+  "name": "纯白克莱因蓝（克制）",
+  "version": "1.0.0",
+  "author": "DayManager",
+  "tokens": {
+    "page_bg": "#FFFFFF",
+    "card_bg": "#F8FAFC",
+    "divider": "#E5E7EB",
+    "primary": "#1B57E8",
+    "secondary_accent": "#E8F0FF",
+    "ddl_warning": "#F97316",
+    "text_primary": "#111827",
+    "text_muted": "#6B7280",
+    "corner_radius": 12,
+    "font_scale": 1.0,
+    "chat_bg": "#FFFFFF"
+  }
+}

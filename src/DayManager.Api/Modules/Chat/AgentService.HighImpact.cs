@@ -63,8 +63,11 @@ public partial class AgentService
         {
             if (!IsHighImpactDelete(a))
             {
-                allowed.Add(a);
-                continue;
+                if (_registry.Find(OpOf(a)) is not { IsFromPlugin: true, Enabled: true, IsHighImpact: true })
+                {
+                    allowed.Add(a);
+                    continue;
+                }
             }
 
             if (!highAllowed)

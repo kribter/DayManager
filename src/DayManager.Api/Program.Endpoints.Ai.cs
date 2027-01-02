@@ -61,7 +61,7 @@ internal static class ProgramEndpointsAi
                 return Results.BadRequest(new { error = "messages 不能为空" });
             }
 
-            var result = await agent.ChatAsync(request.Messages, request.Today, request.Ai, request.Images, cancellationToken);
+            var result = await agent.ChatAsync(request.Messages, request.Today, request.Ai, request.Images, cancellationToken, request.ReasoningAi);
 
             // 【为什么失败也返回 200】
             // 这一轮的失败（模型输出不合法、某个动作没执行成）大部分是可以重试的，

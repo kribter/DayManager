@@ -24,7 +24,7 @@
 
     <Style TargetType="Button">
         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+        <Setter Property="BackgroundColor" Value="{DynamicResource ThemePrimary}" />
         <Setter Property="FontFamily" Value="OpenSansRegular"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="BorderWidth" Value="0"/>
@@ -183,7 +183,7 @@
       样式把它收成一处，改的时候改一行。
     -->
     <Style TargetType="Label" x:Key="Caption">
-        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource MutedText}, Dark={StaticResource Gray300}}" />
+        <Setter Property="TextColor" Value="{DynamicResource ThemeMutedText}" />
         <Setter Property="FontSize" Value="12" />
     </Style>
 
@@ -202,8 +202,8 @@
       也不要留一个"共享可变对象"的隐患。所以这里只管颜色、粗细、内边距。
     -->
     <Style TargetType="Border" x:Key="CardStyle">
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource CardBgLight}, Dark={StaticResource CardBgDark}}" />
-        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+        <Setter Property="BackgroundColor" Value="{DynamicResource ThemeCardBg}" />
+        <Setter Property="Stroke" Value="{DynamicResource ThemeCardBorder}" />
         <Setter Property="StrokeThickness" Value="1.5" />
         <Setter Property="Padding" Value="16,14" />
         <Setter Property="StrokeShape">
@@ -549,7 +549,7 @@
 
     <Style TargetType="Page" ApplyToDerivedTypes="True">
         <Setter Property="Padding" Value="0"/>
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource OffBlack}}" />
+        <Setter Property="BackgroundColor" Value="{DynamicResource ThemePageBg}" />
     </Style>
 
     <Style TargetType="Shell" ApplyToDerivedTypes="True">

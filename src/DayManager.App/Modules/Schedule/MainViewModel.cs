@@ -105,6 +105,7 @@ public partial class MainViewModel : ObservableObject
 
     private readonly MemoryRepository? _memories;
     private readonly ICurrentUsageSource? _usageSource;
+    private readonly DayManager.Data.Modules.Time.UsageRepository? _usage;
 
     public MainViewModel(
         IItemStore itemRepository,
@@ -117,7 +118,8 @@ public partial class MainViewModel : ObservableObject
         GoalRepository? goals = null,
         ItemRepository? items = null,
         MemoryRepository? memories = null,
-        ICurrentUsageSource? usageSource = null)
+        ICurrentUsageSource? usageSource = null,
+        DayManager.Data.Modules.Time.UsageRepository? usage = null)
     {
         _itemRepository = itemRepository;
         _actions = actions;
@@ -128,6 +130,7 @@ public partial class MainViewModel : ObservableObject
         _policy = policy;
         _memories = memories;
         _usageSource = usageSource;
+        _usage = usage;
 
         // 月历的目标 DDL（只读）和「勾完成 → 目标下一段记入已走过」都靠它。
         // 可空：没有目标能力（或旧测试直接 new）时安静降级，不因一个可选功能把日程页带崩。

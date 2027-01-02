@@ -47,4 +47,9 @@ public sealed class AiOptions
     /// 表现是"AI 偶尔莫名其妙失败"，非常难查。宁可让它慢，不要让它假失败。
     /// </summary>
     public int TimeoutSeconds { get; set; } = 180;
+
+    /// <summary>Phase 4 · P4-4：可选强推理模型配置（留空则无缝回退复用日常模型）。</summary>
+    public string ReasoningBaseUrl { get; set; } = string.Empty;
+    public string ReasoningApiKey { get; set; } = string.Empty;
+    public string ReasoningModel { get; set; } = string.Empty;
 }

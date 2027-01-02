@@ -67,6 +67,41 @@ public sealed partial class ApiClient
         }
     }
 
+    public async Task<WakeupClientResult> RunPrecheckAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, BuildUrl("/api/proactive/precheck"));
+            if (!string.IsNullOrWhiteSpace(_settings.Token))
+            {
+                req.Headers.Add(TokenHeader, _settings.Token);
+            }
+            req.Content = JsonContent.Create(new { ai = AiPayload() }, options: JsonOpts);
+
+            using var resp = await _http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return new WakeupClientResult(false, "silent", string.Empty, false, false, false,
+                    $"HTTP {(int)resp.StatusCode}");
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            return new WakeupClientResult(
+                Ok: true,
+                Decision: root.TryGetProperty("decision", out var d) ? d.GetString() ?? "silent" : "silent",
+                Message: root.TryGetProperty("message", out var m) ? m.GetString() ?? string.Empty : string.Empty,
+                UsedFallbackTemplate: root.TryGetProperty("usedFallbackTemplate", out var f) && f.GetBoolean(),
+                QueuedForDnd: root.TryGetProperty("queuedForDnd", out var q) && q.GetBoolean(),
+                CircuitTripped: root.TryGetProperty("circuitTripped", out var c) && c.GetBoolean());
+        }
+        catch (Exception ex)
+        {
+            return new WakeupClientResult(false, "silent", string.Empty, false, false, false, ex.Message);
+        }
+    }
+
     public async Task<SundayReviewClientResult> RunSundayReviewAsync(CancellationToken ct = default)
     {
         try

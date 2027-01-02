@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using DayManager.Core.Enums;
-using DayManager.App.Services;
 using DayManager.App.Modules.Time;
 using DayManager.Core.Common;
 using DayManager.Core.Modules.Time;

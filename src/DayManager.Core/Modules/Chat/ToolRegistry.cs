@@ -70,13 +70,20 @@ public sealed class ToolRegistry
         ("high", "高影响（默认关闭；用户到「设置 → AI → AI 权限」打开后仍要每次确认）：")
     };
 
+    private readonly object _sync = new();
     private readonly List<ToolSpec> _tools = new();
 
     /// <summary>全部已登记工具（含未启用的插件工具）。</summary>
-    public IReadOnlyList<ToolSpec> All => _tools;
+    public IReadOnlyList<ToolSpec> All
+    {
+        get { lock (_sync) return _tools.ToList(); }
+    }
 
     /// <summary>当前真正对模型可见 / 可派发的工具。</summary>
-    public IReadOnlyList<ToolSpec> EnabledTools => _tools.Where(t => t.Enabled).ToList();
+    public IReadOnlyList<ToolSpec> EnabledTools
+    {
+        get { lock (_sync) return _tools.Where(t => t.Enabled).ToList(); }
+    }
 
     /// <summary>
     /// 铁律 ② 第 4 层安全底线硬锁：任何工具均不得修改 500 字人设、权限级别、绕过高影响确认或删改 action_logs。
@@ -119,7 +126,10 @@ public sealed class ToolRegistry
             return null;
         }
 
-        return _tools.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+        lock (_sync)
+        {
+            return _tools.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     /// <summary>这个 op 现在能不能用：登记过、且已启用（插件没启用 → 不认）。</summary>
@@ -128,12 +138,15 @@ public sealed class ToolRegistry
     /// <summary>登记一个核心工具。重名直接抛：宁可启动就炸，也别让两个工具悄悄互相覆盖。</summary>
     public void Register(ToolSpec spec)
     {
-        if (_tools.Any(t => string.Equals(t.Name, spec.Name, StringComparison.OrdinalIgnoreCase)))
+        lock (_sync)
         {
-            throw new InvalidOperationException($"工具重复登记：{spec.Name}");
-        }
+            if (_tools.Any(t => string.Equals(t.Name, spec.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException($"工具重复登记：{spec.Name}");
+            }
 
-        _tools.Add(spec);
+            _tools.Add(spec);
+        }
     }
 
     /// <summary>
@@ -148,22 +161,42 @@ public sealed class ToolRegistry
             throw new ArgumentException("插件 id 不能为空", nameof(pluginId));
         }
 
-        foreach (var s in specs)
+        lock (_sync)
         {
-            Register(s with { Source = $"plugin:{id}", Enabled = false });
+            foreach (var s in specs)
+            {
+                if (_tools.Any(t => string.Equals(t.Name, s.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException($"工具重复登记：{s.Name}");
+                }
+
+                _tools.Add(s with { Source = $"plugin:{id}", Enabled = false });
+            }
         }
     }
 
     /// <summary>启用 / 停用某个插件（只影响它来源的工具；核心工具永远启用）。</summary>
     public void SetPluginEnabled(string pluginId, bool enabled)
     {
-        for (var i = 0; i < _tools.Count; i++)
+        lock (_sync)
         {
-            var t = _tools[i];
-            if (t.IsFromPlugin && string.Equals(t.PluginId, pluginId, StringComparison.OrdinalIgnoreCase))
+            for (var i = 0; i < _tools.Count; i++)
             {
-                _tools[i] = t with { Enabled = enabled };
+                var t = _tools[i];
+                if (t.IsFromPlugin && string.Equals(t.PluginId, pluginId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _tools[i] = t with { Enabled = enabled };
+                }
             }
+        }
+    }
+
+    /// <summary>卸载某个插件：瞬间从注册表摘除其全部工具（核心工具不受影响）。</summary>
+    public int UnregisterPlugin(string pluginId)
+    {
+        lock (_sync)
+        {
+            return _tools.RemoveAll(t => t.IsFromPlugin && string.Equals(t.PluginId, pluginId, StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -263,8 +296,8 @@ public sealed class ToolRegistry
             Access = ToolAccess.DailyWrite,
             Group = "daily",
             Schema = "- create_item：参数 title（必填，一句话 ≤20 字）、notes（细节全放这里）、date（yyyy-MM-dd，不给 = 今天）、"
-                + "time（HH:mm，可空）、dueDate（只有截止日，yyyy-MM-dd；可再给 time = 那天几点截止；别和 date 同用）、"
-                + "estimateMinutes（可空，正整数）、minimalStep（可空，第一步）、priority（high / normal，可空）、"
+                + "time（HH:mm，可空）（只知开始不瞎填结束）、dueDate（只有截止日或截止日，yyyy-MM-dd；可与 date 同传表示排在 date 这天做且截止于 dueDate；可再给 time = 当天几点截止）、"
+                + "estimateMinutes（预计总用时，可空，正整数）、sessionMinutes（本次投入分钟数，与预计总用时分离，可空，正整数）、minimalStep（可空，第一步）、priority（high / normal，可空）、"
                 + "repeat（daily / workdays / weekend，可空）、noVerdict（true / false，可空）。"
         });
         r.Register(new ToolSpec
@@ -272,9 +305,9 @@ public sealed class ToolRegistry
             Name = "update_item",
             Access = ToolAccess.DailyWrite,
             Group = "daily",
-            Schema = "- update_item：参数 id（必填，完整 Guid）+ 要改的字段（title / notes / date / time / dueDate / estimateMinutes / "
+            Schema = "- update_item：参数 id（必填，完整 Guid）+ 要改的字段（title / notes / date / time / dueDate / estimateMinutes / sessionMinutes / "
                 + "minimalStep / priority / repeat / noVerdict，含义同 create_item）。不给的字段保持原样；"
-                + "repeat 传 \"none\" 取消重复；notes、minimalStep 传 \"\" 清空；estimateMinutes 传 0 清空。"
+                + "repeat 传 \"none\" 取消重复；notes、minimalStep 传 \"\" 清空；estimateMinutes、sessionMinutes 传 0 清空。"
         });
         r.Register(new ToolSpec
         {
@@ -455,6 +488,20 @@ public sealed class ToolRegistry
             Access = ToolAccess.Read,
             Group = "read",
             Schema = "- query_time_summary：只读查询今日或本周时间账大盘统计（仅汇总时长与分类，绝不暴露窗口标题）。参数 timeRange（today / week）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "query_plugins",
+            Access = ToolAccess.Read,
+            Group = "read",
+            Schema = "- query_plugins：只读查询已安装扩展列表、启停状态与权限摘要（安装/启用/改权限为高影响操作，严禁静默自装）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "generate_plugin_draft",
+            Access = ToolAccess.DailyWrite,
+            Group = "daily",
+            Schema = "- generate_plugin_draft：当用户明确想自制/写一个扩展或主题时，调用强推理模型生成草稿并自动校验试跑，放进「待你审查」队列（绝不自动启用）。参数 content（必填，用户的一句话需求）。"
         });
 
         return r;

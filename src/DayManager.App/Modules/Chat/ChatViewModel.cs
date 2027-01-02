@@ -53,7 +53,7 @@ public partial class ChatViewModel : ObservableObject
     /// 既慢又贵，而且模型会被早期内容带偏。
     /// 真正的长期记忆不靠堆历史，靠每天结束时的摘要——那是后面要做的事。
     /// </summary>
-    private const int HistoryLimit = 20;
+    private const int HistoryLimit = 60;
 
     /// <summary>
     /// 打开页面时往回加载多少条。
@@ -63,7 +63,7 @@ public partial class ChatViewModel : ObservableObject
     /// 他可能想确认"上次那件事说到哪了"。50 条大约是一周的量，
     /// 再多就该做分页了，现在还没有这个需求。
     /// </summary>
-    private const int LoadLimit = 50;
+    private const int LoadLimit = 80;
 
     /// <summary>AI 没回上来时，最多再把同一句原样重问几遍（不含第一次）。</summary>
     private const int MaxRetries = 2;

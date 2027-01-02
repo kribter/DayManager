@@ -1,0 +1,30 @@
+{
+  "id": "bupt-yunyou",
+  "name": "北邮云邮作业（只读）",
+  "version": "1.0.0",
+  "tier": "L1",
+  "runtime": "python",
+  "run_location": "local",
+  "command": "python",
+  "args": ["main.py"],
+  "timeout_seconds": 30,
+  "permissions": {
+    "network_domains": ["ucloud.bupt.edu.cn"],
+    "core_data_read": [],
+    "core_data_write": [],
+    "requires_credentials": ["BUPT_USERNAME", "BUPT_PASSWORD"]
+  },
+  "tools": [
+    {
+      "name": "bupt_yunyou_list_homeworks",
+      "description": "只读查询北邮云邮教学平台当前未提交作业及截止时间（绝不提供提交或删除操作）",
+      "access": "read",
+      "parameters_schema": "{ mock?: boolean }"
+    }
+  ],
+  "precheck": {
+    "tool_name": "bupt_yunyou_list_homeworks",
+    "interval_minutes": 60,
+    "fact_key_field": "id"
+  }
+}

@@ -66,6 +66,129 @@ public sealed partial class ApiClient : IAiBackendClient
             }
             : null;
 
+    private object? ReasoningAiPayload()
+    {
+        var r = _ai.ResolveForRole(DayManager.Core.Modules.Chat.AiModelRole.StrongReasoning);
+        return string.IsNullOrWhiteSpace(r.ApiKey)
+            ? null
+            : new
+            {
+                apiKey = r.ApiKey,
+                baseUrl = string.IsNullOrWhiteSpace(r.BaseUrl) ? null : r.BaseUrl,
+                model = string.IsNullOrWhiteSpace(r.Model) ? null : r.Model
+            };
+    }
+
+    public async Task<AiReply> TestReasoningChatAsync(CancellationToken ct = default)
+    {
+        var payload = new ChatRequestDto
+        {
+            Messages = new List<ChatMessageDto> { ChatMessageDto.User("只回一个字：好") },
+            Ai = ReasoningAiPayload() ?? AiPayload(),
+            JsonMode = false,
+            MaxTokens = 8,
+            ModelRole = "reasoning"
+        };
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, BuildUrl("/api/ai/chat"))
+            {
+                Content = JsonContent.Create(payload, options: JsonOpts)
+            };
+            AttachAuth(req);
+            using var resp = await _http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return AiReply.Fail((int)resp.StatusCode, ExplainStatus((int)resp.StatusCode, body, _settings.Token));
+            }
+
+            return ParseReply(body);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return AiReply.Fail(0, DescribeConnectionError(ex));
+        }
+    }
+
+    /// <summary>识别截图是否为群通知/课程/待办/DDL 清单；若是则返回可编辑碎片草稿，若为报错截图/普通图则返回 isScheduleNotice=false。</summary>
+    public async Task<(bool IsScheduleNotice, List<DayManager.Core.Modules.Chat.FragmentDraftItem> Drafts)> ExtractImageFragmentsAsync(
+        byte[] imageBytes,
+        string imageMime = "image/png",
+        CancellationToken ct = default)
+    {
+        var empty = new List<DayManager.Core.Modules.Chat.FragmentDraftItem>();
+        if (imageBytes is null || imageBytes.Length == 0) return (false, empty);
+
+        var todayStr = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
+        var prompt = $$"""
+            判断这张图片是不是「群通知 / 课程表 / 作业清单 / 待办 / 活动 DDL 通知」。
+            如果是报错截图、代码、聊天吐槽、照片或非日程通知，返回 {"isScheduleNotice":false,"drafts":[]}。
+            如果是日程/作业/待办通知，提取每条待办并严格输出 JSON：
+            {"isScheduleNotice":true,"drafts":[{"title":"简短标题","dateText":"yyyy-MM-dd(未知可空，参考今天 {{todayStr}})","timeText":"HH:mm(未知可空)","convertToPromise":false}]}
+            """;
+
+        var payload = new
+        {
+            messages = new[]
+            {
+                new
+                {
+                    role = "user",
+                    content = prompt,
+                    imageUrls = new[] { $"data:{imageMime};base64,{Convert.ToBase64String(imageBytes)}" }
+                }
+            },
+            jsonMode = true,
+            maxTokens = 800,
+            ai = AiPayload()
+        };
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, BuildUrl("/api/ai/chat"))
+            {
+                Content = JsonContent.Create(payload, options: JsonOpts)
+            };
+            AttachAuth(req);
+            using var resp = await _http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return (false, empty);
+
+            var reply = ParseReply(await resp.Content.ReadAsStringAsync(ct));
+            if (!reply.Success || string.IsNullOrWhiteSpace(reply.Content)) return (false, empty);
+
+            using var doc = JsonDocument.Parse(reply.Content);
+            var root = doc.RootElement;
+            var isNotice = root.TryGetProperty("isScheduleNotice", out var n) && n.GetBoolean();
+            if (!isNotice || !root.TryGetProperty("drafts", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            {
+                return (false, empty);
+            }
+
+            var drafts = new List<DayManager.Core.Modules.Chat.FragmentDraftItem>();
+            foreach (var el in arr.EnumerateArray())
+            {
+                var title = el.TryGetProperty("title", out var t) ? t.GetString()?.Trim() : null;
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                drafts.Add(new DayManager.Core.Modules.Chat.FragmentDraftItem
+                {
+                    Selected = true,
+                    Title = title,
+                    DateText = el.TryGetProperty("dateText", out var d) ? d.GetString()?.Trim() ?? string.Empty : string.Empty,
+                    TimeText = el.TryGetProperty("timeText", out var tm) ? tm.GetString()?.Trim() ?? string.Empty : string.Empty,
+                    ConvertToPromise = el.TryGetProperty("convertToPromise", out var cp) && cp.GetBoolean()
+                });
+            }
+
+            return (drafts.Count > 0, drafts);
+        }
+        catch
+        {
+            return (false, empty);
+        }
+    }
+
     /// <summary>
     /// 探测后端在不在，顺便问到 AI 是否已经配好。
     ///
@@ -221,7 +344,8 @@ public sealed partial class ApiClient : IAiBackendClient
             images = imageBytes is null || imageBytes.Length == 0
                 ? null
                 : new[] { $"data:{imageMime};base64,{Convert.ToBase64String(imageBytes)}" },
-            ai = AiPayload()
+            ai = AiPayload(),
+            reasoningAi = ReasoningAiPayload()
         };
 
         try
@@ -443,12 +567,19 @@ public sealed partial class ApiClient : IAiBackendClient
     /// 冲突时是否强行覆盖。默认不强行：
     /// 目标在这之后又被改过时，先告诉用户，让他自己决定，而不是默默抹掉后来的改动。
     /// </param>
-    public async Task<UndoOutcome> UndoAsync(Guid batchId, bool force = false,
+    public Task<UndoOutcome> UndoAsync(Guid batchId, bool force = false,
+        CancellationToken cancellationToken = default) =>
+        UndoAsync(batchId, force, skipConflicts: false, cancellationToken);
+
+    public async Task<UndoOutcome> UndoAsync(Guid batchId, bool force, bool skipConflicts,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var url = BuildUrl($"/api/undo/{batchId}") + (force ? "?force=true" : string.Empty);
+            var query = new List<string>();
+            if (force) query.Add("force=true");
+            if (skipConflicts) query.Add("skipConflicts=true");
+            var url = BuildUrl($"/api/undo/{batchId}") + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty);
             using var request = new HttpRequestMessage(HttpMethod.Post, url);
             if (!string.IsNullOrWhiteSpace(_settings.Token))
             {

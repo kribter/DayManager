@@ -21,6 +21,11 @@ public partial class ChatBubble : ObservableObject
     /// <summary>这一轮 AI 实际改动的条目。没改数据就为空。</summary>
     public List<ActionOutcomeDto> Outcomes { get; private init; } = new();
 
+    /// <summary>Phase 4 · P4-1：纯原生渲染的声明式 JSON 交互卡片。</summary>
+    public List<DayManager.Core.Modules.Plugins.DeclarativeCardPayload> Cards { get; private init; } = new();
+
+    public bool HasCards => Cards.Count > 0;
+
     public Guid? BatchId { get; private init; }
 
     /// <summary>WP2：主动消息的「依据」JSON，点击气泡下极淡 [依据] 查看来源。</summary>
@@ -134,6 +139,7 @@ public partial class ChatBubble : ObservableObject
             IsUser = false,
             Text = turn.Reply,
             Outcomes = turn.Outcomes,
+            Cards = turn.Cards ?? new(),
             BatchId = turn.BatchId,
             CreatedAt = DateTimeOffset.Now
         };

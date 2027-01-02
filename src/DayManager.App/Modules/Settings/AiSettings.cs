@@ -25,6 +25,9 @@ public sealed class AiSettings
     private const string KeyApiKey = "ai.apiKey";
     private const string KeyBaseUrl = "ai.baseUrl";
     private const string KeyModel = "ai.model";
+    private const string KeyReasoningApiKey = "ai.reasoning.apiKey";
+    private const string KeyReasoningBaseUrl = "ai.reasoning.baseUrl";
+    private const string KeyReasoningModel = "ai.reasoning.model";
 
     /// <summary>
     /// 默认接口地址。后端 ApplyAiDefaults 会给留空的请求兜底，
@@ -43,6 +46,17 @@ public sealed class AiSettings
     public string BaseUrl { get; set; } = DefaultBaseUrl;
 
     public string Model { get; set; } = DefaultModel;
+
+    /// <summary>Phase 4 · P4-4：可选强推理模型配置（留空则无缝复用日常快模型）。</summary>
+    public string ReasoningApiKey { get; set; } = string.Empty;
+    public string ReasoningBaseUrl { get; set; } = string.Empty;
+    public string ReasoningModel { get; set; } = string.Empty;
+
+    public DayManager.Core.Modules.Chat.ModelEndpointConfig ResolveForRole(DayManager.Core.Modules.Chat.AiModelRole role) =>
+        DayManager.Core.Modules.Chat.ModelRouter.Resolve(
+            role,
+            new DayManager.Core.Modules.Chat.ModelEndpointConfig(BaseUrl, ApiKey, Model),
+            new DayManager.Core.Modules.Chat.ModelEndpointConfig(ReasoningBaseUrl, ReasoningApiKey, ReasoningModel));
 
     /// <summary>填了密钥才算配好。没配时界面要明确指路，不能让人对着一个转圈的对话框猜。</summary>
     public bool HasKey => !string.IsNullOrWhiteSpace(ApiKey);
@@ -65,7 +79,10 @@ public sealed class AiSettings
         {
             ApiKey = apiKey,
             BaseUrl = baseUrl,
-            Model = model
+            Model = model,
+            ReasoningApiKey = Preferences.Default.Get(KeyReasoningApiKey, string.Empty),
+            ReasoningBaseUrl = Preferences.Default.Get(KeyReasoningBaseUrl, string.Empty),
+            ReasoningModel = Preferences.Default.Get(KeyReasoningModel, string.Empty)
         };
     }
 
@@ -77,6 +94,9 @@ public sealed class AiSettings
         Preferences.Default.Set(KeyApiKey, ApiKey);
         Preferences.Default.Set(KeyBaseUrl, BaseUrl);
         Preferences.Default.Set(KeyModel, Model);
+        Preferences.Default.Set(KeyReasoningApiKey, ReasoningApiKey);
+        Preferences.Default.Set(KeyReasoningBaseUrl, ReasoningBaseUrl);
+        Preferences.Default.Set(KeyReasoningModel, ReasoningModel);
     }
 
     /// <summary>

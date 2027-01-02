@@ -15,7 +15,7 @@
     Title="DayManager" Shell.NavBarIsVisible="False">
 
     <Shell.FlyoutContent>
-        <Grid RowDefinitions="Auto,*,Auto" BackgroundColor="{AppThemeBinding Light=#F1F5FF, Dark=#1D2639}">
+        <Grid x:Name="SidebarGrid" RowDefinitions="Auto,*,Auto" BackgroundColor="{AppThemeBinding Light=#F1F5FF, Dark=#1D2639}">
             <HorizontalStackLayout Margin="16,5,0,24" Spacing="9">
                 <Image Source="day_mark.png" WidthRequest="26" HeightRequest="26" />
                 <Label Text="DayManager" FontSize="17" FontAttributes="Bold" VerticalOptions="Center" />
@@ -61,6 +61,7 @@
                         <Label x:Name="NavMeText" Text="我" FontSize="15" />
                     </HorizontalStackLayout>
                 </Border>
+                <VerticalStackLayout x:Name="L2SidebarStack" Spacing="4" Margin="0,4,0,0" />
                 <BoxView Margin="8,12" HeightRequest="1" Color="{AppThemeBinding Light=#D6DEEC, Dark=#303F58}" />
                 <Border x:Name="NavPlugins" HeightRequest="45" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14,0">
                     <Border.GestureRecognizers>

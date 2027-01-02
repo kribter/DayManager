@@ -63,8 +63,17 @@ public partial class ChatViewModel
         }
         else if (result.HasConflicts)
         {
-            // 冲突：整批没动。把哪几条被后改过说清楚（不标已撤、不写 Chat 记录，气泡上的「撤回」仍可点）。
-            Messages.Add(ChatBubble.System(string.Join("\n", result.Conflicts)));
+            // WP3：遇到部分冲突时自动尝试跳过冲突条、撤回其余无冲突项；若无任何可撤项则照实列出冲突。
+            var partial = await _api.UndoAsync(bubble.BatchId.Value, force: false, skipConflicts: true);
+            if (partial.UndoneCount >= 1)
+            {
+                WeakReferenceMessenger.Default.Send(new ItemsChangedMessage());
+                Messages.Add(ChatBubble.System(partial.Message));
+            }
+            else
+            {
+                Messages.Add(ChatBubble.System(string.Join("\n", result.Conflicts)));
+            }
         }
         else
         {

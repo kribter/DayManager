@@ -36,6 +36,9 @@ public sealed class AgentChatRequest
 
     /// <summary>本次请求自带的密钥 / 接口地址 / 模型。见 <see cref="AiOverride"/> 的说明。</summary>
     public AiOverride? Ai { get; set; }
+
+    /// <summary>Phase 4 · P4-4：可选的强推理模型覆盖（用于复杂目标拆解 / AI 自写扩展）。</summary>
+    public AiOverride? ReasoningAi { get; set; }
 }
 
 /// <summary>

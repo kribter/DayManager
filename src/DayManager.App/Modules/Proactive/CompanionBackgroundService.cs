@@ -183,7 +183,8 @@ public sealed class CompanionBackgroundService : IDisposable
                 if (backendReady)
                 {
                     var res = await _api.WakeupAsync(candidates, flushDndOnly: candidates.Count == 0 && dndExpiredWithQueue, ct);
-                    if (res.Ok && !string.Equals(res.Decision, "silent", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(res.Message))
+                    if (res.Ok && ((!string.Equals(res.Decision, "silent", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(res.Message))
+                                   || (res.CircuitTripped && !string.IsNullOrWhiteSpace(res.Message))))
                     {
                         DeliverNoticeAndRefreshChat(res.Message);
                     }
@@ -195,6 +196,17 @@ public sealed class CompanionBackgroundService : IDisposable
                 else
                 {
                     await DeliverStrongOfflineFallbackIfAnyAsync(candidates, now, ct);
+                }
+            }
+
+            // 3.5 Phase 2 · P2-2：运行全部已启用的 L1 扩展 0-token 预检钩子（无变化 0 次模型调用）
+            var precheckBackend = await _guard.EnsureAsync(cancellationToken: ct);
+            if (precheckBackend.Ok)
+            {
+                var preRes = await _api.RunPrecheckAsync(ct);
+                if (preRes.Ok && !string.Equals(preRes.Decision, "silent", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(preRes.Message))
+                {
+                    DeliverNoticeAndRefreshChat(preRes.Message);
                 }
             }
 

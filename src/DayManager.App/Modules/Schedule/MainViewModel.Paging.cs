@@ -226,12 +226,10 @@ public partial class MainViewModel
                         DayManager.Core.Modules.Goals.GoalSplitRules.BuildNextStepCompletedToast(goalName),
                         "排下一段",
                         DayManager.Core.Modules.Goals.GoalSplitRules.NextStepToastSeconds,
-                        async () =>
+                        () =>
                         {
-                            if (Shell.Current is not null)
-                            {
-                                await Shell.Current.GoToAsync("//Goals");
-                            }
+                            AppShell.GoGoals();
+                            return Task.CompletedTask;
                         });
                 }
             }

@@ -67,13 +67,12 @@ internal static class Fix20261223MemoryApp
             && shellCs.Contains("SetNav(NavPlugins, NavPluginsText, CurrentItem == PluginsItem);")
             && !shellCs.Contains("NavPluginsText.TextColor = Color.FromArgb"));
 
-        C("A-04 扩展页占位内容：标题「扩展」+空态两句；没有任何按钮 / 装扩展字样",
+        C("A-04 扩展页内容：标题「扩展」+空态两句+诚实本地安全提示（Phase 2 · P2-5 已升级为实用管理页）",
             Exists(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml")) && Exists(Path.Combine("DayManager.App", "Modules", "Plugins", "PluginsPage.xaml.cs"))
             && plugins.Contains("Title=\"扩展\"") && plugins.Contains("Text=\"扩展\"")
-
             && plugins.Contains("还没有可用的扩展")
             && plugins.Contains("扩展接入后，可以在这里查看数据来源和使用权限。")
-            && !plugins.Contains("<Button") && !plugins.Contains("装扩展"));
+            && plugins.Contains("InstallLocalPluginCommand") && plugins.Contains("LocalTrustNotice"));
 
         C("A-05 DI：PluginsPage 已注册；DailyMemoryService 已注册；插件页/入口不影响其它主标签仍在（对话 / 日程 / 目标 / 时间 / 我）+ 设置齿轮",
             program.Contains("AddTransient<PluginsPage>()") && program.Contains("AddSingleton<DailyMemoryService>()")

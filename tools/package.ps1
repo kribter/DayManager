@@ -68,13 +68,27 @@ $local = @{
 } | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText((Join-Path $backOut "appsettings.Local.json"), $local, $utf8)
 
-Write-Host "== 6/8 copy the read-me =="
+Write-Host "== 6/8 copy the read-me and built-in plugins/themes =="
 # Kept as a standalone UTF-8 file instead of a here-string in this script:
 # PowerShell 5.1 reads a BOM-less .ps1 as ANSI, which mangles Chinese text and
 # (worse) can break parsing entirely. This way the script stays pure ASCII.
 # The destination name has to be ASCII too - a Chinese file name in this script
 # comes out as illegal characters for the same ANSI-decoding reason.
 Copy-Item (Join-Path $PSScriptRoot "readme.txt") (Join-Path $appOut "ReadMe.txt") -Force
+
+$pluginsSrc = Join-Path $root "plugins"
+if (Test-Path $pluginsSrc) {
+    $pluginsDst = Join-Path $appOut "plugins"
+    New-Item -ItemType Directory -Path $pluginsDst -Force | Out-Null
+    Get-ChildItem -Path $pluginsSrc -Directory | Where-Object { -not $_.Name.StartsWith(".") } | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $pluginsDst $_.Name) -Recurse -Force
+    }
+}
+
+$themesSrc = Join-Path $root "themes"
+if (Test-Path $themesSrc) {
+    Copy-Item $themesSrc (Join-Path $appOut "themes") -Recurse -Force
+}
 
 Write-Host "== 7/8 drop debug symbols =="
 # .pdb only: *.deps.json must stay, it is what tells the host which dlls to load.

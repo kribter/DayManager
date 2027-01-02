@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Messaging;
 using DayManager.Core.Enums;
+using DayManager.Core.Modules.Plugins;
 using DayManager.App.Infrastructure;
 using DayManager.App.UI.Messages;
 using DayManager.Data.Modules.Settings;
@@ -31,6 +32,11 @@ public class ThemeService
     /// <summary>当前选择。只表示用户选了什么，不代表当前实际是深是浅。</summary>
     public string Mode { get; private set; } = System;
 
+    /// <summary>Phase 2 · P2-4：当前启用的 L3 主题包 id（null 表示默认主题）。</summary>
+    public string? ActiveThemePackId { get; private set; }
+
+    private readonly Dictionary<string, object> _defaultLightResources = new();
+
     public ThemeService(PolicyRepository policy)
     {
         _policy = policy;
@@ -59,6 +65,13 @@ public class ThemeService
             var saved = Task.Run(() => _policy.GetRawAsync(PolicyKeys.AppTheme))
                             .GetAwaiter().GetResult();
             ApplyImmediate(saved);
+
+            var savedPack = Task.Run(() => _policy.GetRawAsync(PolicyKeys.ActiveThemePack))
+                                .GetAwaiter().GetResult();
+            if (!string.IsNullOrWhiteSpace(savedPack))
+            {
+                TryApplyThemePackById(savedPack);
+            }
         }
         catch (Exception ex)
         {
@@ -129,6 +142,173 @@ public class ThemeService
         if (Application.Current is not null)
         {
             Application.Current.UserAppTheme = theme;
+            SyncDynamicThemeTokens(theme == AppTheme.Dark);
         }
+    }
+
+    private static void SyncDynamicThemeTokens(bool isDark)
+    {
+        var res = Application.Current?.Resources;
+        if (res is null) return;
+        res["ThemePageBg"] = Color.FromArgb(isDark ? "#1F1F1F" : "#FFFFFF");
+        res["ThemeCardBg"] = Color.FromArgb(isDark ? "#20293B" : "#F6F8FC");
+        res["ThemeCardBorder"] = Color.FromArgb(isDark ? "#303030" : "#E2E9F4");
+        res["ThemePrimary"] = Color.FromArgb(isDark ? "#97B3FF" : "#365FD2");
+        res["ThemeMutedText"] = Color.FromArgb(isDark ? "#ACACAC" : "#63728C");
+        res["ThemeSidebarBg"] = Color.FromArgb(isDark ? "#1D2639" : "#F1F5FF");
+    }
+
+    // ================= Phase 2 · P2-4：L3 外观主题包（theme.json）热切换与一键还原 =================
+
+    public static string ResolveThemesRoot() =>
+        DayManager.Core.Common.AppPaths.ResolveRoot("themes");
+
+    public List<ThemePackManifest> ListThemePacks(string? themesRoot = null)
+    {
+        var root = themesRoot ?? ResolveThemesRoot();
+        var list = new List<ThemePackManifest>();
+        if (!Directory.Exists(root)) return list;
+
+        foreach (var dir in Directory.GetDirectories(root))
+        {
+            var file = Path.Combine(dir, "theme.json");
+            if (!File.Exists(file)) continue;
+            try
+            {
+                var check = ThemePackValidator.ValidateJson(File.ReadAllText(file));
+                if (check.Valid && check.Pack is not null)
+                {
+                    list.Add(check.Pack);
+                }
+            }
+            catch
+            {
+                // 畸形 theme.json 安静跳过，绝不闪退
+            }
+        }
+
+        return list;
+    }
+
+    public bool TryApplyThemePackById(string themeId, string? themesRoot = null)
+    {
+        var pack = ListThemePacks(themesRoot).FirstOrDefault(p => string.Equals(p.Id, themeId, StringComparison.OrdinalIgnoreCase));
+        if (pack is null)
+        {
+            RestoreDefaultTokens();
+            ActiveThemePackId = null;
+            return false;
+        }
+
+        return ApplyThemePack(pack);
+    }
+
+    public async Task<bool> SetThemePackAsync(string? themeId, string? themesRoot = null)
+    {
+        if (string.IsNullOrWhiteSpace(themeId))
+        {
+            await ResetThemePackAsync();
+            return true;
+        }
+
+        var ok = TryApplyThemePackById(themeId, themesRoot);
+        if (!ok)
+        {
+            await ResetThemePackAsync();
+            return false;
+        }
+
+        await _policy.SetAsync(PolicyKeys.ActiveThemePack, ActiveThemePackId ?? string.Empty, PolicySource.User, "切换 L3 主题包");
+        WeakReferenceMessenger.Default.Send(new ThemeChangedMessage());
+        return true;
+    }
+
+    public async Task ResetThemePackAsync()
+    {
+        RestoreDefaultTokens();
+        ActiveThemePackId = null;
+        await _policy.SetAsync(PolicyKeys.ActiveThemePack, string.Empty, PolicySource.User, "还原默认主题");
+        WeakReferenceMessenger.Default.Send(new ThemeChangedMessage());
+    }
+
+    private bool ApplyThemePack(ThemePackManifest pack)
+    {
+        var t = pack.Tokens;
+        if (t is null || Application.Current?.Resources is null)
+        {
+            ActiveThemePackId = pack.Id;
+            return true;
+        }
+
+        try
+        {
+            CaptureDefaultsIfNeeded(Application.Current.Resources);
+            SetColorToken("PageBgLight", t.PageBg);
+            SetColorToken("CardPendingLight", t.CardBg);
+            SetColorToken("CardBgLight", t.CardBg);
+            SetColorToken("CardBorderLight", t.Divider);
+            SetColorToken("Primary", t.Primary);
+            SetColorToken("WarnOrange", t.DdlWarning);
+            SetColorToken("TextPrimaryLight", t.TextPrimary);
+            SetColorToken("TextMutedLight", t.TextMuted);
+            SetColorToken("MutedText", t.TextMuted);
+
+            // 实时驱动全站 DynamicResource（Page / Button / CardStyle / Caption / AppShell 侧栏）
+            SetColorToken("ThemePageBg", t.PageBg);
+            SetColorToken("ThemeCardBg", t.CardBg);
+            SetColorToken("ThemeCardBorder", t.Divider);
+            SetColorToken("ThemePrimary", t.Primary);
+            SetColorToken("ThemeMutedText", t.TextMuted);
+            SetColorToken("ThemeSidebarBg", t.ChatBg ?? t.CardBg);
+
+            if (!string.IsNullOrWhiteSpace(t.Primary))
+            {
+                Application.Current.Resources["PrimaryBrush"] = new SolidColorBrush(Color.FromArgb(t.Primary.Trim()));
+            }
+
+            ActiveThemePackId = pack.Id;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Write("应用 L3 主题包失败，自动回退默认主题", ex);
+            RestoreDefaultTokens();
+            ActiveThemePackId = null;
+            return false;
+        }
+    }
+
+    private void CaptureDefaultsIfNeeded(ResourceDictionary resources)
+    {
+        if (_defaultLightResources.Count > 0) return;
+        foreach (var key in new[]
+                 {
+                     "PageBgLight", "CardPendingLight", "CardBgLight", "CardBorderLight",
+                     "Primary", "PrimaryBrush", "WarnOrange", "TextPrimaryLight", "TextMutedLight", "MutedText",
+                     "ThemePageBg", "ThemeCardBg", "ThemeCardBorder", "ThemePrimary", "ThemeMutedText", "ThemeSidebarBg"
+                 })
+        {
+            if (resources.TryGetValue(key, out var val) && val is not null)
+            {
+                _defaultLightResources[key] = val;
+            }
+        }
+    }
+
+    private void RestoreDefaultTokens()
+    {
+        if (Application.Current?.Resources is null) return;
+        foreach (var (key, val) in _defaultLightResources)
+        {
+            Application.Current.Resources[key] = val;
+        }
+
+        SyncDynamicThemeTokens(Mode == Dark);
+    }
+
+    private static void SetColorToken(string key, string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex) || Application.Current?.Resources is null) return;
+        Application.Current.Resources[key] = Color.FromArgb(hex.Trim());
     }
 }

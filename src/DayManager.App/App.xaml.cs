@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 // 【2026-12-15 手机端 M0】ThemeService 在 #if 外也要用（CreateWindow 里应用深浅色），
 // 所以它的命名空间不能只在 #if WINDOWS 里引入。Platforms.Windows 仍只在 Windows 编。
 #if WINDOWS
-using DayManager.App.Services;
 #endif
 using DayManager.App.Infrastructure;
 using DayManager.App.Modules.Time;

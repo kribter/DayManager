@@ -212,6 +212,14 @@
     <Color x:Key="PageBgLight">#FFFFFF</Color>
     <Color x:Key="PageBgDark">#1A1A1A</Color>
 
+    <!-- L3 主题包与浅/深色实时动态资源键（由 ThemeService 在运行时同步更新，供 DynamicResource 绑定） -->
+    <Color x:Key="ThemePageBg">#FFFFFF</Color>
+    <Color x:Key="ThemeCardBg">#F6F8FC</Color>
+    <Color x:Key="ThemeCardBorder">#E2E9F4</Color>
+    <Color x:Key="ThemePrimary">#365FD2</Color>
+    <Color x:Key="ThemeMutedText">#63728C</Color>
+    <Color x:Key="ThemeSidebarBg">#F1F5FF</Color>
+
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>

@@ -1,0 +1,22 @@
+services:
+  daymanager-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: daymanager-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5080:5080"
+    environment:
+      - TZ=Asia/Shanghai
+      - DAYMANAGER_RUN_MODE=cloud
+      - DAYMANAGER_PUBLIC_MODE=true
+      - AUTH_ALLOW_REGISTER=${AUTH_ALLOW_REGISTER:-true}
+      - Data__DbPath=/data/daymanager.db
+      - Ai__BaseUrl=${AI_BASE_URL:-https://api.deepseek.com}
+      - Ai__Model=${AI_MODEL:-deepseek-flash}
+      - Ai__ApiKey=${AI_API_KEY:-}
+      - Ai__ReasoningModel=${AI_REASONING_MODEL:-}
+    volumes:
+      - ./data:/data
+      - ../plugins:/app/plugins

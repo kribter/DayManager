@@ -4,6 +4,7 @@ using DayManager.Core.Enums;
 using DayManager.App.Infrastructure;
 using DayManager.App.Modules.Proactive;
 using DayManager.App.Modules.Profile;
+using DayManager.App.Modules.Sync;
 using DayManager.App.UI;
 using DayManager.App.UI.Drawables;
 using DayManager.Core.Common;
@@ -54,6 +55,7 @@ public partial class SettingsViewModel : ObservableObject
 
     /// <summary>整理长标题要扫 Item 表、改标题备注（2026-12-14）。可空：设置页其它功能不依赖它。</summary>
     private readonly ItemRepository? _items;
+    private readonly CloudSyncService? _cloudSync;
 
     public SettingsViewModel(
         PolicyRepository policy,
@@ -69,7 +71,8 @@ public partial class SettingsViewModel : ObservableObject
         DataExportService? export = null,
         DatabaseBackupService? backup = null,
         CapacityCalibrationService? capacity = null,
-        ItemRepository? items = null)
+        ItemRepository? items = null,
+        CloudSyncService? cloudSync = null)
     {
         AiAvatar = new AvatarDrawable(avatars.Ai);
         MyAvatar = new AvatarDrawable(avatars.Me);
@@ -87,6 +90,7 @@ public partial class SettingsViewModel : ObservableObject
         _backup = backup;
         _capacity = capacity;
         _items = items;
+        _cloudSync = cloudSync;
 
         if (_proactive is not null)
         {
@@ -167,6 +171,41 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string AiModelInput { get; set; } = AiSettings.DefaultModel;
 
+    // Phase 4 · P4-4：强推理模型（可选，留空自动回退日常模型）
+    [ObservableProperty]
+    public partial string ReasoningKeyInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ReasoningBaseUrlInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ReasoningModelInput { get; set; } = string.Empty;
+
+    // Phase 3 · P3-3：云端多端同步（可选，留空保持纯本地单机模式）
+    [ObservableProperty]
+    public partial string CloudUrlInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CloudEmailInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CloudPasswordInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CloudTokenInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CloudDevicesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ReasoningStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CloudSyncStatusText { get; set; } = "当前为纯本地单机模式（填写云端地址与令牌后可跨端增量同步）。";
+
+    [ObservableProperty]
+    public partial bool IsCloudSyncing { get; set; }
+
     [ObservableProperty]
     public partial string AiStatusText { get; set; } = "还没填密钥";
 
@@ -185,10 +224,118 @@ public partial class SettingsViewModel : ObservableObject
         _ai.ApiKey = (AiKeyInput ?? string.Empty).Trim();
         _ai.BaseUrl = (AiBaseUrlInput ?? string.Empty).Trim();
         _ai.Model = (AiModelInput ?? string.Empty).Trim();
+        _ai.ReasoningApiKey = (ReasoningKeyInput ?? string.Empty).Trim();
+        _ai.ReasoningBaseUrl = (ReasoningBaseUrlInput ?? string.Empty).Trim();
+        _ai.ReasoningModel = (ReasoningModelInput ?? string.Empty).Trim();
         _ai.Save();
 
         AiStatusText = _ai.HasKey ? "已保存。点右边的按钮试一下能不能通。" : "密钥还没填。";
         AiStatusOk = false;
+    }
+
+    [RelayCommand]
+    private async Task SaveAndSyncCloudAsync()
+    {
+        var url = (CloudUrlInput ?? string.Empty).Trim().TrimEnd('/');
+        var token = (CloudTokenInput ?? string.Empty).Trim();
+        Preferences.Default.Set(CloudSyncService.KeyCloudUrl, url);
+        Preferences.Default.Set(CloudSyncService.KeyCloudToken, token);
+
+        if (_cloudSync is null)
+        {
+            CloudSyncStatusText = "云同步服务未启用。";
+            return;
+        }
+
+        IsCloudSyncing = true;
+        CloudSyncStatusText = "正在与云端增量同步…";
+        try
+        {
+            var (_, msg) = await _cloudSync.SyncNowAsync();
+            CloudSyncStatusText = msg;
+        }
+        finally
+        {
+            IsCloudSyncing = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearCloudSync()
+    {
+        CloudUrlInput = string.Empty;
+        CloudTokenInput = string.Empty;
+        CloudDevicesText = string.Empty;
+        AccountStatusText = "本地默认账号（单机免登录）";
+        Preferences.Default.Remove(CloudSyncService.KeyCloudUrl);
+        Preferences.Default.Remove(CloudSyncService.KeyCloudToken);
+        CloudSyncStatusText = "已切回纯本地单机模式，所有数据仅保存在本机。";
+    }
+
+    [RelayCommand]
+    private Task LoginCloudAsync() => AuthCloudAsync(isRegister: false);
+
+    [RelayCommand]
+    private Task RegisterCloudAsync() => AuthCloudAsync(isRegister: true);
+
+    private async Task AuthCloudAsync(bool isRegister)
+    {
+        if (_cloudSync is null)
+        {
+            CloudSyncStatusText = "云同步服务未启用。";
+            return;
+        }
+
+        IsCloudSyncing = true;
+        CloudSyncStatusText = isRegister ? "正在注册云端账号…" : "正在登录云端账号…";
+        try
+        {
+            var (ok, token, msg) = await _cloudSync.LoginOrRegisterAsync(
+                CloudUrlInput, CloudEmailInput, CloudPasswordInput, isRegister);
+            CloudSyncStatusText = msg;
+            if (ok)
+            {
+                CloudTokenInput = token;
+                CloudPasswordInput = string.Empty;
+                AccountStatusText = $"云端账号：{CloudEmailInput.Trim()}";
+                await RefreshCloudDevicesAsync();
+            }
+        }
+        finally
+        {
+            IsCloudSyncing = false;
+        }
+    }
+
+    private async Task RefreshCloudDevicesAsync()
+    {
+        if (_cloudSync is null || !_cloudSync.IsCloudConfigured)
+        {
+            CloudDevicesText = string.Empty;
+            return;
+        }
+
+        var devices = await _cloudSync.GetDevicesAsync();
+        CloudDevicesText = devices.Count == 0
+            ? "已连设备：暂无"
+            : "已连设备：" + string.Join("、", devices.Select(d => $"{d.DeviceName}({d.Platform})"));
+    }
+
+    [RelayCommand]
+    private async Task TestReasoningAiAsync()
+    {
+        SaveAi();
+        if (_api is null)
+        {
+            ReasoningStatusText = "AI 服务还没连上，稍等几秒再试。";
+            return;
+        }
+
+        ReasoningStatusText = "正在测试强推理模型…";
+        var reply = await _api.TestReasoningChatAsync();
+        ReasoningStatusText = reply.Success
+            ? $"强推理模型已连通（{reply.Model ?? "已连接"}）。"
+            : $"测试未通过：{reply.ErrorMessage ?? "请检查模型配置"}";
     }
 
     /// <summary>
@@ -358,6 +505,22 @@ public partial class SettingsViewModel : ObservableObject
             AiKeyInput = _ai.ApiKey;
             AiBaseUrlInput = _ai.BaseUrl;
             AiModelInput = _ai.Model;
+            ReasoningKeyInput = _ai.ReasoningApiKey;
+            ReasoningBaseUrlInput = _ai.ReasoningBaseUrl;
+            ReasoningModelInput = _ai.ReasoningModel;
+            CloudUrlInput = Preferences.Default.Get(CloudSyncService.KeyCloudUrl, string.Empty);
+            CloudTokenInput = Preferences.Default.Get(CloudSyncService.KeyCloudToken, string.Empty);
+            CloudSyncStatusText = _cloudSync?.IsCloudConfigured == true
+                ? $"已配置云端同步（{CloudUrlInput}），可点「保存并立即同步」。"
+                : "当前为纯本地单机模式（填写云端地址与令牌后可跨端增量同步）。";
+            if (_cloudSync?.IsCloudConfigured == true)
+            {
+                AccountStatusText = $"已连接云端（{CloudUrlInput}）";
+                _ = RefreshCloudDevicesAsync();
+            }
+
+            var savedDailyLimit = await _policy.GetIntAsync(PolicyKeys.WakeupDailyLimit, 30);
+            WakeupDailyLimitInput = savedDailyLimit.ToString();
             AiStatusOk = _ai.HasKey;
             AiStatusText = _ai.HasKey
                 ? $"已保存（{AiSettings.Mask(_ai.ApiKey)}）。"

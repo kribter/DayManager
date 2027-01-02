@@ -122,6 +122,19 @@ internal static class ProgramEndpointsCompanion
             return Results.Ok(result);
         });
 
+        // Phase 2 · P2-2：运行全部已注册 L1 扩展 0-token 预检钩子（无变化 0 次模型调用）
+        app.MapPost("/api/proactive/precheck", async (
+            WakeupApiRequest? req,
+            WakeupPipeline pipeline,
+            CancellationToken ct) =>
+        {
+            var result = await pipeline.RunPrecheckHooksAsync(
+                DateTimeOffset.Now,
+                ai: req?.Ai,
+                ct: ct);
+            return Results.Ok(result);
+        });
+
         // WP3：按关键词 / 日期搜索对话历史
         app.MapGet("/api/chat/search", async (
             string? q,

@@ -144,6 +144,44 @@
                                                Unfocused="OnAiKeyUnfocused" />
                                     </VerticalStackLayout>
 
+                                    <BoxView HeightRequest="1"
+                                             Margin="0,4"
+                                             Color="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                                    <Label Text="强推理模型（可选 · 用于 AI 自写扩展，留空自动回退日常模型）"
+                                           Style="{StaticResource Caption}" />
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="强推理模型名"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="如 deepseek-v4-pro / o3-mini（可留空）"
+                                               Text="{Binding ReasoningModelInput}"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="强推理接口地址（可选）"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="留空沿用上方接口地址"
+                                               Text="{Binding ReasoningBaseUrlInput}"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="强推理密钥（可选）"
+                                               Style="{StaticResource Caption}" />
+                                        <Entry Placeholder="留空沿用上方密钥"
+                                               Text="{Binding ReasoningKeyInput}"
+                                               IsPassword="True"
+                                               Unfocused="OnAiKeyUnfocused" />
+                                    </VerticalStackLayout>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Text="{Binding ReasoningStatusText}"
+                                               Style="{StaticResource Caption}"
+                                               VerticalOptions="Center" />
+                                        <Button Grid.Column="1"
+                                                Text="测试强推理模型"
+                                                Style="{StaticResource ChipButton}"
+                                                Command="{Binding TestReasoningAiCommand}" />
+                                    </Grid>
+
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <Label Text="{Binding AiStatusText}"
                                                Style="{StaticResource Caption}"
@@ -569,7 +607,7 @@
                                        Style="{StaticResource CardTitle}" />
 
                                 <HorizontalStackLayout Spacing="8">
-                                    <Button Text="导出为 CSV"
+                                    <Button Text="导出为 CSV / Markdown / ZIP"
                                             Style="{StaticResource ChipButton}"
                                             Command="{Binding ExportDataCommand}" />
 
@@ -579,6 +617,59 @@
                                 </HorizontalStackLayout>
 
                                 <Label Text="{Binding DataText}"
+                                       Style="{StaticResource Caption}" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- ================= 云端多端同步（Phase 3 · P3-3 可选） ================= -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Margin="0,12,0,0"
+                                Padding="16,14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+
+                            <VerticalStackLayout Spacing="8">
+                                <Label Text="云端多端同步（可选）"
+                                       Style="{StaticResource CardTitle}" />
+                                <Label Text="离线优先：不填即纯本机单机模式；填写自建云端地址与账号令牌后支持增量同步。"
+                                       Style="{StaticResource Caption}" />
+
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="云端服务地址" Style="{StaticResource Caption}" />
+                                    <Entry Placeholder="如 https://dm.example.com（留空为单机模式）"
+                                           Text="{Binding CloudUrlInput}" />
+                                </VerticalStackLayout>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <Entry Grid.Column="0" Placeholder="账号邮箱" Text="{Binding CloudEmailInput}" />
+                                    <Entry Grid.Column="1" Placeholder="密码" Text="{Binding CloudPasswordInput}" IsPassword="True" />
+                                </Grid>
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="登录云端" Style="{StaticResource ChipButton}" Command="{Binding LoginCloudCommand}" IsEnabled="{Binding IsCloudSyncing, Converter={StaticResource Not}}" />
+                                    <Button Text="注册新账号" Style="{StaticResource ChipButton}" Command="{Binding RegisterCloudCommand}" IsEnabled="{Binding IsCloudSyncing, Converter={StaticResource Not}}" />
+                                </HorizontalStackLayout>
+
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="账号令牌（Bearer Token，登录后自动填入）" Style="{StaticResource Caption}" />
+                                    <Entry Placeholder="登录后获取的账号令牌"
+                                           Text="{Binding CloudTokenInput}"
+                                           IsPassword="True" />
+                                </VerticalStackLayout>
+
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="保存并立即同步"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding SaveAndSyncCloudCommand}"
+                                            IsEnabled="{Binding IsCloudSyncing, Converter={StaticResource Not}}" />
+                                    <Button Text="切回纯本地"
+                                            Style="{StaticResource ChipButton}"
+                                            Command="{Binding ClearCloudSyncCommand}" />
+                                </HorizontalStackLayout>
+
+                                <Label Text="{Binding CloudSyncStatusText}"
+                                       Style="{StaticResource Caption}" />
+                                <Label Text="{Binding CloudDevicesText}"
                                        Style="{StaticResource Caption}" />
                             </VerticalStackLayout>
                         </Border>

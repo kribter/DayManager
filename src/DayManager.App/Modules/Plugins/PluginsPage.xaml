@@ -1,12 +1,115 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:DayManager.App.Modules.Plugins"
              x:Class="DayManager.App.Modules.Plugins.PluginsPage"
+             x:DataType="vm:PluginsViewModel"
              Title="扩展">
-    <VerticalStackLayout Padding="28,24" Spacing="18">
-        <Label Text="扩展" FontSize="22" FontAttributes="Bold"/>
-        <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#E5EAF3, Dark=#323D52}" />
-        <Label Text="还没有可用的扩展" FontSize="16" />
-        <Label Text="扩展接入后，可以在这里查看数据来源和使用权限。" Style="{StaticResource Caption}" />
-    </VerticalStackLayout>
+    <ScrollView>
+        <VerticalStackLayout Padding="28,24" Spacing="16">
+            <VerticalStackLayout Spacing="10">
+                <Label Text="扩展" FontSize="22" FontAttributes="Bold" />
+                <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                    <Button Text="✨ AI 自写扩展" Style="{StaticResource ChipButton}" Margin="0,0,8,6" Command="{Binding GenerateDraftWithAiCommand}" />
+                    <Button Text="扫描外部草稿" Style="{StaticResource ChipButton}" Margin="0,0,8,6" Command="{Binding ScanExternalDraftsCommand}" />
+                    <Button Text="＋ 安装本地扩展" Style="{StaticResource ChipButton}" Margin="0,0,8,6" Command="{Binding InstallLocalPluginCommand}" />
+                    <Button Text="切换主题包" Style="{StaticResource ChipButton}" Margin="0,0,8,6" Command="{Binding SwitchThemePackCommand}" />
+                    <Button Text="还原默认主题" Style="{StaticResource ChipButton}" Margin="0,0,8,6" Command="{Binding ResetThemeCommand}" />
+                </FlexLayout>
+            </VerticalStackLayout>
+
+            <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#E5EAF3, Dark=#323D52}" />
+
+            <!-- P2-5 诚实本地安全提示 -->
+            <Label Text="{Binding LocalTrustNotice}" Style="{StaticResource Caption}" />
+            <Label Text="{Binding ActiveThemeLabel}" Style="{StaticResource Caption}" />
+
+            <Border Style="{StaticResource CardStyle}" Padding="12,8" IsVisible="{Binding HasStatusBanner}">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="10" />
+                </Border.StrokeShape>
+                <Label Text="{Binding StatusBanner}" FontSize="13" />
+            </Border>
+
+            <!-- Phase 4 · P4-3 待你审查队列（AI 自写 .drafts/ + 外部 Agent .inbox/，未点头绝不自动启用） -->
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding HasPendingDrafts}">
+                <Label Text="待你审查的扩展草稿" FontSize="16" FontAttributes="Bold" />
+                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding PendingDrafts}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PluginDraftRowViewModel">
+                            <Border Style="{StaticResource CardStyle}" Padding="14,12">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="12" />
+                                </Border.StrokeShape>
+                                <VerticalStackLayout Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                        <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                                            <Label Text="{Binding Name}" FontSize="15" FontAttributes="Bold" VerticalOptions="Center" />
+                                            <Label Text="{Binding ChannelLabel}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                        </HorizontalStackLayout>
+                                        <Button Grid.Column="1" Text="预览界面" Style="{StaticResource ChipButton}" IsVisible="{Binding IsL2}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=PreviewDraftCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        <Button Grid.Column="2" Text="安装并启用" Style="{StaticResource ChipButton}" IsEnabled="{Binding Valid}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=ApproveDraftCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        <Button Grid.Column="3" Text="放弃" Style="{StaticResource ChipButton}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=DiscardDraftCommand}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                    <Label Text="{Binding PermissionsSummary}" Style="{StaticResource Caption}" />
+                                    <Label Text="{Binding CodeSummary}" Style="{StaticResource Caption}" IsVisible="{Binding HasCodeSummary}" />
+                                    <Label Text="{Binding DryRunOutput, StringFormat='试跑输出：{0}'}" FontSize="11" LineBreakMode="TailTruncation" MaxLines="3" IsVisible="{Binding HasDryRunOutput}" />
+                                    <Label Text="{Binding StatusText}" FontSize="12" TextColor="#D97706" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+
+            <!-- 空态 -->
+            <VerticalStackLayout Spacing="6" IsVisible="{Binding HasNoPlugins}">
+                <Label Text="还没有可用的扩展" FontSize="16" />
+                <Label Text="扩展接入后，可以在这里查看数据来源和使用权限。" Style="{StaticResource Caption}" />
+            </VerticalStackLayout>
+
+            <!-- 已安装扩展列表 -->
+            <VerticalStackLayout Spacing="12" IsVisible="{Binding HasPlugins}" BindableLayout.ItemsSource="{Binding Plugins}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PluginRowViewModel">
+                        <Border Style="{StaticResource CardStyle}" Padding="14,12">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                                    <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                                        <Label Text="{Binding Name}" FontSize="15" FontAttributes="Bold" VerticalOptions="Center" />
+                                        <Label Text="{Binding Version}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                        <Label Text="{Binding TierLabel}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                        <Label Text="{Binding LocationLabel}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                    <Button Grid.Column="1" Text="打开模块" Style="{StaticResource ChipButton}" IsVisible="{Binding CanOpenL2}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=OpenL2ModuleCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="2" Text="{Binding ToggleText}" Style="{StaticResource ChipButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=TogglePluginCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="3" Text="权限与设置" Style="{StaticResource ChipButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=ConfigurePluginCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="4" Text="卸载" Style="{StaticResource ChipButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PluginsViewModel}}, Path=UninstallPluginCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                                <Label Text="{Binding PermissionsSummary}" Style="{StaticResource Caption}" />
+                                <Label Text="{Binding StatusNote}" FontSize="12" TextColor="#D97706" IsVisible="{Binding HasStatusNote}" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
 </ContentPage>

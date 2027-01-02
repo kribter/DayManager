@@ -55,9 +55,26 @@ public sealed class AiProxy
         // 别人的密钥不能（也不该）写进服务端文件——那样分发包里就带着我的凭据。
         // 所以密钥由使用者在自己的界面里填，随请求带来，这里取出来用一次。
         // 它不会被写进任何文件、不会进日志、不会出现在响应里。
-        var apiKey = string.IsNullOrWhiteSpace(request.Ai?.ApiKey) ? opt.ApiKey : request.Ai.ApiKey;
-        var baseUrl = string.IsNullOrWhiteSpace(request.Ai?.BaseUrl) ? opt.BaseUrl : request.Ai.BaseUrl;
-        var model = string.IsNullOrWhiteSpace(request.Ai?.Model) ? opt.Model : request.Ai.Model;
+        // Phase 4 · P4-4：双模型按需分层路由（fast 日常快模型 / reasoning 强推理模型，未配置自动回退日常模型）
+        var role = string.Equals(request.ModelRole, "reasoning", StringComparison.OrdinalIgnoreCase)
+            ? DayManager.Core.Modules.Chat.AiModelRole.StrongReasoning
+            : DayManager.Core.Modules.Chat.AiModelRole.FastDaily;
+        var hasClientOverride = request.Ai is not null
+            && (!string.IsNullOrWhiteSpace(request.Ai.ApiKey)
+                || !string.IsNullOrWhiteSpace(request.Ai.BaseUrl)
+                || !string.IsNullOrWhiteSpace(request.Ai.Model));
+        var dailyCfg = new DayManager.Core.Modules.Chat.ModelEndpointConfig(
+            string.IsNullOrWhiteSpace(request.Ai?.BaseUrl) ? opt.BaseUrl : request.Ai.BaseUrl,
+            string.IsNullOrWhiteSpace(request.Ai?.ApiKey) ? opt.ApiKey : request.Ai.ApiKey,
+            string.IsNullOrWhiteSpace(request.Ai?.Model) ? opt.Model : request.Ai.Model);
+        var reasoningCfg = hasClientOverride
+            ? dailyCfg
+            : new DayManager.Core.Modules.Chat.ModelEndpointConfig(
+                opt.ReasoningBaseUrl, opt.ReasoningApiKey, opt.ReasoningModel);
+        var resolved = DayManager.Core.Modules.Chat.ModelRouter.Resolve(role, dailyCfg, reasoningCfg);
+        var apiKey = resolved.ApiKey ?? string.Empty;
+        var baseUrl = resolved.BaseUrl ?? string.Empty;
+        var model = resolved.Model ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {

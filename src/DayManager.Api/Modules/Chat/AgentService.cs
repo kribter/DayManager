@@ -6,6 +6,7 @@ using DayManager.Api.Models;
 using DayManager.Core.Enums;
 using DayManager.Api.Modules.Goals;
 using DayManager.Api.Modules.Memory;
+using DayManager.Api.Modules.Plugins;
 using DayManager.Api.Modules.Schedule;
 using DayManager.Core.Common;
 using DayManager.Core.Modules.Chat;
@@ -70,6 +71,12 @@ public sealed partial class AgentService
     private readonly AchievementRepository? _footprints;
     private readonly UsageRepository? _timeUsage;
 
+    /// <summary>Phase 2 · P2-1：开放扩展宿主（可选注入，兼容旧单测）。</summary>
+    private readonly PluginHostService? _pluginHost;
+
+    /// <summary>Phase 4 · P4-3：双通道扩展草稿生成服务（可选注入，兼容旧单测）。</summary>
+    private readonly PluginDraftService? _pluginDrafts;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -116,7 +123,9 @@ public sealed partial class AgentService
         PromiseRepository? promises = null,
         ChatRepository? chatRepo = null,
         AchievementRepository? achievements = null,
-        UsageRepository? usage = null)
+        UsageRepository? usage = null,
+        PluginHostService? pluginHost = null,
+        PluginDraftService? pluginDrafts = null)
     {
         _proxy = proxy;
         _tools = tools;
@@ -134,6 +143,8 @@ public sealed partial class AgentService
         _chatRepo = chatRepo;
         _footprints = achievements;
         _timeUsage = usage;
+        _pluginHost = pluginHost;
+        _pluginDrafts = pluginDrafts;
     }
 
     /// <summary>一轮对话：说完话，该动手的顺便动手。</summary>
@@ -142,7 +153,8 @@ public sealed partial class AgentService
         DateOnly? today = null,
         AiOverride? ai = null,
         IReadOnlyList<string>? images = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        AiOverride? reasoningAi = null)
     {
         // 日界读设置（0–6）：AI 看到的「今天」必须和日程页同一个答案。
         var dayStartHour = await _policy.GetDayStartHourAsync(ct);
@@ -221,6 +233,16 @@ public sealed partial class AgentService
                 if (!string.IsNullOrWhiteSpace(recallBlock))
                 {
                     messages.Add(new ChatMessage { Role = "system", Content = recallBlock });
+                    // WP1：聊到相关短期记忆时刷新 LastMentionedAt，避免“7 天未提及”退化为“创建 7 天必删”
+                    var touchedIds = allMemories
+                        .Where(m => m.Lifecycle == MemoryLifecycle.ShortTerm
+                                    && recallBlock.Contains(m.Id.ToString(), StringComparison.OrdinalIgnoreCase))
+                        .Select(m => m.Id)
+                        .ToList();
+                    foreach (var tid in touchedIds)
+                    {
+                        await _memories.TouchMentionedAsync(tid, nowOffset, ct);
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -264,13 +286,21 @@ public sealed partial class AgentService
             }
         }
 
+        // Phase 4 · P4-4：复杂目标拆解/制定多步计划自动路由强推理模型（未配强模型时 AiProxy 自动回退日常模型）
+        var isComplexGoalRequest = !string.IsNullOrWhiteSpace(lastUserForRecall)
+            && (lastUserForRecall.Contains("拆解", StringComparison.Ordinal)
+                || lastUserForRecall.Contains("制定计划", StringComparison.Ordinal)
+                || lastUserForRecall.Contains("建目标", StringComparison.Ordinal)
+                || lastUserForRecall.Contains("规划目标", StringComparison.Ordinal));
         var request = new ChatRequest
         {
             Messages = messages,
             JsonMode = true,
-            Ai = ai,
+            Ai = isComplexGoalRequest ? (reasoningAi ?? ai) : ai,
+            ModelRole = isComplexGoalRequest ? "reasoning" : "fast",
             MaxTokens = 8000
         };
+        var cards = new List<DayManager.Core.Modules.Plugins.DeclarativeCardPayload>();
 
         // ---------- ② 调模型：读工具 → 回喂结果 → 再调，直到最终答复 ----------
         AgentReply? reply = null;
@@ -517,6 +547,18 @@ public sealed partial class AgentService
                 gathered.Add(await RunQueryTimeSummaryAsync(timeQueries, day, dayStartHour, ct));
             }
 
+            var pluginQueries = reads.Where(IsQueryPlugins).ToList();
+            if (pluginQueries.Count > 0)
+            {
+                gathered.Add(RunQueryPlugins());
+            }
+
+            // Phase 2 · P2-1：动态路由已启用的 L1 只读扩展工具
+            foreach (var pr in reads.Where(IsEnabledPluginTool))
+            {
+                gathered.Add(await RunPluginReadToolAsync(pr, ct, cards));
+            }
+
             // 读工具确实执行了（结果马上回喂给模型）→ 最终答复可以说「我帮你查了 / 看了」。
             hasReadSuccess = true;
 
@@ -581,6 +623,7 @@ public sealed partial class AgentService
         var memoryActions = new List<AiAction>();
         var promiseActions = new List<AiAction>();
         var companionActions = new List<AiAction>();
+        var pluginWriteActions = new List<AiAction>();
 
         foreach (var a in allowed)
         {
@@ -594,6 +637,7 @@ public sealed partial class AgentService
             if (IsSaveMemory(a) || IsUpdateMemory(a) || IsDeleteMemory(a)) memoryActions.Add(a);
             else if (IsPromiseWrite(a)) promiseActions.Add(a);
             else if (IsCompanionWrite(a)) companionActions.Add(a);
+            else if (IsEnabledPluginTool(a)) pluginWriteActions.Add(a);
             else if (IsGoalWrite(a)) goalActions.Add(a);
             else if (known.Contains(op)) itemActions.Add(a);
             else
@@ -690,12 +734,19 @@ public sealed partial class AgentService
             batchId = pBatch ?? batchId;
         }
 
-        // 5c) Phase 1.5 · W3 对等工具：control_timer / set_dnd / add_footprint / resolve_memory_confirm
+        // 5c) Phase 1.5 · W3 对等工具：control_timer / set_dnd / add_footprint / resolve_memory_confirm / generate_plugin_draft
         foreach (var a in companionActions)
         {
-            var (outcome, cBatch) = await RunCompanionWriteAsync(a, batchId, ct);
+            var (outcome, cBatch) = await RunCompanionWriteAsync(a, batchId, ct, cards, reasoningAi ?? ai);
             outcomes.Add(outcome);
             batchId = cBatch ?? batchId;
+        }
+
+        // 5d) Phase 2 · P2-1：已启用 L1 扩展写工具（进 ActionLog，标明来源 plugin:<id>）
+        foreach (var a in pluginWriteActions)
+        {
+            var outcome = await RunPluginWriteToolAsync(a, ct, cards);
+            outcomes.Add(outcome);
         }
 
         // 删除成功 → 清掉这条可能刚记下的 pending（本轮 AskFirst / NotAgreed / NotAsked 留下的，
@@ -827,6 +878,7 @@ public sealed partial class AgentService
             Reply = said,
             Outcomes = outcomes,
             BatchId = batchId,
+            Cards = cards.Count > 0 ? cards : null,
             // suggestions 先去掉：不再默认冒「现在开始」这类快捷回复。
             Suggestions = null
         };

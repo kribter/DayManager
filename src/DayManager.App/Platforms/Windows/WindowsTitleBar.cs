@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.Messaging;
-using DayManager.App.Services;
 using Microsoft.Maui.Graphics;
 using MauiWindow = Microsoft.Maui.Controls.Window;
 using DayManager.App.Infrastructure;

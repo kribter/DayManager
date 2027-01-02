@@ -1,7 +1,5 @@
-﻿#if WINDOWS
-using DayManager.App.Services;
-#endif
-using DayManager.Data;
+﻿using DayManager.Data;
+using DayManager.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,6 +13,7 @@ using DayManager.App.Modules.Proactive;
 using DayManager.App.Modules.Profile;
 using DayManager.App.Modules.Schedule;
 using DayManager.App.Modules.Settings;
+using DayManager.App.Modules.Sync;
 using DayManager.App.Modules.Time;
 using DayManager.App.Modules.Timer;
 using DayManager.App.UI;
@@ -25,6 +24,7 @@ using DayManager.Data.Modules.Achievements;
 using DayManager.Data.Modules.Chat;
 using DayManager.Data.Modules.Goals;
 using DayManager.Data.Modules.Memory;
+using DayManager.Data.Modules.Plugins;
 using DayManager.Data.Modules.Proactive;
 using DayManager.Data.Modules.Profile;
 using DayManager.Data.Modules.Schedule;
@@ -342,6 +342,8 @@ public static partial class MauiProgram
 		// 每日第一次打开时整理一次昨天的对话（记忆蒸馏；2026-12-23 记忆轮）。
 		// 由 AppShell 构造时 fire-and-forget 触发；一天只成功记一次，失败静默。
 		builder.Services.AddSingleton<DailyMemoryService>();
+		builder.Services.AddSingleton<CloudSyncService>();
+		builder.Services.AddSingleton<ActionLogRepository>();
 
 		// Phase 1.5 · W1：生活搭子后台闭环服务（PeriodicTimer 定时巡检记忆到期 / 勿扰补发 / 约定唤醒 / 周日足迹回顾）
 		builder.Services.AddSingleton<CompanionBackgroundService>();
@@ -385,7 +387,10 @@ public static partial class MauiProgram
 		builder.Services.AddTransient<MePage>();
 		builder.Services.AddTransient<MeViewModel>();
 
-		// 插件页（2026-12-23 记忆轮占位）：只有页面与空态，没有 ViewModel / 命令。
+		// 扩展管理页（Phase 2 · P2-5）：本地扩展审查/启停/凭据与 L3 主题包切换
+		builder.Services.AddSingleton<PluginCredentialStore>();
+		builder.Services.AddSingleton<PluginStateStore>();
+		builder.Services.AddTransient<PluginsViewModel>();
 		builder.Services.AddTransient<PluginsPage>();
 
 		// 设置页：不占 Tab 的普通页面（见 SettingsViewModel 的说明）。
@@ -419,6 +424,7 @@ public static partial class MauiProgram
 		StartUsageTracking(app.Services);
 		StartRunawayGuard(app.Services);
 		StartCompanionBackground(app.Services);
+		StartCloudSync(app.Services);
 		WarmUpBackend(app.Services);
 #endif
 

@@ -66,6 +66,11 @@ public partial class ChatViewModel
             // 用总数判断，而不是"这一页满没满"：刚好满一页时后面可能还有，
             // 也可能正好没了，模棱两可的按钮最烦人。
             HasMore = await _chat.CountAsync() > ShownCount;
+
+            // 激活顶部焦点条、冷启动示范短句与约定计数
+            await RefreshColdStartVisibilityAsync();
+            await RefreshFocusBarAsync();
+            await LoadPromisesAsync();
         }
         catch (Exception ex)
         {

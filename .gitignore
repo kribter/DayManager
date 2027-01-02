@@ -555,3 +555,7 @@ secrets.json
 # 都是本地一次性的东西，不属于仓库。
 tools/tmp-msg.txt
 nohup.out
+
+# 扩展草稿与外部编程 Agent 投放区（仅本地审查使用，不入库）
+/plugins/.drafts/
+/plugins/.inbox/

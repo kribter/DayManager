@@ -59,11 +59,58 @@ public partial class MainViewModel
                 }
             }
 
+            var normalizedItems = dayItems.Select(item =>
+            {
+                if (item.TimePeriod != DayManager.Core.Enums.TimePeriod.None || string.IsNullOrWhiteSpace(item.Notes))
+                {
+                    return item;
+                }
+
+                var inferred = item.Notes.Contains("上午", StringComparison.Ordinal) || item.Notes.Contains("早上", StringComparison.Ordinal)
+                    ? DayManager.Core.Enums.TimePeriod.Morning
+                    : item.Notes.Contains("下午", StringComparison.Ordinal)
+                        ? DayManager.Core.Enums.TimePeriod.Afternoon
+                        : item.Notes.Contains("晚上", StringComparison.Ordinal) || item.Notes.Contains("晚间", StringComparison.Ordinal)
+                            ? DayManager.Core.Enums.TimePeriod.Evening
+                            : DayManager.Core.Enums.TimePeriod.None;
+                if (inferred == DayManager.Core.Enums.TimePeriod.None) return item;
+
+                return new DayManager.Core.Entities.Item
+                {
+                    Id = item.Id,
+                    Title = item.Title,
+                    Notes = item.Notes,
+                    Status = item.Status,
+                    StartAt = item.StartAt,
+                    EndAt = item.EndAt,
+                    DueAt = item.DueAt,
+                    TimePeriod = inferred,
+                    EstimateMinutes = item.EstimateMinutes,
+                    DurationMinutes = item.DurationMinutes,
+                    Priority = item.Priority,
+                    DeletedAt = item.DeletedAt
+                };
+            }).ToList();
+
+            var lastNightLateMinutes = 0;
+            if (_usage is not null)
+            {
+                var prevDay = SelectedDay.AddDays(-1);
+                var offset = DateTimeOffset.Now.Offset;
+                var lateStart = new DateTimeOffset(prevDay.Year, prevDay.Month, prevDay.Day, 23, 30, 0, offset);
+                var lateEnd = new DateTimeOffset(SelectedDay.Year, SelectedDay.Month, SelectedDay.Day, 4, 0, 0, offset);
+                var lateStat = await _usage.GetRangeAsync(lateStart, lateEnd);
+                lastNightLateMinutes = lateStat.AccountedSeconds / 60;
+            }
+
+            var capacity = _capacityMinutes > 0 ? _capacityMinutes : 480;
             var ctx = new ScheduleAdviceContext(
                 Day: SelectedDay,
-                DayItems: dayItems,
+                DayItems: normalizedItems,
                 Memories: memories,
-                WorkEnd: workEnd);
+                DailyCapacityMinutes: capacity,
+                WorkEnd: workEnd,
+                LastNightLateMinutes: lastNightLateMinutes);
 
             ApplyScheduleAdvice(ScheduleAdvisor.PickTopSuggestion(ctx));
         }
@@ -103,8 +150,7 @@ public partial class MainViewModel
         var advice = TopScheduleAdvice;
         if (advice is null) return;
 
-        if (advice.TargetItemId is { } itemId
-            && advice.Kind is ScheduleAdviceKind.Overloaded or ScheduleAdviceKind.LateNightRelief)
+        if (advice.TargetItemId is { } itemId)
         {
             var originalDay = SelectedDay;
             await _itemRepository.RescheduleAsync(itemId, originalDay.AddDays(1), null);

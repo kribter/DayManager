@@ -30,7 +30,9 @@ public partial class AgentService
 
     private static string OpOf(AiAction a) => a.Op?.Trim().ToLowerInvariant() ?? string.Empty;
 
-    private static bool IsReadTool(AiAction a) => IsQueryItems(a) || IsRecallMemory(a) || IsQueryGoals(a);
+    private bool IsReadTool(AiAction a) =>
+        IsQueryItems(a) || IsRecallMemory(a) || IsQueryGoals(a)
+        || _registry.Find(OpOf(a)) is { Enabled: true, IsRead: true };
 
     private static bool IsQueryItems(AiAction a) => OpOf(a) == "query_items";
 
@@ -210,6 +212,13 @@ public partial class AgentService
             if (items.Count > maxRows)
             {
                 lines.Add($"（还有 {items.Count - maxRows} 条没列出；可以缩小范围或加关键词。）");
+            }
+
+            // Phase 1.5 · W2：确定性空闲度护栏（含未估时任务时严禁反推宣称「还空 X 小时」）
+            if (endDay is null && (explicitDate || keyword.Length == 0))
+            {
+                var avail = CoarseSchedulingRules.DescribeDayAvailability(items);
+                lines.Add($"【本日空闲度事实】{avail.HonestSummary}");
             }
         }
 
