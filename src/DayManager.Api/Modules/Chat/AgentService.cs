@@ -11,12 +11,14 @@ using DayManager.Core.Common;
 using DayManager.Core.Modules.Chat;
 using DayManager.Core.Modules.Memory;
 using DayManager.Data.Common;
+using DayManager.Data.Modules.Achievements;
 using DayManager.Data.Modules.Chat;
 using DayManager.Data.Modules.Goals;
 using DayManager.Data.Modules.Memory;
 using DayManager.Data.Modules.Proactive;
 using DayManager.Data.Modules.Schedule;
 using DayManager.Data.Modules.Settings;
+using DayManager.Data.Modules.Time;
 
 namespace DayManager.Api.Modules.Chat;
 
@@ -64,6 +66,10 @@ public sealed partial class AgentService
     /// <summary>WP3：对话历史仓储（用于 search_chat_history 翻旧账，可选注入）。</summary>
     private readonly ChatRepository? _chatRepo;
 
+    /// <summary>Phase 1.5 · W3：足迹与时间账仓储（可选注入，兼容旧单测）。</summary>
+    private readonly AchievementRepository? _footprints;
+    private readonly UsageRepository? _timeUsage;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -108,7 +114,9 @@ public sealed partial class AgentService
         ToolRegistry? registry = null,
         MemorySummaryService? summary = null,
         PromiseRepository? promises = null,
-        ChatRepository? chatRepo = null)
+        ChatRepository? chatRepo = null,
+        AchievementRepository? achievements = null,
+        UsageRepository? usage = null)
     {
         _proxy = proxy;
         _tools = tools;
@@ -124,6 +132,8 @@ public sealed partial class AgentService
         _summary = summary;
         _promises = promises;
         _chatRepo = chatRepo;
+        _footprints = achievements;
+        _timeUsage = usage;
     }
 
     /// <summary>一轮对话：说完话，该动手的顺便动手。</summary>
@@ -495,6 +505,18 @@ public sealed partial class AgentService
                 gathered.Add(await RunSearchChatHistoryAsync(historyQueries, ct));
             }
 
+            var footprintQueries = reads.Where(IsQueryFootprints).ToList();
+            if (footprintQueries.Count > 0)
+            {
+                gathered.Add(await RunQueryFootprintsAsync(footprintQueries, ct));
+            }
+
+            var timeQueries = reads.Where(IsQueryTimeSummary).ToList();
+            if (timeQueries.Count > 0)
+            {
+                gathered.Add(await RunQueryTimeSummaryAsync(timeQueries, day, dayStartHour, ct));
+            }
+
             // 读工具确实执行了（结果马上回喂给模型）→ 最终答复可以说「我帮你查了 / 看了」。
             hasReadSuccess = true;
 
@@ -558,12 +580,20 @@ public sealed partial class AgentService
         var goalActions = new List<AiAction>();
         var memoryActions = new List<AiAction>();
         var promiseActions = new List<AiAction>();
+        var companionActions = new List<AiAction>();
 
         foreach (var a in allowed)
         {
             var op = a.Op?.Trim() ?? string.Empty;
+            if (ToolRegistry.IsSafetyFloorBlocked(op))
+            {
+                outcomes.Add(Fail(a, "该操作触及系统安全底线，不允许 AI 修改。"));
+                continue;
+            }
+
             if (IsSaveMemory(a) || IsUpdateMemory(a) || IsDeleteMemory(a)) memoryActions.Add(a);
             else if (IsPromiseWrite(a)) promiseActions.Add(a);
+            else if (IsCompanionWrite(a)) companionActions.Add(a);
             else if (IsGoalWrite(a)) goalActions.Add(a);
             else if (known.Contains(op)) itemActions.Add(a);
             else
@@ -658,6 +688,14 @@ public sealed partial class AgentService
             var (outcome, pBatch) = await RunPromiseWriteAsync(a, batchId, day, ct);
             outcomes.Add(outcome);
             batchId = pBatch ?? batchId;
+        }
+
+        // 5c) Phase 1.5 · W3 对等工具：control_timer / set_dnd / add_footprint / resolve_memory_confirm
+        foreach (var a in companionActions)
+        {
+            var (outcome, cBatch) = await RunCompanionWriteAsync(a, batchId, ct);
+            outcomes.Add(outcome);
+            batchId = cBatch ?? batchId;
         }
 
         // 删除成功 → 清掉这条可能刚记下的 pending（本轮 AskFirst / NotAgreed / NotAsked 留下的，

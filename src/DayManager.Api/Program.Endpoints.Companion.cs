@@ -13,6 +13,10 @@ namespace DayManager.Api;
 internal sealed record SetSilenceRequest(bool Silenced);
 internal sealed record SetPauseAllRequest(bool Paused);
 internal sealed record SetDndRequest(string? Preset = null, DateTimeOffset? Until = null);
+internal sealed record WakeupApiRequest(
+    List<WakeupCandidate>? Candidates = null,
+    DayManager.Api.Models.AiOverride? Ai = null,
+    bool FlushDndOnly = false);
 internal sealed record CreateFootprintRequest(
     string Title,
     string? Category = null,
@@ -97,13 +101,24 @@ internal static class ProgramEndpointsCompanion
             return Results.Ok(new { ok = true, dndUntil = until });
         });
 
-        // WP2：触发一次统一唤醒流水线（供客户端定时器/测试调用）
+        // WP2/Phase 1.5：触发一次统一唤醒流水线（支持携带 AiOverride 与勿扰到期单独补发）
         app.MapPost("/api/proactive/wakeup", async (
-            List<WakeupCandidate> candidates,
+            WakeupApiRequest req,
             WakeupPipeline pipeline,
             CancellationToken ct) =>
         {
-            var result = await pipeline.ProcessBatchAsync(candidates ?? new List<WakeupCandidate>(), DateTimeOffset.Now, ct: ct);
+            var now = DateTimeOffset.Now;
+            if (req.FlushDndOnly && (req.Candidates is null || req.Candidates.Count == 0))
+            {
+                var flushed = await pipeline.FlushDndQueueIfAnyAsync(now, ct);
+                return Results.Ok(flushed ?? new WakeupRunResult("silent", string.Empty, null, false, false, false));
+            }
+
+            var result = await pipeline.ProcessBatchAsync(
+                req.Candidates ?? new List<WakeupCandidate>(),
+                now,
+                ai: req.Ai,
+                ct: ct);
             return Results.Ok(result);
         });
 

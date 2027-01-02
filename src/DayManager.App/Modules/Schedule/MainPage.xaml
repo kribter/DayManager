@@ -683,6 +683,10 @@
                 <Button Text="{Binding ScheduleAdviceActionText}"
                         Style="{StaticResource ChipButton}"
                         Command="{Binding ExecuteScheduleAdviceCommand}" />
+                <Button Text="记错了"
+                        Style="{StaticResource ChipButton}"
+                        IsVisible="{Binding HasAdviceMemoryRef}"
+                        Command="{Binding RejectAdviceMemoryCommand}" />
                 <Button Text="忽略"
                         Style="{StaticResource ChipButton}"
                         Command="{Binding DismissScheduleAdviceCommand}" />

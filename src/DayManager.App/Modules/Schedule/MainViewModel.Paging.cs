@@ -190,6 +190,24 @@ public partial class MainViewModel
                 _focus?.CancelForItem(item.Id);
             }
 
+            // Phase 1.5 · W1.3：0 分钟任务勾完成 + 刚才连续工作应用活跃 ≥10 分钟 → 5 秒轻补录 Toast
+            if (updated.Status == ItemStatus.Done)
+            {
+                var curUsage = _usageSource?.Current;
+                if (curUsage is not null
+                    && DayManager.Core.Modules.Time.EntertainmentApps.Classify(curUsage.AppId, null) == AppKind.Work)
+                {
+                    var now = DateTimeOffset.Now;
+                    var workMins = curUsage.MinutesSince(now);
+                    var offer = DayManager.Core.Modules.Timer.RetroactiveFocusRules.Evaluate(
+                        updated, workMins, now, now);
+                    if (offer is not null)
+                    {
+                        ShowRetroactiveFocusToast(offer);
+                    }
+                }
+            }
+
             // 【2026-12-20 第二刀 A：勾完成顺手推进目标】
             // 这条日程如果正是某个 Active 目标的「下一段」（NextStepItemId），勾完成就要把它
             // 记进「已走过」并清掉下一段。必须在下面任何分支之前做：

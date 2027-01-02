@@ -286,6 +286,26 @@ public sealed class AiAction
 
     /// <summary>目标的下一段：预计分钟数（可空，建议 20–40）。</summary>
     public int? NextStepMinutes { get; set; }
+
+    // ================= Phase 1.5 · W2 / W3 新增 =================
+
+    /// <summary>W2：本次愿意投入时长（分钟），与 EstimateMinutes（预计总用时）和 DueDate（截止日）分离。</summary>
+    public int? SessionMinutes { get; set; }
+
+    /// <summary>W3：control_timer 动作（start / pause / complete / focus_10m）。</summary>
+    public string? TimerAction { get; set; }
+
+    /// <summary>W3：set_dnd 预设（1h / today / tomorrow / off）。</summary>
+    public string? DndPreset { get; set; }
+
+    /// <summary>W3：resolve_memory_confirm 决策（confirm / delete）。</summary>
+    public string? ConfirmDecision { get; set; }
+
+    /// <summary>W3：query_time_summary 范围（today / week）。</summary>
+    public string? TimeRange { get; set; }
+
+    /// <summary>W3：query_footprints 返回上限。</summary>
+    public int? Limit { get; set; }
 }
 
 /// <summary>一条路标的输入（给 set_goal_milestones / create_goal 用）。</summary>

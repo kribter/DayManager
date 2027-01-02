@@ -12,6 +12,7 @@ using DayManager.App.UI.Messages;
 using DayManager.Core.Common;
 using DayManager.Data.Modules.Achievements;
 using DayManager.Data.Modules.Goals;
+using DayManager.Data.Modules.Memory;
 using DayManager.Data.Modules.Schedule;
 using DayManager.Data.Modules.Settings;
 
@@ -102,6 +103,9 @@ public partial class MainViewModel : ObservableObject
 
     private const string KeyTodayExpanded = "ui.todayExpanded";
 
+    private readonly MemoryRepository? _memories;
+    private readonly ICurrentUsageSource? _usageSource;
+
     public MainViewModel(
         IItemStore itemRepository,
         ItemActionService actions,
@@ -111,7 +115,9 @@ public partial class MainViewModel : ObservableObject
         AchievementRepository? achievements = null,
         PolicyRepository? policy = null,
         GoalRepository? goals = null,
-        ItemRepository? items = null)
+        ItemRepository? items = null,
+        MemoryRepository? memories = null,
+        ICurrentUsageSource? usageSource = null)
     {
         _itemRepository = itemRepository;
         _actions = actions;
@@ -120,6 +126,8 @@ public partial class MainViewModel : ObservableObject
         _focus = focus;
         _achievements = achievements;
         _policy = policy;
+        _memories = memories;
+        _usageSource = usageSource;
 
         // 月历的目标 DDL（只读）和「勾完成 → 目标下一段记入已走过」都靠它。
         // 可空：没有目标能力（或旧测试直接 new）时安静降级，不因一个可选功能把日程页带崩。

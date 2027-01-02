@@ -107,6 +107,18 @@ public static partial class MauiProgram
 	///
 	/// 轮询本身还是走定时器、在后台跑，不会占住启动。
 	/// </summary>
+	private static void StartCompanionBackground(IServiceProvider services)
+	{
+		try
+		{
+			services.GetRequiredService<CompanionBackgroundService>().Start();
+		}
+		catch (Exception ex)
+		{
+			CrashLogger.Write("生活搭子后台闭环启动失败", ex);
+		}
+	}
+
 	private static void StartIntervention(IServiceProvider services)
 	{
 		try

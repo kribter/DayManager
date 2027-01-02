@@ -9652,6 +9652,8 @@ Console.WriteLine("=== 105. Phase 1 · WP5 目标动态拆解与足迹周日自�
 Phase1WP5.Run(Check);
 Console.WriteLine("=== 106. Phase 1 · WP6 多用户账号隔离与一键可读导出 ===");
 Phase1WP6.Run(Check);
+Console.WriteLine("=== 107. Phase 1.5 · W1-W3 端到端接线、粗排程三分边界与五条全局铁律 ===");
+Phase15Checks.Run(Check);
 
 Console.WriteLine();
 Console.WriteLine($"===== 结果：通过 {passed} 项，失败 {failed} 项 =====");

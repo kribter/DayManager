@@ -36,6 +36,7 @@ public static class ReplyGuard
         "已经放", "放好了", "记好了", "已经安排",
         "建好了", "创建了", "创建好了", "安排好了",
         "帮你办了", "帮你办好了", "帮你弄好了", "帮你搞定了", "帮你处理好了",
+        "已帮你办妥", "帮你办妥", "办妥了", "已经办妥", "搞定啦", "已经搞定",
         "帮你改好了", "帮你记好了", "帮你排好了", "帮你做好了", "帮你写好了",
         "帮你收好了", "帮你整理好了",
         "已经帮你改成", "已经帮你设成", "已经帮你调成", "已经帮你排到", "已经帮你加到",
@@ -98,6 +99,20 @@ public static class ReplyGuard
         int RemovedCount,
         bool RemovedActionClaim,
         bool RemovedMechanismClaim);
+
+    /// <summary>
+    /// 铁律 ⑤ 诚实兜底：当工具执行报错且模型幻觉宣称办妥时，构造直说失败原因的诚实回复。
+    /// </summary>
+    public static string BuildHonestFailureFallback(IReadOnlyList<string> failureDetails)
+    {
+        if (failureDetails is null || failureDetails.Count == 0)
+        {
+            return "刚才这步没执行成功，你可以点重试再试一次。";
+        }
+
+        var brief = string.Join("；", failureDetails.Where(s => !string.IsNullOrWhiteSpace(s)).Take(3));
+        return $"刚才没有办成：{brief}。你可以点重试，或者换个说法再试一次。";
+    }
 
     /// <summary>
     /// 校验并删掉越界的句子。

@@ -35,10 +35,66 @@ public partial class MainViewModel
         HasAdviceMemoryRef = advice?.RelatedMemoryId is not null;
     }
 
+    public async Task RefreshScheduleAdviceAsync(IReadOnlyList<DayManager.Core.Entities.Item> dayItems)
+    {
+        if (SelectedDay != _clock.Today)
+        {
+            ApplyScheduleAdvice(null);
+            return;
+        }
+
+        try
+        {
+            var memories = _memories is not null
+                ? await _memories.GetAllAsync()
+                : new List<DayManager.Core.Entities.AiMemory>();
+
+            TimeOnly? workEnd = null;
+            if (_policy is not null)
+            {
+                var rawEnd = await _policy.GetRawAsync(DayManager.Data.Modules.Settings.PolicyKeys.WorkHoursEnd);
+                if (TimeOnly.TryParse(rawEnd, out var parsedEnd))
+                {
+                    workEnd = parsedEnd;
+                }
+            }
+
+            var ctx = new ScheduleAdviceContext(
+                Day: SelectedDay,
+                DayItems: dayItems,
+                Memories: memories,
+                WorkEnd: workEnd);
+
+            ApplyScheduleAdvice(ScheduleAdvisor.PickTopSuggestion(ctx));
+        }
+        catch
+        {
+            ApplyScheduleAdvice(null);
+        }
+    }
+
     [RelayCommand]
     private void DismissScheduleAdvice()
     {
         ApplyScheduleAdvice(null);
+    }
+
+    [RelayCommand]
+    private async Task RejectAdviceMemoryAsync()
+    {
+        var advice = TopScheduleAdvice;
+        if (advice?.RelatedMemoryId is not { } memId || _memories is null)
+        {
+            ApplyScheduleAdvice(null);
+            return;
+        }
+
+        var downgraded = await _memories.RecordRejectionAsync(memId);
+        ApplyScheduleAdvice(null);
+        var msg = downgraded
+            ? "已记下，这条记忆已转为「待确认」，不再用来约束排程。"
+            : "已记下这次不对，连否 2 次会自动请你重新确认。";
+        ShowTimedToast(msg, "知道了", 5, () => Task.CompletedTask);
     }
 
     [RelayCommand]
@@ -50,8 +106,14 @@ public partial class MainViewModel
         if (advice.TargetItemId is { } itemId
             && advice.Kind is ScheduleAdviceKind.Overloaded or ScheduleAdviceKind.LateNightRelief)
         {
-            await _itemRepository.RescheduleAsync(itemId, SelectedDay.AddDays(1), null);
+            var originalDay = SelectedDay;
+            await _itemRepository.RescheduleAsync(itemId, originalDay.AddDays(1), null);
             await LoadAsync();
+            ShowTimedToast("已顺延到明天", "撤回", 5, async () =>
+            {
+                await _itemRepository.RescheduleAsync(itemId, originalDay, null);
+                await LoadAsync();
+            });
         }
 
         ApplyScheduleAdvice(null);

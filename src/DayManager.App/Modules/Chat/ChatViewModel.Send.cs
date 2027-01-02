@@ -48,6 +48,17 @@ public partial class ChatViewModel
         // 它们猜的是"看到上一条回复的你"，留着会被误点第二次。
         ClearSuggestions();
 
+        // Phase 1.5 · W1.4：粘贴多行群通知/待办清单（无图片）时，按 FragmentCaptureRules 弹可编辑批量确认卡；
+        // 报错提问/普通聊天绝不硬弹卡，直接走正常对话。
+        if (image is null && text.Contains('\n') && FragmentCaptureRules.ExtractDrafts(text).Count >= 2)
+        {
+            if (TryOpenFragmentConfirmCard(text))
+            {
+                InputText = string.Empty;
+                return;
+            }
+        }
+
         // 没打字只发图：默认问"看看图、把里面要做的事拆成任务"；打了字就照他说的办。
         var prompt = string.IsNullOrEmpty(text) ? DefaultImagePrompt : text;
 

@@ -78,6 +78,38 @@ public sealed class ToolRegistry
     /// <summary>当前真正对模型可见 / 可派发的工具。</summary>
     public IReadOnlyList<ToolSpec> EnabledTools => _tools.Where(t => t.Enabled).ToList();
 
+    /// <summary>
+    /// 铁律 ② 第 4 层安全底线硬锁：任何工具均不得修改 500 字人设、权限级别、绕过高影响确认或删改 action_logs。
+    /// </summary>
+    private static readonly HashSet<string> BlockedSafetyFloorOps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "set_persona", "update_persona", "edit_persona",
+        "set_permission", "update_permission", "grant_permission", "elevate_permission",
+        "bypass_confirm", "disable_confirm",
+        "delete_action_log", "update_action_log", "clear_action_logs",
+        "update_footprint", "delete_footprint", "update_achievement", "delete_achievement"
+    };
+
+    private static readonly HashSet<string> BlockedSafetyFloorKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ai.persona", "ai.permissions", "ai.allow_delete", "action_logs"
+    };
+
+    public static bool IsSafetyFloorBlocked(string? op, string? targetKey = null)
+    {
+        if (!string.IsNullOrWhiteSpace(op) && BlockedSafetyFloorOps.Contains(op.Trim()))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetKey) && BlockedSafetyFloorKeys.Contains(targetKey.Trim()))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>按名字找（大小写不敏感；未启用的也算找到——调用方要看 <see cref="IsEnabled"/>）。</summary>
     public ToolSpec? Find(string? op)
     {
@@ -379,6 +411,50 @@ public sealed class ToolRegistry
                 + "\n  **必须两轮**：他第一次让你删（哪怕他说的是「删掉」）时，**这一轮不要发 delete 工具**，"
                 + "只回一句「确定要删掉…吗？」；等他下一轮明确说「确认 / 删吧 / 好」，再发这个动作并带 confirmed=true。"
                 + "不能自己开权限，也不能跳过确认。工具结果里 ok=false 就是没删成——reply 要照实说没删成，绝不能说他同意了或已经删了。"
+        });
+
+        // ---------- Phase 1.5 · W3 补齐 UI/Agent 业务能力对等工具 ----------
+        r.Register(new ToolSpec
+        {
+            Name = "control_timer",
+            Access = ToolAccess.DailyWrite,
+            Group = "daily",
+            Schema = "- control_timer：控制任务计时。参数 id（必填，先 query_items 拿真实 id）、timerAction（start=开始 / pause=暂停 / complete=完成 / focus_10m=先做10分钟）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "set_dnd",
+            Access = ToolAccess.DailyWrite,
+            Group = "daily",
+            Schema = "- set_dnd：开关勿扰模式。参数 dndPreset（1h=1小时 / today=今日 / tomorrow=至明早08:00 / off=关闭）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "query_footprints",
+            Access = ToolAccess.Read,
+            Group = "read",
+            Schema = "- query_footprints：只读查询「足迹」（做成的事与值得记住的生活时刻）。参数 limit（默认 20）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "add_footprint",
+            Access = ToolAccess.DailyWrite,
+            Group = "daily",
+            Schema = "- add_footprint：新增一条「足迹」（严守 AI 只增不改删）。参数 title（必填）、category（DoneThing / LifeMoment）、topic、notes。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "resolve_memory_confirm",
+            Access = ToolAccess.DailyWrite,
+            Group = "memory",
+            Schema = "- resolve_memory_confirm：当用户在对话中确认某条「待确认」记忆还算/不算了时处理。参数 id（必填）、confirmDecision（confirm=继续有效 / delete=删掉）。"
+        });
+        r.Register(new ToolSpec
+        {
+            Name = "query_time_summary",
+            Access = ToolAccess.Read,
+            Group = "read",
+            Schema = "- query_time_summary：只读查询今日或本周时间账大盘统计（仅汇总时长与分类，绝不暴露窗口标题）。参数 timeRange（today / week）。"
         });
 
         return r;

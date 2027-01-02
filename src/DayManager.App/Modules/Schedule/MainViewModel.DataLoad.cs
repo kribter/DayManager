@@ -148,6 +148,9 @@ public partial class MainViewModel
             // 到点没动：过了开始时间还挂着的事（只对"今天"有意义）。
             UpdateMissedStart(items);
 
+            // Phase 1.5 · W1.2：加载今日清单后自动刷新顶部 1 条安静日程建议（绝不弹系统通知）
+            await RefreshScheduleAdviceAsync(items);
+
             UpdateSummary();
             await RefreshWeekAsync();
             // FloatingItems / DoneItems 都是 ObservableCollection，

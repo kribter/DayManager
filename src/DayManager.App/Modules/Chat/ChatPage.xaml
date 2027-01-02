@@ -460,5 +460,47 @@
                 </VerticalStackLayout>
             </Border>
         </Grid>
+
+        <!-- Phase 1.5 · W1.4：多模态碎片可编辑批量确认卡（平时隐藏，0 占位） -->
+        <Grid IsVisible="{Binding IsFragmentSheetOpen}">
+            <BoxView Color="#240B182C">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseFragmentSheetCommand}" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+            <Border Style="{StaticResource CardStyle}"
+                    Padding="16"
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    MaximumWidthRequest="480">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="识别到以下事项，确认后写入" Style="{StaticResource CardTitle}" FontSize="15" />
+                    <Label Text="可取消勾选、直接改标题，或切换为「约定」。" Style="{StaticResource Caption}" />
+                    <ScrollView MaximumHeightRequest="300">
+                        <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding FragmentDrafts}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="chatcore:FragmentDraftItem">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding Selected}" VerticalOptions="Center" />
+                                        <Entry Grid.Column="1" Text="{Binding Title}" FontSize="14" VerticalOptions="Center" />
+                                        <HorizontalStackLayout Grid.Column="2" Spacing="4" VerticalOptions="Center">
+                                            <CheckBox IsChecked="{Binding ConvertToPromise}" VerticalOptions="Center" />
+                                            <Label Text="转约定" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                                        </HorizontalStackLayout>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                    <HorizontalStackLayout Spacing="8" HorizontalOptions="End">
+                        <Button Text="取消" Style="{StaticResource ChipButton}" BorderWidth="0" Command="{Binding CloseFragmentSheetCommand}" />
+                        <Button Text="写入日程" BackgroundColor="#365FD2" TextColor="White" CornerRadius="10" Padding="14,6" Command="{Binding ConfirmFragmentDraftsCommand}" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
     </Grid>
 </ContentPage>

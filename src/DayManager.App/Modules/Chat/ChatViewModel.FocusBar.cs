@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using DayManager.Core.Enums;
 using DayManager.Core.Modules.Chat;
 using DayManager.Data.Modules.Settings;
@@ -134,5 +135,67 @@ public partial class ChatViewModel
     {
         IsFragmentSheetOpen = false;
         FragmentDrafts.Clear();
+    }
+
+    /// <summary>Phase 1.5 · W1.4：一键将批量确认卡中已勾选草稿落库（日程 / 转为约定），带统一 BatchId 支持整批撤回。</summary>
+    [RelayCommand]
+    private async Task ConfirmFragmentDraftsAsync()
+    {
+        var chosen = FragmentDrafts.Where(d => d.Selected && !string.IsNullOrWhiteSpace(d.Title)).ToList();
+        IsFragmentSheetOpen = false;
+        if (chosen.Count == 0)
+        {
+            FragmentDrafts.Clear();
+            return;
+        }
+
+        var batchId = Guid.NewGuid();
+        var logEntries = new List<DayManager.Data.Common.ActionLogRepository.ActionEntry>();
+        var createdTitles = new List<string>();
+        var today = _clock.Today;
+
+        foreach (var draft in chosen)
+        {
+            var title = draft.Title.Trim();
+            if (draft.ConvertToPromise)
+            {
+                var p = await _promises.AddStructuredPromiseAsync(
+                    content: title,
+                    triggerRule: string.IsNullOrWhiteSpace(draft.DateText) ? "到期前提醒" : $"{draft.DateText} {draft.TimeText}".Trim(),
+                    actionRule: $"提醒你：{title}",
+                    boundaryRule: "勿扰期间顺延",
+                    urgency: PromiseUrgency.Weak,
+                    dueAt: DateTimeOffset.Now.AddHours(2));
+                createdTitles.Add($"[约定] {p.Content}");
+                logEntries.Add(new DayManager.Data.Common.ActionLogRepository.ActionEntry(
+                    ActionType.Create, p.Id, null, System.Text.Json.JsonSerializer.Serialize(new { p.Content }), "promises"));
+            }
+            else if (_items is not null)
+            {
+                var created = await _items.AddToDayAsync(title, today);
+                createdTitles.Add(created.Title);
+                logEntries.Add(new DayManager.Data.Common.ActionLogRepository.ActionEntry(
+                    ActionType.Create, created.Id, null, System.Text.Json.JsonSerializer.Serialize(new { created.Title }), "items"));
+            }
+        }
+
+        if (_actionLogs is not null && logEntries.Count > 0)
+        {
+            await _actionLogs.LogBatchAsync(
+                ActionActor.Ai,
+                logEntries,
+                $"批量确认写入 {logEntries.Count} 条碎片安排",
+                batchId: batchId);
+        }
+
+        FragmentDrafts.Clear();
+        WeakReferenceMessenger.Default.Send(new DayManager.App.UI.Messages.ItemsChangedMessage());
+
+        var summary = $"已帮你写入 {createdTitles.Count} 条：{string.Join("、", createdTitles)}。";
+        var saved = await SaveAsync(DayManager.Core.Entities.ChatMessage.RoleAssistant, summary, batchId, null);
+        var bubble = saved is not null
+            ? ChatBubble.FromRecord(saved)
+            : ChatBubble.System(summary);
+        Messages.Add(bubble);
     }
 }

@@ -339,9 +339,12 @@ public static partial class MauiProgram
 		// 说话之前先确保后端在，不在就自己拉起来。
 		builder.Services.AddSingleton<BackendGuard>();
 
-		// 每天第一次打开时整理一次昨天的对话（记忆蒸馏；2026-12-23 记忆轮）。
+		// 每日第一次打开时整理一次昨天的对话（记忆蒸馏；2026-12-23 记忆轮）。
 		// 由 AppShell 构造时 fire-and-forget 触发；一天只成功记一次，失败静默。
 		builder.Services.AddSingleton<DailyMemoryService>();
+
+		// Phase 1.5 · W1：生活搭子后台闭环服务（PeriodicTimer 定时巡检记忆到期 / 勿扰补发 / 约定唤醒 / 周日足迹回顾）
+		builder.Services.AddSingleton<CompanionBackgroundService>();
 
 		// 界面深浅。跟随系统 / 强制浅色 / 强制深色，用户的选择存在策略表里。
 		builder.Services.AddSingleton<ThemeService>();
@@ -415,6 +418,7 @@ public static partial class MauiProgram
 		StartBeforeReminder(app.Services);
 		StartUsageTracking(app.Services);
 		StartRunawayGuard(app.Services);
+		StartCompanionBackground(app.Services);
 		WarmUpBackend(app.Services);
 #endif
 
